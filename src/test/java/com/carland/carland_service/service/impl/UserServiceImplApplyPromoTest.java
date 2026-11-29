@@ -183,6 +183,25 @@ class UserServiceImplApplyPromoTest {
     }
 
     @Test
+    void expiredPromoIsHidden() {
+        Customer redeemed = customer();
+        redeemed.setHasPromo(true);
+        redeemed.setPromoId(8L);
+        redeemed.setPromoCode("carcat2026");
+        Promo promo = usable();
+        promo.setExpired(true);
+        when(customerRepository.findByUserId(5L)).thenReturn(redeemed);
+        when(promoRepository.findById(8L)).thenReturn(Optional.of(promo));
+
+        HasPromoResponse has = service.hasPromo(5L);
+        assertFalse(has.isHasPromo());
+        assertNull(has.getPromo());
+        assertFalse(service.supportPromo(5L, 4L).isSupportPromo());
+        verify(promoBranchRepository, never())
+                .existsByPromo_IdAndBranchId(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void supportPromoIsFalseWhenTheUserHasNoPromo() {
         when(customerRepository.findByUserId(5L)).thenReturn(customer());
 

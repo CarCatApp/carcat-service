@@ -282,9 +282,9 @@ public class UserServiceImpl implements UserService {
 
     /**
      * tr: customers.user_id ile hasPromo ve promo_id satırı. Redis yok. Null false sayılır.
-     *     status active değilse false ve promo null. Satır yoksa customers.promo_code kalır.
+     *     status active değilse veya expired ise false ve promo null. Satır yoksa customers.promo_code kalır.
      * en: hasPromo and the promo_id row by customers.user_id. No Redis. Null counts as false.
-     *     A status other than active is false and a null promo. A missing row keeps customers.promo_code.
+     *     A status other than active, or expired, is false and a null promo. A missing row keeps customers.promo_code.
      */
     @Override
     public HasPromoResponse hasPromo(Long userId) {
@@ -298,7 +298,7 @@ public class UserServiceImpl implements UserService {
         Promo promo = customer.getPromoId() == null
                 ? null
                 : promoRepository.findById(customer.getPromoId()).orElse(null);
-        if (promo != null && !Promo.ACTIVE.equals(promo.getStatus())) {
+        if (promo != null && !promoOpen(promo)) {
             return HasPromoResponse.builder().hasPromo(false).build();
         }
         return HasPromoResponse.builder()
@@ -330,8 +330,10 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * tr: promo_branches içinde bu promoId ve branchId var mı. Redis yok. status active değilse false. Süre yok.
-     * en: Whether promo_branches has this promoId and branchId. No Redis. False when status is not active. No date check.
+     * tr: promo_branches içinde bu promoId ve branchId var mı. Redis yok.
+     *     status active değilse veya expired ise false. Süre yok.
+     * en: Whether promo_branches has this promoId and branchId. No Redis.
+     *     False when status is not active or the promo is expired. No date check.
      */
     @Override
     public SupportPromoResponse supportPromo(Long userId, Long branchId) {
@@ -346,11 +348,18 @@ public class UserServiceImpl implements UserService {
             return SupportPromoResponse.builder().supportPromo(false).build();
         }
         Promo promo = promoRepository.findById(customer.getPromoId()).orElse(null);
-        if (promo == null || !Promo.ACTIVE.equals(promo.getStatus())) {
+        if (!promoOpen(promo)) {
             return SupportPromoResponse.builder().supportPromo(false).build();
         }
         boolean supported = promoBranchRepository.existsByPromo_IdAndBranchId(customer.getPromoId(), branchId);
         return SupportPromoResponse.builder().supportPromo(supported).build();
+    }
+
+    /** tr: İndirim yalnız active ve expired kapalı promo ile. / en: A discount needs an active promo with expired off. */
+    private static boolean promoOpen(Promo promo) {
+        return promo != null
+                && Promo.ACTIVE.equals(promo.getStatus())
+                && !Boolean.TRUE.equals(promo.getExpired());
     }
 
     /**

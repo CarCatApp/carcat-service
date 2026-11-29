@@ -191,9 +191,9 @@ public class UserController {
 
     /**
      * tr: Yalnız Authorization Bearer. hasPromo ve bağlı promo. false ise promo null.
-     *     status active değilse false. role, phoneNumber ve X-User-Id gerekmez. Token yok veya bozuksa 401.
+     *     status active değilse veya expired ise false. role, phoneNumber ve X-User-Id gerekmez. Token yok veya bozuksa 401.
      * en: Authorization Bearer only. hasPromo true or false for the token userId.
-     *     A status other than active is false. role, phoneNumber and X-User-Id are not required. 401 when the token is missing or bad.
+     *     A status other than active, or expired, is false. role, phoneNumber and X-User-Id are not required. 401 when the token is missing or bad.
      */
     @GetMapping("/promo")
     public ResponseEntity<HasPromoResponse> hasPromo(HttpServletRequest request) {
@@ -206,9 +206,9 @@ public class UserController {
 
     /**
      * tr: Yalnız Authorization Bearer. branchId query. Kullanıcının promo'sunu bu şube kabul ediyorsa supportPromo true.
-     *     status active değilse false. Süre bakılmaz. Token bozuksa 401.
+     *     status active değilse veya expired ise false. Süre bakılmaz. Token bozuksa 401.
      * en: Authorization Bearer only. branchId is a query param. supportPromo is true when the branch accepts the user's promo.
-     *     False when status is not active. Dates are ignored. 401 when the token is bad.
+     *     False when status is not active or the promo is expired. Dates are ignored. 401 when the token is bad.
      */
     @GetMapping("/promo/branch")
     public ResponseEntity<SupportPromoResponse> supportPromo(@RequestParam(value = "branchId", required = false) Long branchId,

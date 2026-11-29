@@ -67,17 +67,17 @@ public interface UserService {
 
     /**
      * tr: Token'daki userId için hasPromo ve bağlı promo. Müşteri yoksa veya alan boşsa false ve promo null.
-     *     status active değilse false ve promo null. Promo satırı silinmişse yalnız kayıtlı kod kalır.
+     *     status active değilse veya expired ise false ve promo null. Promo satırı silinmişse yalnız kayıtlı kod kalır.
      * en: hasPromo and the linked promo for the token userId. False and a null promo when the customer is missing or the field is blank.
-     *     A status other than active is false and a null promo. A deleted promo row leaves only the stored code.
+     *     A status other than active, or expired, is false and a null promo. A deleted promo row leaves only the stored code.
      */
     HasPromoResponse hasPromo(Long userId);
 
     /**
-     * tr: Token'daki müşterinin promo şube listesinde branchId var mı. status active değilse false.
-     *     Süre bakılmaz. Promo yoksa veya şube listede değilse false.
-     * en: Whether branchId is in the token customer's promo branch list. False when status is not active.
-     *     Dates are ignored. False when there is no promo or the branch is not in the list.
+     * tr: Token'daki müşterinin promo şube listesinde branchId var mı.
+     *     status active değilse veya expired ise false. Süre bakılmaz. Promo yoksa veya şube listede değilse false.
+     * en: Whether branchId is in the token customer's promo branch list.
+     *     False when status is not active or the promo is expired. Dates are ignored. False when there is no promo or the branch is not in the list.
      */
     SupportPromoResponse supportPromo(Long userId, Long branchId);
 
