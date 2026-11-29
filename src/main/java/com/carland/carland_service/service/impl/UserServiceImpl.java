@@ -282,9 +282,9 @@ public class UserServiceImpl implements UserService {
 
     /**
      * tr: customers.user_id ile hasPromo ve promo_id satırı. Redis yok. Null false sayılır.
-     *     Satır yoksa customers.promo_code kalır.
+     *     status active değilse false ve promo null. Satır yoksa customers.promo_code kalır.
      * en: hasPromo and the promo_id row by customers.user_id. No Redis. Null counts as false.
-     *     A missing row keeps customers.promo_code.
+     *     A status other than active is false and a null promo. A missing row keeps customers.promo_code.
      */
     @Override
     public HasPromoResponse hasPromo(Long userId) {
@@ -298,6 +298,9 @@ public class UserServiceImpl implements UserService {
         Promo promo = customer.getPromoId() == null
                 ? null
                 : promoRepository.findById(customer.getPromoId()).orElse(null);
+        if (promo != null && !Promo.ACTIVE.equals(promo.getStatus())) {
+            return HasPromoResponse.builder().hasPromo(false).build();
+        }
         return HasPromoResponse.builder()
                 .hasPromo(true)
                 .promo(toUserPromo(promo, customer.getPromoCode()))
@@ -327,8 +330,8 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * tr: promo_branches içinde bu promoId ve branchId var mı. Redis yok. Süre ve status yok.
-     * en: Whether promo_branches has this promoId and branchId. No Redis. No date or status check.
+     * tr: promo_branches içinde bu promoId ve branchId var mı. Redis yok. status active değilse false. Süre yok.
+     * en: Whether promo_branches has this promoId and branchId. No Redis. False when status is not active. No date check.
      */
     @Override
     public SupportPromoResponse supportPromo(Long userId, Long branchId) {
@@ -340,6 +343,10 @@ public class UserServiceImpl implements UserService {
         }
         Customer customer = customerRepository.findByUserId(userId);
         if (customer == null || customer.getPromoId() == null) {
+            return SupportPromoResponse.builder().supportPromo(false).build();
+        }
+        Promo promo = promoRepository.findById(customer.getPromoId()).orElse(null);
+        if (promo == null || !Promo.ACTIVE.equals(promo.getStatus())) {
             return SupportPromoResponse.builder().supportPromo(false).build();
         }
         boolean supported = promoBranchRepository.existsByPromo_IdAndBranchId(customer.getPromoId(), branchId);

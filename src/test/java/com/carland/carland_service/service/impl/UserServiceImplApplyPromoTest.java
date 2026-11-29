@@ -25,6 +25,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
@@ -154,11 +155,31 @@ class UserServiceImplApplyPromoTest {
         Customer customer = customer();
         customer.setPromoId(8L);
         when(customerRepository.findByUserId(5L)).thenReturn(customer);
+        when(promoRepository.findById(8L)).thenReturn(Optional.of(usable()));
         when(promoBranchRepository.existsByPromo_IdAndBranchId(8L, 4L)).thenReturn(true);
         when(promoBranchRepository.existsByPromo_IdAndBranchId(8L, 9L)).thenReturn(false);
 
         assertTrue(service.supportPromo(5L, 4L).isSupportPromo());
         assertFalse(service.supportPromo(5L, 9L).isSupportPromo());
+    }
+
+    @Test
+    void deactivePromoIsHidden() {
+        Customer redeemed = customer();
+        redeemed.setHasPromo(true);
+        redeemed.setPromoId(8L);
+        redeemed.setPromoCode("carcat2026");
+        Promo promo = usable();
+        promo.setStatus(Promo.DEACTIVE);
+        when(customerRepository.findByUserId(5L)).thenReturn(redeemed);
+        when(promoRepository.findById(8L)).thenReturn(Optional.of(promo));
+
+        HasPromoResponse has = service.hasPromo(5L);
+        assertFalse(has.isHasPromo());
+        assertNull(has.getPromo());
+        assertFalse(service.supportPromo(5L, 4L).isSupportPromo());
+        verify(promoBranchRepository, never())
+                .existsByPromo_IdAndBranchId(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
