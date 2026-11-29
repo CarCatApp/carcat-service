@@ -77,12 +77,17 @@ public class AdminBannerController {
     @ResponseBody
     public ResponseEntity<AdminBannerRow> createMultipart(@RequestParam String title,
                                                          @RequestParam String description,
+                                                         @RequestParam String titleEn,
+                                                         @RequestParam String descriptionEn,
+                                                         @RequestParam String titleRu,
+                                                         @RequestParam String descriptionRu,
                                                          @RequestParam(required = false) String type,
                                                          @RequestParam(required = false) Long branchId,
                                                          @RequestParam(required = false) String url,
                                                          @RequestParam(required = false) String context,
+                                                         @RequestParam(required = false) String contextEn,
+                                                         @RequestParam(required = false) String contextRu,
                                                          @RequestParam(required = false) Long promoId,
-                                                         @RequestParam(required = false) String lang,
                                                          @RequestParam(required = false) String expireDate,
                                                          @RequestParam(required = false) Integer sortOrder,
                                                          @RequestParam(required = false) MultipartFile file,
@@ -93,12 +98,17 @@ public class AdminBannerController {
         AdminBannerSaveRequest body = new AdminBannerSaveRequest();
         body.setTitle(title);
         body.setDescription(description);
+        body.setTitleEn(titleEn);
+        body.setDescriptionEn(descriptionEn);
+        body.setTitleRu(titleRu);
+        body.setDescriptionRu(descriptionRu);
         body.setType(type);
         body.setBranchId(branchId);
         body.setUrl(url);
         body.setContext(context);
+        body.setContextEn(contextEn);
+        body.setContextRu(contextRu);
         body.setPromoId(promoId);
-        body.setLang(lang);
         body.setExpireDate(AdminBannerService.parseExpireDate(expireDate));
         body.setSortOrder(sortOrder);
         return ResponseEntity.ok(adminBannerService.create(body, file));

@@ -117,8 +117,8 @@ public class BookingPushService {
     }
 
     /**
-     * tr: Şube söhbət mesajı. Müşteri canlı həttdə deyilsə (mesaj sent qalıbsa) çağırılır. Bildiriş siyahısına yazılmır.
-     * en: Branch chat message. Called when the customer is not on the live line (the message stays sent). It is not written to the notification list.
+     * tr: Şube söhbət mesajı. Müşteri canlı həttdə deyilsə (mesaj sent qalıbsa) çağırılır. Bildiriş siyahısına yazılmır. Eyni bookingId iOS thread-id və Android tag olur.
+     * en: Branch chat message. Called when the customer is not on the live line (the message stays sent). It is not written to the notification list. The same bookingId is the iOS thread-id and the Android tag.
      */
     public void chatNewMessage(Booking booking, String kind, String text) {
         try {
@@ -211,11 +211,12 @@ public class BookingPushService {
                         notice.customerUserId(), notice.bookingId());
                 return;
             }
+            String bookingId = Long.toString(notice.bookingId());
             Map<String, String> data = new LinkedHashMap<>();
             data.put("type", TYPE_CHAT_NEW_MESSAGE);
-            data.put("bookingId", Long.toString(notice.bookingId()));
+            data.put("bookingId", bookingId);
             data.put("branchId", Long.toString(notice.branchId()));
-            pushNotificationService.send(heading, text, row.getDeviceToken().trim(), data);
+            pushNotificationService.send(heading, text, row.getDeviceToken().trim(), data, bookingId);
         } catch (Exception ex) {
             log.warn("chat push failed userId={} bookingId={} error={}",
                     notice.customerUserId(), notice.bookingId(), ex.getClass().getSimpleName());

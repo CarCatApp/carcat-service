@@ -326,6 +326,7 @@ class AdminBannerServiceTest {
         body.setDescription("yaz kampanyasi");
         body.setUrl("  ");
         body.setSortOrder(3);
+        languages(body);
 
         AdminBannerRow row = service.create(body, file);
 
@@ -351,6 +352,7 @@ class AdminBannerServiceTest {
         body.setDescription("yay endirimi");
         body.setContext("  kod YAY  ");
         body.setPromoId(3L);
+        languages(body);
         body.setUrl("https://carland.az/promo");
         body.setSortOrder(4);
         when(promoRepository.existsById(3L)).thenReturn(true);
@@ -382,7 +384,7 @@ class AdminBannerServiceTest {
                 .build();
         when(bannerRepository.findById(4L)).thenReturn(Optional.of(banner));
 
-        BannerItem item = service.visibleById(4L);
+        BannerItem item = service.visibleById(4L, "az");
 
         assertEquals(4L, item.getId());
         assertEquals(3L, item.getPromoId());
@@ -400,7 +402,7 @@ class AdminBannerServiceTest {
                 .build();
         when(bannerRepository.findById(4L)).thenReturn(Optional.of(banner));
 
-        assertThrows(ResourceNotFoundException.class, () -> service.visibleById(4L));
+        assertThrows(ResourceNotFoundException.class, () -> service.visibleById(4L, "az"));
     }
 
     @Test
@@ -415,6 +417,7 @@ class AdminBannerServiceTest {
         body.setDescription("yay endirimi");
         body.setContext("kod");
         body.setPromoId(3L);
+        languages(body);
 
         assertThrows(AlreadyExistsException.class, () -> service.create(body, file));
         verify(bannerRepository, never()).save(any());
@@ -454,6 +457,7 @@ class AdminBannerServiceTest {
         body.setContext("  yeni kod  ");
         body.setPromoId(7L);
         body.setUrl("https://carland.az/promo");
+        languages(body);
         when(promoRepository.existsById(7L)).thenReturn(true);
         when(bannerRepository.findByPromoId(7L)).thenReturn(Optional.empty());
 
@@ -499,26 +503,91 @@ class AdminBannerServiceTest {
     }
 
     @Test
-    void createStoresLangAndExpireDate() {
+    void createStoresThreeLanguagesOnOneId() {
         when(bannerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         LocalDate expire = LocalDate.of(2026, 12, 1);
         AdminBannerSaveRequest body = body("Babek", "aciqliq", 4L);
-        body.setLang(" EN ");
+        body.setLang("en");
         body.setExpireDate(expire);
 
         AdminBannerRow row = service.create(body);
 
-        assertEquals(Banner.EN, row.getLang());
+        assertEquals(Banner.AZ, row.getLang());
+        assertEquals("Babek", row.getTitle());
+        assertEquals("Babek en", row.getTitleEn());
+        assertEquals("Babek ru", row.getTitleRu());
+        assertEquals("aciqliq en", row.getDescriptionEn());
+        assertEquals("aciqliq ru", row.getDescriptionRu());
         assertEquals(expire, row.getExpireDate());
     }
 
     @Test
-    void unknownLangIsRejected() {
+    void aMissingTranslationIsRejected() {
         AdminBannerSaveRequest body = body("Babek", "aciqliq", 4L);
-        body.setLang("tr");
+        body.setTitleEn(" ");
 
-        assertThrows(InvalidStatusException.class, () -> service.create(body));
+        assertThrows(MissingFieldException.class, () -> service.create(body));
         verify(bannerRepository, never()).save(any());
+    }
+
+    @Test
+    void visibleReturnsTheRequestedLanguageFromTheSameBanner() {
+        Banner banner = Banner.builder()
+                .id(4L)
+                .title("Yağ")
+                .description("az metn")
+                .context("az kod")
+                .titleEn("Oil")
+                .descriptionEn("en text")
+                .contextEn("en code")
+                .titleRu("Масло")
+                .descriptionRu("ru text")
+                .contextRu("ru kod")
+                .type(Banner.PROMO)
+                .promoId(3L)
+                .showing(true)
+                .status(Banner.ACTIVE)
+                .build();
+        when(bannerRepository.findVisible(Banner.ACTIVE)).thenReturn(List.of(banner));
+        when(bannerRepository.findById(4L)).thenReturn(Optional.of(banner));
+
+        BannerItem english = service.visible("en").get(0);
+        BannerItem russian = service.visible("ru").get(0);
+        BannerItem azerbaijani = service.visibleById(4L, "az");
+
+        assertEquals(4L, english.getId());
+        assertEquals("Oil", english.getTitle());
+        assertEquals("en text", english.getDescription());
+        assertEquals("en code", english.getContext());
+        assertEquals(Banner.EN, english.getLang());
+        assertEquals("Масло", russian.getTitle());
+        assertEquals("ru text", russian.getDescription());
+        assertEquals(Banner.RU, russian.getLang());
+        assertEquals("Yağ", azerbaijani.getTitle());
+        assertEquals("az metn", azerbaijani.getDescription());
+        assertEquals(Banner.AZ, azerbaijani.getLang());
+        assertEquals(3L, azerbaijani.getPromoId());
+    }
+
+    @Test
+    void aBlankEnglishCopyFallsBackToAzerbaijani() {
+        Banner banner = Banner.builder()
+                .id(4L)
+                .title("Yağ")
+                .description("az metn")
+                .titleRu("Масло")
+                .descriptionRu("ru text")
+                .showing(true)
+                .status(Banner.ACTIVE)
+                .build();
+        when(bannerRepository.findVisible(Banner.ACTIVE)).thenReturn(List.of(banner));
+
+        BannerItem item = service.visible("en").get(0);
+
+        assertEquals(4L, item.getId());
+        assertEquals("Yağ", item.getTitle());
+        assertEquals("az metn", item.getDescription());
+        assertEquals(Banner.AZ, item.getLang());
     }
 
     @Test
@@ -583,7 +652,28 @@ class AdminBannerServiceTest {
         body.setTitle(title);
         body.setDescription(description);
         body.setBranchId(branchId);
+        languages(body);
         return body;
+    }
+
+    private static void languages(AdminBannerSaveRequest body) {
+        String title = body.getTitle() == null ? "" : body.getTitle().trim();
+        String description = body.getDescription() == null ? "" : body.getDescription().trim();
+        if (title.isEmpty()) {
+            title = "Title";
+        }
+        if (description.length() < 3) {
+            description = "text";
+        }
+        body.setTitleEn(title + " en");
+        body.setTitleRu(title + " ru");
+        body.setDescriptionEn(description + " en");
+        body.setDescriptionRu(description + " ru");
+        if (body.getContext() != null && !body.getContext().isBlank()) {
+            String context = body.getContext().trim();
+            body.setContextEn(context + " en");
+            body.setContextRu(context + " ru");
+        }
     }
 
     private static Banner stored(boolean showing) {

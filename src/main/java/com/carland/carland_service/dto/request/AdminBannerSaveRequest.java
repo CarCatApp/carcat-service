@@ -9,6 +9,12 @@ public class AdminBannerSaveRequest {
     String title;
     String description;
     String context;
+    String titleEn;
+    String descriptionEn;
+    String contextEn;
+    String titleRu;
+    String descriptionRu;
+    String contextRu;
     Long promoId;
     String type;
     String lang;

@@ -33,13 +33,18 @@ import java.util.Set;
  * tr: Admin banner. Redis yok. showing=true birden fazla olabilir.
  *     Sıra sortOrder küçükten büyüğe, aynı sayıda id büyük önde.
  *     service branchId ister. adds, info ve promo fotoğraf ister, url boş kalabilir.
- *     promo ayrıca context ve tek promoId ister. Aynı promo ikinci banner'a yazılmaz. lang az, en, ru. Boş eski satır az.
+ *     promo ayrıca üç dilde context ve tek promoId ister. Aynı promo ikinci banner'a yazılmaz.
+ *     Yeni kayıt title, description ve context'i az, en, ru olarak aynı id'de tutar.
+ *     Mobil Accept-Language ile o dilin metnini alır. en/ru kolonları boş eski satır tek dildir; lang az, en, ru, boş lang az.
  *     Liste dönmeden expireDate'i Bakü gününden önce olan showing kapanır, sonra liste döner.
  *     Fotoğraf photo:banner:{bannerId}. Yazan replaceBannerPhoto, commit sonrası evict.
  * en: Admin banner. No Redis. More than one row may have showing=true.
  *     Order is sortOrder ascending, then larger id first.
  *     service requires branchId. adds, info and promo require a photo; url may be empty.
- *     promo also requires context and one promoId. The same promo cannot sit on a second banner. lang is az, en, or ru. A blank legacy row is az.
+ *     promo also requires context in az, en and ru, and one promoId. The same promo cannot sit on a second banner.
+ *     A new row stores title, description and context for az, en and ru on the same id.
+ *     Mobile receives that language from Accept-Language. A legacy row with empty en/ru columns is one language:
+ *     lang is az, en or ru, and a blank lang is az.
  *     Before a list returns, showing is turned off when expireDate is before today's Baku date.
  *     Photo key photo:banner:{bannerId}. replaceBannerPhoto evicts it after commit.
  */
@@ -66,14 +71,14 @@ public class AdminBannerService {
      *     A passed expire date turns showing off before the read.
      */
     @Transactional
-    public BannerItem visibleById(Long id) {
+    public BannerItem visibleById(Long id, String lang) {
         closeExpired();
         Banner banner = bannerRepository.findById(id == null ? -1L : id)
                 .orElseThrow(() -> new ResourceNotFoundException("banner not found"));
         if (!Banner.ACTIVE.equals(banner.getStatus()) || !Boolean.TRUE.equals(banner.getShowing())) {
             throw new ResourceNotFoundException("banner not found");
         }
-        return toItem(banner);
+        return toItem(banner, lang);
     }
 
     @Transactional
@@ -81,8 +86,8 @@ public class AdminBannerService {
         closeExpired();
         String wanted = AppAnnouncementHeaders.language(lang);
         return bannerRepository.findVisible(Banner.ACTIVE).stream()
-                .filter(banner -> wanted.equals(storedLang(banner)))
-                .map(this::toItem)
+                .filter(banner -> serves(banner, wanted))
+                .map(banner -> toItem(banner, wanted))
                 .toList();
     }
 
@@ -105,8 +110,8 @@ public class AdminBannerService {
         String wanted = AppAnnouncementHeaders.language(lang);
         return bannerRepository.findVisible(Banner.ACTIVE).stream()
                 .filter(banner -> banner.getBranchId() == null || hyperBranchIds.contains(banner.getBranchId()))
-                .filter(banner -> wanted.equals(storedLang(banner)))
-                .map(this::toItem)
+                .filter(banner -> serves(banner, wanted))
+                .map(banner -> toItem(banner, wanted))
                 .toList();
     }
 
@@ -143,12 +148,21 @@ public class AdminBannerService {
         if (needsPhoto(type) && (file == null || file.isEmpty())) {
             throw MissingFieldException.required("file");
         }
+        Copy az = readCopy(type, body, Banner.AZ);
+        Copy en = readCopy(type, body, Banner.EN);
+        Copy ru = readCopy(type, body, Banner.RU);
         Banner banner = Banner.builder()
-                .title(readTitle(body))
-                .description(readDescription(body))
-                .context(readContext(type, body == null ? null : body.getContext()))
+                .title(az.title())
+                .description(az.description())
+                .context(az.context())
+                .titleEn(en.title())
+                .descriptionEn(en.description())
+                .contextEn(en.context())
+                .titleRu(ru.title())
+                .descriptionRu(ru.description())
+                .contextRu(ru.context())
                 .promoId(readPromoId(type, body == null ? null : body.getPromoId(), null))
-                .lang(readLang(body == null ? null : body.getLang()))
+                .lang(Banner.AZ)
                 .expireDate(body == null ? null : body.getExpireDate())
                 .type(type)
                 .branchId(readBranchId(type, body))
@@ -189,17 +203,26 @@ public class AdminBannerService {
             return toRow(bannerRepository.save(banner));
         }
         boolean text = body.getTitle() != null || body.getDescription() != null || body.getContext() != null
+                || body.getTitleEn() != null || body.getDescriptionEn() != null || body.getContextEn() != null
+                || body.getTitleRu() != null || body.getDescriptionRu() != null || body.getContextRu() != null
                 || body.getPromoId() != null || body.getBranchId() != null || body.getSortOrder() != null
-                || body.getUrl() != null || body.getLang() != null || body.getExpireDate() != null;
+                || body.getUrl() != null || body.getExpireDate() != null;
         if (text) {
             String type = storedType(banner);
             Long previousPromoId = banner.getPromoId();
-            banner.setTitle(readTitle(body));
-            banner.setDescription(readDescription(body));
-            banner.setContext(readContext(type, body.getContext()));
-            if (body.getLang() != null) {
-                banner.setLang(readLang(body.getLang()));
-            }
+            Copy az = readCopy(type, body, Banner.AZ);
+            Copy en = readCopy(type, body, Banner.EN);
+            Copy ru = readCopy(type, body, Banner.RU);
+            banner.setTitle(az.title());
+            banner.setDescription(az.description());
+            banner.setContext(az.context());
+            banner.setTitleEn(en.title());
+            banner.setDescriptionEn(en.description());
+            banner.setContextEn(en.context());
+            banner.setTitleRu(ru.title());
+            banner.setDescriptionRu(ru.description());
+            banner.setContextRu(ru.context());
+            banner.setLang(Banner.AZ);
             banner.setExpireDate(body.getExpireDate());
             if (body.getSortOrder() != null) {
                 banner.setSortOrder(body.getSortOrder());
@@ -237,14 +260,16 @@ public class AdminBannerService {
                 .orElseThrow(() -> new ResourceNotFoundException("banner not found"));
     }
 
-    private BannerItem toItem(Banner banner) {
+    private BannerItem toItem(Banner banner, String lang) {
+        String wanted = AppAnnouncementHeaders.language(lang);
+        Resolved copy = resolve(banner, wanted);
         return BannerItem.builder()
                 .id(banner.getId())
                 .type(storedType(banner))
-                .lang(storedLang(banner))
-                .title(banner.getTitle())
-                .description(banner.getDescription())
-                .context(banner.getContext())
+                .lang(copy.lang())
+                .title(copy.title())
+                .description(copy.description())
+                .context(copy.context())
                 .promoId(banner.getPromoId())
                 .expireDate(banner.getExpireDate())
                 .branchId(banner.getBranchId())
@@ -263,6 +288,12 @@ public class AdminBannerService {
                 .title(banner.getTitle())
                 .description(banner.getDescription())
                 .context(banner.getContext())
+                .titleEn(banner.getTitleEn())
+                .descriptionEn(banner.getDescriptionEn())
+                .contextEn(banner.getContextEn())
+                .titleRu(banner.getTitleRu())
+                .descriptionRu(banner.getDescriptionRu())
+                .contextRu(banner.getContextRu())
                 .promoId(banner.getPromoId())
                 .expireDate(banner.getExpireDate())
                 .branchId(banner.getBranchId())
@@ -315,15 +346,75 @@ public class AdminBannerService {
         return banner.getLang();
     }
 
-    private static String readLang(String raw) {
-        if (raw == null || raw.isBlank()) {
+    /**
+     * tr: en veya ru metni doluysa banner üç dildir ve her Accept-Language için döner.
+     *     İkisi de boşsa yalnız lang eşleşince döner.
+     * en: A filled en or ru copy is a three-language banner and is returned for every Accept-Language.
+     *     When both are empty the row is returned only for its lang.
+     */
+    static boolean serves(Banner banner, String lang) {
+        if (multilingual(banner)) {
+            return true;
+        }
+        return lang.equals(storedLang(banner));
+    }
+
+    static boolean multilingual(Banner banner) {
+        return filled(banner.getTitleEn()) || filled(banner.getTitleRu())
+                || filled(banner.getDescriptionEn()) || filled(banner.getDescriptionRu())
+                || filled(banner.getContextEn()) || filled(banner.getContextRu());
+    }
+
+    static Resolved resolve(Banner banner, String wanted) {
+        if (!multilingual(banner)) {
+            return new Resolved(storedLang(banner), banner.getTitle(), banner.getDescription(), banner.getContext());
+        }
+        String lang = languageOf(wanted, banner.getTitle(), banner.getTitleEn(), banner.getTitleRu());
+        return new Resolved(
+                lang,
+                textOf(lang, banner.getTitle(), banner.getTitleEn(), banner.getTitleRu()),
+                textOf(lang, banner.getDescription(), banner.getDescriptionEn(), banner.getDescriptionRu()),
+                contextOf(banner, lang));
+    }
+
+    private static String contextOf(Banner banner, String lang) {
+        if (!filled(banner.getContext()) && !filled(banner.getContextEn()) && !filled(banner.getContextRu())) {
+            return null;
+        }
+        String value = textOf(lang, banner.getContext(), banner.getContextEn(), banner.getContextRu());
+        return filled(value) ? value : null;
+    }
+
+    static String languageOf(String wanted, String az, String en, String ru) {
+        if (Banner.EN.equals(wanted) && filled(en)) {
+            return Banner.EN;
+        }
+        if (Banner.RU.equals(wanted) && filled(ru)) {
+            return Banner.RU;
+        }
+        if (filled(az)) {
             return Banner.AZ;
         }
-        String lang = raw.trim().toLowerCase(Locale.ROOT);
-        if (!Banner.AZ.equals(lang) && !Banner.EN.equals(lang) && !Banner.RU.equals(lang)) {
-            throw new InvalidStatusException("lang must be az, en or ru");
+        if (filled(en)) {
+            return Banner.EN;
         }
-        return lang;
+        if (filled(ru)) {
+            return Banner.RU;
+        }
+        return Banner.AZ;
+    }
+
+    static String textOf(String lang, String az, String en, String ru) {
+        String value = switch (lang) {
+            case Banner.EN -> en;
+            case Banner.RU -> ru;
+            default -> az;
+        };
+        return value == null ? null : value.trim();
+    }
+
+    private static boolean filled(String value) {
+        return value != null && !value.isBlank();
     }
 
     static boolean needsPhoto(String type) {
@@ -379,47 +470,99 @@ public class AdminBannerService {
         });
     }
 
-    private static String readContext(String type, String raw) {
+    private static Copy readCopy(String type, AdminBannerSaveRequest body, String lang) {
+        String titleField = field(lang, "title");
+        String descriptionField = field(lang, "description");
+        String contextField = field(lang, "context");
+        return new Copy(
+                readTitle(text(body, lang, "title"), titleField),
+                readDescription(text(body, lang, "description"), descriptionField),
+                readContext(type, text(body, lang, "context"), contextField));
+    }
+
+    private static String field(String lang, String name) {
+        if (Banner.EN.equals(lang)) {
+            return name + "En";
+        }
+        if (Banner.RU.equals(lang)) {
+            return name + "Ru";
+        }
+        return name;
+    }
+
+    private static String text(AdminBannerSaveRequest body, String lang, String name) {
+        if (body == null) {
+            return null;
+        }
+        if ("title".equals(name)) {
+            if (Banner.EN.equals(lang)) {
+                return body.getTitleEn();
+            }
+            if (Banner.RU.equals(lang)) {
+                return body.getTitleRu();
+            }
+            return body.getTitle();
+        }
+        if ("description".equals(name)) {
+            if (Banner.EN.equals(lang)) {
+                return body.getDescriptionEn();
+            }
+            if (Banner.RU.equals(lang)) {
+                return body.getDescriptionRu();
+            }
+            return body.getDescription();
+        }
+        if (Banner.EN.equals(lang)) {
+            return body.getContextEn();
+        }
+        if (Banner.RU.equals(lang)) {
+            return body.getContextRu();
+        }
+        return body.getContext();
+    }
+
+    private static String readContext(String type, String raw, String field) {
         if (!Banner.PROMO.equals(type)) {
             return null;
         }
         if (raw == null || raw.isBlank()) {
-            throw MissingFieldException.required("context");
+            throw MissingFieldException.required(field);
         }
         String context = raw.trim();
         if (context.length() > CONTEXT_MAX) {
-            throw new MissingFieldException("context is too long");
+            throw new MissingFieldException(field + " is too long");
         }
         return context;
     }
 
-    private static String readTitle(AdminBannerSaveRequest body) {
-        if (body == null || body.getTitle() == null) {
-            throw MissingFieldException.required("title");
+    private static String readTitle(String raw, String field) {
+        if (raw == null || raw.trim().isEmpty()) {
+            throw MissingFieldException.required(field);
         }
-        String title = body.getTitle().trim();
-        if (title.isEmpty()) {
-            throw MissingFieldException.required("title");
-        }
+        String title = raw.trim();
         if (title.length() > TITLE_MAX) {
-            throw new MissingFieldException("title is too long");
+            throw new MissingFieldException(field + " is too long");
         }
         return title;
     }
 
-    private static String readDescription(AdminBannerSaveRequest body) {
-        if (body == null || body.getDescription() == null) {
-            throw MissingFieldException.required("description");
+    private static String readDescription(String raw, String field) {
+        if (raw == null || raw.trim().isEmpty()) {
+            throw MissingFieldException.required(field);
         }
-        String description = body.getDescription().trim();
+        String description = raw.trim();
         if (description.length() < DESCRIPTION_MIN) {
-            throw new MissingFieldException("description must be at least 3 characters");
+            throw new MissingFieldException(field + " must be at least 3 characters");
         }
         if (description.length() > DESCRIPTION_MAX) {
-            throw new MissingFieldException("description is too long");
+            throw new MissingFieldException(field + " is too long");
         }
         return description;
     }
+
+    private record Copy(String title, String description, String context) {}
+
+    record Resolved(String lang, String title, String description, String context) {}
 
     private static Long readBranchId(String type, AdminBannerSaveRequest body) {
         if (!Banner.SERVICE.equals(type)) {

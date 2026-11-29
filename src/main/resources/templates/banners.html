@@ -12,8 +12,17 @@
     .branch-picks .is-on:hover { background: #111; color: #fff; border-color: #111; }
     .banner-block { margin-top: 36px; }
     .banner-block h2 { font-size: 18px; margin: 0 0 12px; }
-    .banner-grid { display: grid; grid-template-columns: 1fr 220px; gap: 12px; align-items: end; }
+    .banner-grid { display: grid; grid-template-columns: 1fr 220px 220px; gap: 12px; align-items: end; }
     .banner-grid .full { grid-column: 1 / -1; }
+    .lang-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .lang-card {
+      background: #fff; color: #111; border: 1px solid #ebebeb; border-radius: 12px; padding: 12px;
+    }
+    .lang-card h3 {
+      margin: 0 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #111;
+    }
+    .lang-card .field { margin-bottom: 10px; }
+    .lang-card input, .lang-card textarea { color: #111; background: #fff; }
     .cell-text { max-width: 360px; white-space: pre-wrap; word-break: break-word; }
     .show-switch { position: relative; display: inline-block; width: 44px; height: 26px; }
     .show-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
@@ -33,15 +42,15 @@
       display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; overflow: auto;
     }
     .editor-card {
-      width: min(720px, 100%); background: #fff; color: #111;
+      width: min(980px, 100%); background: #fff; color: #111;
       border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px;
     }
     .editor-card h2 { color: #111; }
     input[type="file"],
     input[type="date"],
     select { color: #111; }
-    @media (max-width: 720px) {
-      .banner-grid { grid-template-columns: 1fr; }
+    @media (max-width: 900px) {
+      .banner-grid, .lang-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -61,7 +70,7 @@
   <div class="page-head">
     <div>
       <h1>banner</h1>
-      <p class="muted">service şube ile kalır. adds, info və promo foto + url götürür. promo-da context olur. Hər banner bir dildir: az, en, ru. Mobil siyahı Accept-Language ilə həmin dili qaytarır. expireDate Bakı günüdür; gün keçəndə siyahı showing-i bağlayır. Tarixi dəyişib showing-i yenidən açmaq olar.</p>
+      <p class="muted">Bir banner bir id-dir. az, en və ru eyni formada yazılır; mobil siyahı Accept-Language ilə həmin dilin title, description və context-ini qaytarır. Şəkil üç dil üçün ortaqdır. Köhnə tək dilli sətir yalnız öz dilində görünür. service şube ilə kalır. adds, info və promo foto + url götürür. promo-da hər dildə context olur. expireDate Bakı günüdür; gün keçəndə siyahı showing-i bağlayır.</p>
     </div>
   </div>
   <div class="error-box" id="errBox" hidden></div>
@@ -80,14 +89,6 @@
         </select>
       </div>
       <div class="field">
-        <label for="lang">lang</label>
-        <select id="lang">
-          <option value="az" selected>az</option>
-          <option value="en">en</option>
-          <option value="ru">ru</option>
-        </select>
-      </div>
-      <div class="field">
         <label for="sortOrder">sortOrder</label>
         <input id="sortOrder" inputmode="numeric" autocomplete="off" value="0">
       </div>
@@ -95,17 +96,52 @@
         <label for="expireDate">expireDate</label>
         <input id="expireDate" type="date" autocomplete="off">
       </div>
-      <div class="field full">
-        <label for="title">title</label>
-        <input id="title" autocomplete="off">
-      </div>
-      <div class="field full">
-        <label for="description">description</label>
-        <textarea id="description"></textarea>
-      </div>
-      <div class="field full" id="contextField" hidden>
-        <label for="context">context</label>
-        <textarea id="context"></textarea>
+      <div class="lang-grid full">
+        <article class="lang-card">
+          <h3>az</h3>
+          <div class="field">
+            <label for="title">title</label>
+            <input id="title" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="description">description</label>
+            <textarea id="description"></textarea>
+          </div>
+          <div class="field" data-locale-context hidden>
+            <label for="context">context</label>
+            <textarea id="context"></textarea>
+          </div>
+        </article>
+        <article class="lang-card">
+          <h3>en</h3>
+          <div class="field">
+            <label for="titleEn">title</label>
+            <input id="titleEn" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="descriptionEn">description</label>
+            <textarea id="descriptionEn"></textarea>
+          </div>
+          <div class="field" data-locale-context hidden>
+            <label for="contextEn">context</label>
+            <textarea id="contextEn"></textarea>
+          </div>
+        </article>
+        <article class="lang-card">
+          <h3>ru</h3>
+          <div class="field">
+            <label for="titleRu">title</label>
+            <input id="titleRu" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="descriptionRu">description</label>
+            <textarea id="descriptionRu"></textarea>
+          </div>
+          <div class="field" data-locale-context hidden>
+            <label for="contextRu">context</label>
+            <textarea id="contextRu"></textarea>
+          </div>
+        </article>
       </div>
       <div class="field full" id="promoField" hidden>
         <label for="promoId">promo</label>
@@ -135,10 +171,9 @@
           <th>sort</th>
           <th>type</th>
           <th>promo</th>
-          <th>lang</th>
-          <th>title</th>
-          <th>description</th>
-          <th>context</th>
+          <th>az</th>
+          <th>en</th>
+          <th>ru</th>
           <th>branchId</th>
           <th>url</th>
           <th>expireDate</th>
@@ -158,29 +193,56 @@
     <h2>Düzəlt</h2>
     <input type="hidden" id="editId">
     <div class="banner-grid">
-      <div class="field full">
-        <label for="editTitle">title</label>
-        <input id="editTitle" autocomplete="off">
-      </div>
-      <div class="field full">
-        <label for="editDescription">description</label>
-        <textarea id="editDescription"></textarea>
-      </div>
-      <div class="field full" id="editContextField" hidden>
-        <label for="editContext">context</label>
-        <textarea id="editContext"></textarea>
+      <div class="lang-grid full">
+        <article class="lang-card">
+          <h3>az</h3>
+          <div class="field">
+            <label for="editTitle">title</label>
+            <input id="editTitle" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="editDescription">description</label>
+            <textarea id="editDescription"></textarea>
+          </div>
+          <div class="field" data-locale-context hidden>
+            <label for="editContext">context</label>
+            <textarea id="editContext"></textarea>
+          </div>
+        </article>
+        <article class="lang-card">
+          <h3>en</h3>
+          <div class="field">
+            <label for="editTitleEn">title</label>
+            <input id="editTitleEn" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="editDescriptionEn">description</label>
+            <textarea id="editDescriptionEn"></textarea>
+          </div>
+          <div class="field" data-locale-context hidden>
+            <label for="editContextEn">context</label>
+            <textarea id="editContextEn"></textarea>
+          </div>
+        </article>
+        <article class="lang-card">
+          <h3>ru</h3>
+          <div class="field">
+            <label for="editTitleRu">title</label>
+            <input id="editTitleRu" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="editDescriptionRu">description</label>
+            <textarea id="editDescriptionRu"></textarea>
+          </div>
+          <div class="field" data-locale-context hidden>
+            <label for="editContextRu">context</label>
+            <textarea id="editContextRu"></textarea>
+          </div>
+        </article>
       </div>
       <div class="field full" id="editPromoField" hidden>
         <label for="editPromoId">promo</label>
         <select id="editPromoId"></select>
-      </div>
-      <div class="field">
-        <label for="editLang">lang</label>
-        <select id="editLang">
-          <option value="az">az</option>
-          <option value="en">en</option>
-          <option value="ru">ru</option>
-        </select>
       </div>
       <div class="field">
         <label for="editSortOrder">sortOrder</label>
@@ -266,46 +328,91 @@
     document.getElementById("branchField").hidden = media;
     document.getElementById("urlField").hidden = !media;
     document.getElementById("fileField").hidden = !media;
-    document.getElementById("contextField").hidden = !isPromo(type);
+    setContexts(document.getElementById("createForm"), isPromo(type));
     document.getElementById("promoField").hidden = !isPromo(type);
   }
 
-  function readFields(titleEl, descriptionEl, branchEl, type, sortEl) {
+  function setContexts(root, visible) {
+    root.querySelectorAll("[data-locale-context]").forEach((el) => {
+      el.hidden = !visible;
+    });
+  }
+
+  function readCopy(titleEl, descriptionEl, contextEl, promo, label) {
     const title = titleEl.value.trim();
     const description = descriptionEl.value.trim();
+    if (!title) return { error: label + " title is required" };
+    if (description.length < 3) return { error: label + " description must be at least 3 characters" };
+    if (!promo) return { title, description };
+    const context = contextEl.value.trim();
+    if (!context) return { error: label + " context is required" };
+    return { title, description, context };
+  }
+
+  function readFields(branchEl, type, sortEl) {
+    const editing = sortEl.id === "editSortOrder";
+    const id = (name) => document.getElementById(editing ? "edit" + name : name.charAt(0).toLowerCase() + name.slice(1));
     const sort = readSort(sortEl);
     if (sort.error) return sort;
-    if (!title) return { error: "title is required" };
-    if (description.length < 3) return { error: "description must be at least 3 characters" };
+    const promo = isPromo(type);
+    const az = readCopy(id("Title"), id("Description"), id("Context"), promo, "az");
+    if (az.error) return az;
+    const en = readCopy(id("TitleEn"), id("DescriptionEn"), id("ContextEn"), promo, "en");
+    if (en.error) return en;
+    const ru = readCopy(id("TitleRu"), id("DescriptionRu"), id("ContextRu"), promo, "ru");
+    if (ru.error) return ru;
+    const expireDate = document.getElementById(editing ? "editExpireDate" : "expireDate").value.trim();
+    if (expireDate && !/^\d{4}-\d{2}-\d{2}$/.test(expireDate)) return { error: "expireDate must be yyyy-MM-dd" };
+    const fields = {
+      title: az.title,
+      description: az.description,
+      titleEn: en.title,
+      descriptionEn: en.description,
+      titleRu: ru.title,
+      descriptionRu: ru.description,
+      sortOrder: sort.sortOrder,
+      type,
+      expireDate: expireDate || null
+    };
+    if (promo) {
+      fields.context = az.context;
+      fields.contextEn = en.context;
+      fields.contextRu = ru.context;
+    }
     if (!isMedia(type)) {
       const branchRaw = branchEl.value.trim();
       if (!/^-?\d+$/.test(branchRaw)) return { error: "branchId is required" };
       const branchId = Number(branchRaw);
       if (!Number.isSafeInteger(branchId)) return { error: "branchId is required" };
-      return attachLocale({ title, description, branchId, sortOrder: sort.sortOrder, type }, sortEl);
+      fields.branchId = branchId;
+      return fields;
     }
-    const editing = sortEl.id === "editSortOrder";
-    const url = document.getElementById(editing ? "editUrl" : "url").value.trim();
-    if (!isPromo(type)) {
-      return attachLocale({ title, description, sortOrder: sort.sortOrder, type, url }, sortEl);
-    }
-    const context = document.getElementById(editing ? "editContext" : "context").value.trim();
-    if (!context) return { error: "context is required" };
+    fields.url = document.getElementById(editing ? "editUrl" : "url").value.trim();
+    if (!promo) return fields;
     const promoRaw = document.getElementById(editing ? "editPromoId" : "promoId").value;
     if (!/^\d+$/.test(promoRaw)) return { error: "promo is required" };
-    const promoId = Number(promoRaw);
-    return attachLocale({ title, description, context, promoId, sortOrder: sort.sortOrder, type, url }, sortEl);
+    fields.promoId = Number(promoRaw);
+    return fields;
   }
 
-  function attachLocale(fields, sortEl) {
-    const editing = sortEl.id === "editSortOrder";
-    const lang = document.getElementById(editing ? "editLang" : "lang").value;
-    const expireDate = document.getElementById(editing ? "editExpireDate" : "expireDate").value.trim();
-    if (lang !== "az" && lang !== "en" && lang !== "ru") return { error: "lang must be az, en or ru" };
-    if (expireDate && !/^\d{4}-\d{2}-\d{2}$/.test(expireDate)) return { error: "expireDate must be yyyy-MM-dd" };
-    fields.lang = lang;
-    fields.expireDate = expireDate || null;
-    return fields;
+  function isMulti(row) {
+    return !!(row.titleEn || row.titleRu || row.descriptionEn || row.descriptionRu
+      || row.contextEn || row.contextRu);
+  }
+
+  function texts(row, lang) {
+    if (isMulti(row)) {
+      if (lang === "en") {
+        return { title: row.titleEn || "", description: row.descriptionEn || "", context: row.contextEn || "" };
+      }
+      if (lang === "ru") {
+        return { title: row.titleRu || "", description: row.descriptionRu || "", context: row.contextRu || "" };
+      }
+      return { title: row.title || "", description: row.description || "", context: row.context || "" };
+    }
+    const stored = row.lang || "az";
+    if (stored !== lang) return { title: "", description: "", context: "" };
+    return { title: row.title || "", description: row.description || "", context: row.context || "" };
   }
 
   function clearPick() {
@@ -342,7 +449,7 @@
     if (!rows.length) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 13;
+      td.colSpan = 12;
       td.className = "muted";
       td.textContent = "active banner yoxdur";
       tr.appendChild(td);
@@ -354,10 +461,9 @@
       tr.appendChild(textCell(row.sortOrder == null ? "" : String(row.sortOrder)));
       tr.appendChild(textCell(row.type || "service"));
       tr.appendChild(textCell(promoName(row.promoId)));
-      tr.appendChild(textCell(row.lang || "az"));
-      tr.appendChild(textCell(row.title));
-      tr.appendChild(textCell(row.description));
-      tr.appendChild(textCell(row.context || ""));
+      tr.appendChild(textCell(texts(row, "az").title));
+      tr.appendChild(textCell(texts(row, "en").title));
+      tr.appendChild(textCell(texts(row, "ru").title));
       tr.appendChild(textCell(row.branchId == null ? "" : String(row.branchId)));
       tr.appendChild(textCell(row.url || ""));
       tr.appendChild(textCell(row.expireDate || ""));
@@ -440,10 +546,18 @@
   function openEdit(row) {
     showErr("");
     document.getElementById("editId").value = row.id;
-    document.getElementById("editTitle").value = row.title || "";
-    document.getElementById("editDescription").value = row.description || "";
-    document.getElementById("editContext").value = row.context || "";
-    document.getElementById("editLang").value = row.lang || "az";
+    const az = texts(row, "az");
+    const en = texts(row, "en");
+    const ru = texts(row, "ru");
+    document.getElementById("editTitle").value = az.title;
+    document.getElementById("editDescription").value = az.description;
+    document.getElementById("editContext").value = az.context;
+    document.getElementById("editTitleEn").value = en.title;
+    document.getElementById("editDescriptionEn").value = en.description;
+    document.getElementById("editContextEn").value = en.context;
+    document.getElementById("editTitleRu").value = ru.title;
+    document.getElementById("editDescriptionRu").value = ru.description;
+    document.getElementById("editContextRu").value = ru.context;
     document.getElementById("editSortOrder").value = row.sortOrder == null ? "0" : String(row.sortOrder);
     document.getElementById("editExpireDate").value = row.expireDate || "";
     document.getElementById("editBranchId").value = row.branchId == null ? "" : String(row.branchId);
@@ -454,7 +568,7 @@
     document.getElementById("editUrlField").hidden = !media;
     document.getElementById("editFileField").hidden = !media;
     const promoType = isPromo(row.type || "service");
-    document.getElementById("editContextField").hidden = !promoType;
+    setContexts(document.getElementById("editForm"), promoType);
     document.getElementById("editPromoField").hidden = !promoType;
     fillPromoSelect(document.getElementById("editPromoId"), row.promoId);
     editor.hidden = false;
@@ -482,8 +596,6 @@
     event.preventDefault();
     const type = document.getElementById("type").value;
     const fields = readFields(
-      document.getElementById("title"),
-      document.getElementById("description"),
       document.getElementById("branchId"),
       type,
       document.getElementById("sortOrder")
@@ -503,14 +615,19 @@
     const data = new FormData();
     data.append("title", fields.title);
     data.append("description", fields.description);
+    data.append("titleEn", fields.titleEn);
+    data.append("descriptionEn", fields.descriptionEn);
+    data.append("titleRu", fields.titleRu);
+    data.append("descriptionRu", fields.descriptionRu);
     data.append("type", type);
-    data.append("lang", fields.lang);
     data.append("sortOrder", String(fields.sortOrder));
     if (fields.expireDate) data.append("expireDate", fields.expireDate);
     if (!isMedia(type)) data.append("branchId", String(fields.branchId));
     if (isMedia(type) && fields.url) data.append("url", fields.url);
     if (isPromo(type)) {
       data.append("context", fields.context);
+      data.append("contextEn", fields.contextEn);
+      data.append("contextRu", fields.contextRu);
       data.append("promoId", String(fields.promoId));
     }
     if (file) data.append("file", file);
@@ -519,7 +636,6 @@
     if (!saved) return;
     document.getElementById("createForm").reset();
     document.getElementById("sortOrder").value = "0";
-    document.getElementById("lang").value = "az";
     applyType("service");
     clearPick();
     await loadBanners();
@@ -531,8 +647,6 @@
     const row = rows.find((item) => String(item.id) === String(id));
     const type = row && row.type ? row.type : "service";
     const fields = readFields(
-      document.getElementById("editTitle"),
-      document.getElementById("editDescription"),
       document.getElementById("editBranchId"),
       type,
       document.getElementById("editSortOrder")
@@ -545,14 +659,19 @@
     const payload = {
       title: fields.title,
       description: fields.description,
+      titleEn: fields.titleEn,
+      descriptionEn: fields.descriptionEn,
+      titleRu: fields.titleRu,
+      descriptionRu: fields.descriptionRu,
       sortOrder: fields.sortOrder,
-      lang: fields.lang,
       expireDate: fields.expireDate
     };
     if (!isMedia(type)) payload.branchId = fields.branchId;
     else payload.url = fields.url || "";
     if (isPromo(type)) {
       payload.context = fields.context;
+      payload.contextEn = fields.contextEn;
+      payload.contextRu = fields.contextRu;
       payload.promoId = fields.promoId;
     }
     const saved = await api("/admin/banners/" + id, {

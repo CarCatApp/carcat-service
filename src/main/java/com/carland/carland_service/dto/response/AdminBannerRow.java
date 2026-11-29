@@ -14,6 +14,12 @@ public class AdminBannerRow {
     String title;
     String description;
     String context;
+    String titleEn;
+    String descriptionEn;
+    String contextEn;
+    String titleRu;
+    String descriptionRu;
+    String contextRu;
     Long promoId;
     LocalDate expireDate;
     Long branchId;

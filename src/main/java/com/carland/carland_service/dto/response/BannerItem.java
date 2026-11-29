@@ -8,8 +8,8 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 
 /**
- * tr: Mobil banner öğesi. Alan adları admin kaydıyla aynıdır.
- * en: Mobile banner item. Field names match the admin record.
+ * tr: Mobil banner öğesi. title, description, context ve lang Accept-Language ile seçilen dildir. id üç dilde aynıdır.
+ * en: Mobile banner item. title, description, context and lang are the Accept-Language copy. id is the same for all three.
  */
 @Data
 @Builder

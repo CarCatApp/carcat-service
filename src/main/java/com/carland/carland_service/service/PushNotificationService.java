@@ -21,6 +21,12 @@ public interface PushNotificationService {
     void send(String title, String body, String deviceToken, Map<String, String> data);
 
     /**
+     * tr: Sohbet bildirimi. {@code groupKey} data.bookingId ile aynıdır. iOS thread-id ve Android tag olur. Yalnız sohbet çağırır.
+     * en: Chat notification. {@code groupKey} equals data.bookingId. It is the iOS thread-id and the Android tag. Only chat calls this.
+     */
+    void send(String title, String body, String deviceToken, Map<String, String> data, String groupKey);
+
+    /**
      * tr: FCM sendEachForMulticast; en fazla 500 token. Dönen liste token sırasıyla başarı/başarısız.
      * en: FCM sendEachForMulticast; max 500 tokens. Returned list is success/fail aligned to token order.
      */

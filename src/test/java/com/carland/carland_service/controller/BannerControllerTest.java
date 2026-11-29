@@ -108,7 +108,7 @@ class BannerControllerTest {
 
     @Test
     void oneBannerReturnsTheSameObject() throws Exception {
-        when(adminBannerService.visibleById(4L)).thenReturn(BannerItem.builder()
+        when(adminBannerService.visibleById(4L, "az")).thenReturn(BannerItem.builder()
                 .id(4L)
                 .type(Banner.PROMO)
                 .promoId(3L)
@@ -128,7 +128,7 @@ class BannerControllerTest {
 
     @Test
     void onePromoBannerIsHiddenWithoutHasPromo() throws Exception {
-        when(adminBannerService.visibleById(4L)).thenReturn(BannerItem.builder()
+        when(adminBannerService.visibleById(4L, "az")).thenReturn(BannerItem.builder()
                 .id(4L)
                 .type(Banner.PROMO)
                 .title("Yay")

@@ -1,6 +1,8 @@
 package com.carland.carland_service.service.impl;
 
 import com.carland.carland_service.service.PushNotificationService;
+import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.ApnsConfig;
 import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.BatchResponse;
@@ -42,7 +44,12 @@ public class PushNotificationServiceImpl implements PushNotificationService {
 
     @Override
     public void send(String title, String body, String deviceToken, Map<String, String> data) {
-        Message message = buildMessage(title, body, deviceToken, data);
+        send(title, body, deviceToken, data, null);
+    }
+
+    @Override
+    public void send(String title, String body, String deviceToken, Map<String, String> data, String groupKey) {
+        Message message = buildMessage(title, body, deviceToken, data, groupKey);
 
         try {
             String response = FirebaseMessaging.getInstance().send(message);
@@ -88,10 +95,19 @@ public class PushNotificationServiceImpl implements PushNotificationService {
     }
 
     static Message buildMessage(String title, String body, String deviceToken, Map<String, String> data) {
+        return buildMessage(title, body, deviceToken, data, null);
+    }
+
+    static Message buildMessage(
+            String title, String body, String deviceToken, Map<String, String> data, String groupKey) {
+        String group = blankToNull(groupKey);
         Message.Builder builder = Message.builder()
                 .setToken(deviceToken)
                 .setNotification(display(title, body))
-                .setApnsConfig(iosSound());
+                .setApnsConfig(iosConfig(group));
+        if (group != null) {
+            builder.setAndroidConfig(androidTag(group));
+        }
         if (data != null && !data.isEmpty()) {
             builder.putAllData(data);
         }
@@ -102,7 +118,7 @@ public class PushNotificationServiceImpl implements PushNotificationService {
         return MulticastMessage.builder()
                 .addAllTokens(deviceTokens)
                 .setNotification(display(title, body))
-                .setApnsConfig(iosSound())
+                .setApnsConfig(iosConfig(null))
                 .build();
     }
 
@@ -114,13 +130,33 @@ public class PushNotificationServiceImpl implements PushNotificationService {
     }
 
     /**
-     * tr: FCM gövdesinde {@code apns.payload.aps.sound}. Android token'ları bu bloğu yok sayar.
-     * en: FCM body field {@code apns.payload.aps.sound}. Android tokens ignore this block.
+     * tr: FCM gövdesinde {@code apns.payload.aps}. Sohbet {@code thread-id} taşır. Android bu bloğu yok sayar.
+     * en: FCM body field {@code apns.payload.aps}. Chat carries {@code thread-id}. Android ignores this block.
      */
-    private static ApnsConfig iosSound() {
-        return ApnsConfig.builder()
-                .setAps(Aps.builder().setSound(IOS_SOUND).build())
+    private static ApnsConfig iosConfig(String threadId) {
+        Aps.Builder aps = Aps.builder().setSound(IOS_SOUND);
+        if (threadId != null) {
+            aps.setThreadId(threadId);
+        }
+        return ApnsConfig.builder().setAps(aps.build()).build();
+    }
+
+    /**
+     * tr: FCM gövdesinde {@code android.notification.tag}. Aynı tag yeni mesajda eski kartın yerini alır.
+     * en: FCM body field {@code android.notification.tag}. The same tag replaces the previous card on a new message.
+     */
+    private static AndroidConfig androidTag(String tag) {
+        return AndroidConfig.builder()
+                .setNotification(AndroidNotification.builder().setTag(tag).build())
                 .build();
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static String suffix(String token) {

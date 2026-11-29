@@ -330,7 +330,7 @@ class BookingPushServiceTest {
         data.put("bookingId", "4");
         data.put("branchId", "1");
         verify(pushNotificationService).send(
-                eq("Nərimanov"), eq("Salam, saat 15:00 uyğundur?"), eq("tok-1"), eq(data));
+                eq("Nərimanov"), eq("Salam, saat 15:00 uyğundur?"), eq("tok-1"), eq(data), eq("4"));
         verify(notificationRepository, never()).save(any());
     }
 
@@ -346,7 +346,8 @@ class BookingPushServiceTest {
         service.chatNewMessage(sample(null), "file", "caption");
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(pushNotificationService, times(4)).send(eq("Nərimanov"), body.capture(), eq("tok-1"), any());
+        verify(pushNotificationService, times(4)).send(
+                eq("Nərimanov"), body.capture(), eq("tok-1"), any(), eq("4"));
         assertEquals(List.of("Şəkil göndərdi", "Sent a photo", "Отправил фото", "Fayl göndərdi"), body.getAllValues());
         verify(notificationRepository, never()).save(any());
     }
@@ -358,7 +359,8 @@ class BookingPushServiceTest {
 
         service.chatNewMessage(sample(null), "audio", "");
 
-        verify(pushNotificationService).send(eq("Nərimanov"), eq("Səs mesajı göndərdi"), eq("tok-1"), any());
+        verify(pushNotificationService).send(
+                eq("Nərimanov"), eq("Səs mesajı göndərdi"), eq("tok-1"), any(), eq("4"));
     }
 
     @Test
@@ -368,7 +370,8 @@ class BookingPushServiceTest {
 
         service.chatNewMessage(sample(null), "text", "a".repeat(181));
 
-        verify(pushNotificationService).send(eq("Nərimanov"), eq("a".repeat(179) + "…"), eq("tok-1"), any());
+        verify(pushNotificationService).send(
+                eq("Nərimanov"), eq("a".repeat(179) + "…"), eq("tok-1"), any(), eq("4"));
 
         Booking nameless = sample(null);
         nameless.getBranch().setName(" ");
@@ -377,7 +380,7 @@ class BookingPushServiceTest {
         noBranch.setBranch(null);
         service.chatNewMessage(noBranch, "text", "salam");
 
-        verify(pushNotificationService, times(1)).send(any(), any(), any(), any());
+        verify(pushNotificationService, times(1)).send(any(), any(), any(), any(), any());
         verify(notificationRepository, never()).save(any());
     }
 
@@ -385,7 +388,7 @@ class BookingPushServiceTest {
     void chatPushFailureDoesNotEscapeAndWaitsForCommit() {
         when(deviceTokenRepository.findByUserId(5L)).thenReturn(token());
         when(customerRepository.findByUserId(5L)).thenReturn(customer("az"));
-        doThrow(new RuntimeException("fcm")).when(pushNotificationService).send(any(), any(), any(), any());
+        doThrow(new RuntimeException("fcm")).when(pushNotificationService).send(any(), any(), any(), any(), any());
 
         assertDoesNotThrow(() -> service.chatNewMessage(sample(null), "text", "salam"));
         verify(notificationRepository, never()).save(any());
@@ -394,11 +397,11 @@ class BookingPushServiceTest {
         try {
             org.mockito.Mockito.reset(pushNotificationService);
             service.chatNewMessage(sample(null), "text", "sonra");
-            verify(pushNotificationService, never()).send(any(), any(), any(), any());
+            verify(pushNotificationService, never()).send(any(), any(), any(), any(), any());
             for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
                 sync.afterCommit();
             }
-            verify(pushNotificationService).send(eq("Nərimanov"), eq("sonra"), eq("tok-1"), any());
+            verify(pushNotificationService).send(eq("Nərimanov"), eq("sonra"), eq("tok-1"), any(), eq("4"));
             verify(notificationRepository, never()).save(any());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();

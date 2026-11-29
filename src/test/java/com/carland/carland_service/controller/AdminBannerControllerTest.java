@@ -61,8 +61,9 @@ class AdminBannerControllerTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(">status<")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"promo\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"context\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"lang\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"ru\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"titleEn\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"titleRu\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"descriptionEn\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"expireDate\"")));
     }
 

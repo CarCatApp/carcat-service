@@ -19,12 +19,17 @@ import lombok.experimental.FieldDefaults;
 /**
  * tr: Admin banner. Şube satırına bağlı değil; branchId elle de yazılır.
  *     type: service, adds, info, promo. promo info ile aynıdır; ek olarak context tutar.
- *     lang az, en veya ru. Boş eski satır az sayılır. expireDate Bakü günüdür; boşsa süresiz.
+ *     title, description ve context az metnidir. titleEn, descriptionEn, contextEn ve ru karşılıkları
+ *     doluysa banner üç dildir; mobil Accept-Language ile birini seçer. Hepsi boşsa eski tek dil:
+ *     lang az, en veya ru, boş lang az sayılır. expireDate Bakü günüdür; boşsa süresiz.
  *     Silme satırı silmez, status=deactive olur. Liste yalnız active okur.
  *     active geri dönüşü admin ekranında yok; DB'de elle SQL.
  * en: Admin banner. branchId is stored on its own and can be typed by hand.
  *     type is service, adds, info, or promo. promo matches info and also stores context.
- *     lang is az, en, or ru. A blank legacy row counts as az. expireDate is a Baku date; blank never expires.
+ *     title, description and context are the az copy. When the en and ru columns are filled the banner
+ *     holds three languages and mobile picks one with Accept-Language. When those columns are empty the
+ *     row is a legacy single language: lang is az, en, or ru, and a blank lang counts as az.
+ *     expireDate is a Baku date; blank never expires.
  *     Delete sets status=deactive. The list reads active only.
  *     Turning a row active again is a manual SQL update.
  */
@@ -57,6 +62,22 @@ public class Banner {
     @Column(nullable = false, length = 4000)
     String description;
 
+    /** tr: İngilizce başlık. Boşsa satır tek dillidir. / en: English title. Blank means a single-language row. */
+    @Column(name = "title_en", length = 255)
+    String titleEn;
+
+    /** tr: Rusça başlık. / en: Russian title. */
+    @Column(name = "title_ru", length = 255)
+    String titleRu;
+
+    /** tr: İngilizce açıklama. / en: English description. */
+    @Column(name = "description_en", length = 4000)
+    String descriptionEn;
+
+    /** tr: Rusça açıklama. / en: Russian description. */
+    @Column(name = "description_ru", length = 4000)
+    String descriptionRu;
+
     /** tr: Yalnız service. adds, info ve promo boş kalır. / en: Service only. Empty for adds, info and promo. */
     @Column(name = "branch_id", nullable = true)
     Long branchId;
@@ -68,6 +89,14 @@ public class Banner {
     /** tr: Yalnız promo. Diğer tipler boş kalır. / en: Promo only. Empty for the other types. */
     @Column(length = 4000)
     String context;
+
+    /** tr: Promo İngilizce context. / en: English promo context. */
+    @Column(name = "context_en", length = 4000)
+    String contextEn;
+
+    /** tr: Promo Rusça context. / en: Russian promo context. */
+    @Column(name = "context_ru", length = 4000)
+    String contextRu;
 
     /** tr: Yalnız promo tipi. Bir banner bir promo. / en: Promo type only. One banner, one promo. */
     @Column(name = "promo_id", unique = true)
@@ -81,7 +110,10 @@ public class Banner {
     @Column(name = "sort_order")
     Integer sortOrder;
 
-    /** tr: az, en veya ru. Boş eski satır az sayılır. / en: az, en, or ru. A blank legacy row counts as az. */
+    /**
+     * tr: Yalnız en/ru kolonları boş olan eski satır. Üç dil doluysa title kolonu az'dır ve lang az kalır.
+     * en: Legacy single-language rows only. When en and ru are filled, the title column is az and lang stays az.
+     */
     @Column(length = 8)
     String lang;
 
