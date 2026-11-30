@@ -15,6 +15,7 @@ import com.carland.carland_service.dto.booking.BookingServiceLineView;
 import com.carland.carland_service.dto.booking.BookingView;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.BookingCancelReason;
+import com.carland.carland_service.entity.BookingFeedback;
 import com.carland.carland_service.entity.BookingIndividualLine;
 import com.carland.carland_service.entity.BookingInspection;
 import com.carland.carland_service.entity.BookingItem;
@@ -32,6 +33,7 @@ import com.carland.carland_service.exceptions.ForbiddenException;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingCancelReasonRepository;
+import com.carland.carland_service.repository.BookingFeedbackRepository;
 import com.carland.carland_service.repository.BookingIndividualLineRepository;
 import com.carland.carland_service.repository.BookingInspectionRepository;
 import com.carland.carland_service.repository.BookingItemRepository;
@@ -97,6 +99,7 @@ public class BookingMineService {
     private final StaffBookingLiveService staffBookingLiveService;
     private final BookingPushService bookingPushService;
     private final BookingMessageRepository bookingMessageRepository;
+    private final BookingFeedbackRepository bookingFeedbackRepository;
 
     @Transactional(readOnly = true)
     public BookingMineResponse mine(Long customerUserId, String statusCsv, Long carId,
@@ -136,10 +139,11 @@ public class BookingMineService {
         Map<Long, List<String>> keys = keysByBooking(rows);
         Set<Long> withPhoto = partnerIdsWithPhoto(rows);
         Map<Long, Integer> unread = unreadByBooking(rows);
+        Map<Long, BookingFeedback> feedbacks = feedbackByBooking(rows);
         List<BookingView> items = new ArrayList<>();
         for (Booking booking : rows) {
             items.add(toView(booking, keys.getOrDefault(booking.getId(), List.of()), timezone, withPhoto,
-                    acceptLanguage, unread.getOrDefault(booking.getId(), 0)));
+                    acceptLanguage, unread.getOrDefault(booking.getId(), 0), feedbacks.get(booking.getId())));
         }
         return BookingMineResponse.builder()
                 .counts(countsOf(customerUserId, carId))
@@ -186,6 +190,9 @@ public class BookingMineService {
                 ? BookingMode.INSTANT.apiValue() : range.getBookingMode();
         List<BookingServiceLineView> individualServices = individualLines(booking, acceptLanguage);
         BookingInspectionView inspection = inspectionOf(booking);
+        BookingFeedback feedback = booking.getId() == null
+                ? null
+                : bookingFeedbackRepository.findByBookingId(booking.getId()).orElse(null);
         return BookingDetailResponse.builder()
                 .bookingId(booking.getId())
                 .ref(booking.getRef())
@@ -223,6 +230,9 @@ public class BookingMineService {
                 .unreadCount(unreadOf(booking.getId()))
                 .canceledBy(canceledBy(booking.getStatus()))
                 .canceledReason(canceledReasonOf(booking, acceptLanguage))
+                .feedbackReacted(booking.getFeedbackReacted())
+                .bookingFeedbackId(feedback == null ? null : feedback.getId())
+                .feedbackVisibility(feedback == null ? null : feedback.getVisibilityStatus())
                 .build();
     }
 
@@ -611,8 +621,22 @@ public class BookingMineService {
         return total > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total;
     }
 
+    private Map<Long, BookingFeedback> feedbackByBooking(List<Booking> rows) {
+        List<Long> ids = rows.stream().map(Booking::getId).filter(id -> id != null).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, BookingFeedback> out = new java.util.HashMap<>();
+        for (BookingFeedback row : bookingFeedbackRepository.findByBookingIdIn(ids)) {
+            if (row.getBookingId() != null) {
+                out.put(row.getBookingId(), row);
+            }
+        }
+        return out;
+    }
+
     private BookingView toView(Booking booking, List<String> keys, String timezone, Set<Long> withPhoto,
-                               String acceptLanguage, int unreadCount) {
+                               String acceptLanguage, int unreadCount, BookingFeedback feedback) {
         Range range = booking.getRange();
         Calendar calendar = range == null ? null : range.getCalendar();
         Branch branch = booking.getBranch();
@@ -648,6 +672,9 @@ public class BookingMineService {
                 .unit(BookingCreateService.UNIT)
                 .unreadCount(unreadCount)
                 .canceledReason(canceledReasonOf(booking, acceptLanguage))
+                .feedbackReacted(booking.getFeedbackReacted())
+                .bookingFeedbackId(feedback == null ? null : feedback.getId())
+                .feedbackVisibility(feedback == null ? null : feedback.getVisibilityStatus())
                 .build();
     }
 

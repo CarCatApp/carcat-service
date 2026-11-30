@@ -51,6 +51,9 @@ public class BookingFlagEndpointAttacher {
     static final String CANCEL_REASONS_PATH = "/api/v1/booking/cancel-reasons";
     static final String CANCEL_REASONS_ALIAS = "/api/v1/booking/bookings/cancel-reasons";
     static final String RATING_PATH = "/api/v1/booking/branches/{branchId}/ratings";
+    static final String FEEDBACK_SEEN_PATH = "/api/v1/booking/bookings/{bookingId}/feedback/seen";
+    static final String FEEDBACK_REJECT_PATH = "/api/v1/booking/bookings/{bookingId}/feedback/reject";
+    static final String FEEDBACK_SUBMIT_PATH = "/api/v1/booking/bookings/{bookingId}/feedback/submit";
     static final List<OwnerRoute> OWNER_ROUTES = List.of(
             new OwnerRoute("GET", DISCOVER_PATH),
             new OwnerRoute("GET", CATALOG_PATH),
@@ -73,7 +76,10 @@ public class BookingFlagEndpointAttacher {
             new OwnerRoute("GET", CANCEL_REASONS_PATH),
             new OwnerRoute("GET", CANCEL_REASONS_ALIAS),
             new OwnerRoute("POST", CANCEL_PATH),
-            new OwnerRoute("POST", RATING_PATH)
+            new OwnerRoute("POST", RATING_PATH),
+            new OwnerRoute("POST", FEEDBACK_SEEN_PATH),
+            new OwnerRoute("POST", FEEDBACK_REJECT_PATH),
+            new OwnerRoute("POST", FEEDBACK_SUBMIT_PATH)
     );
 
     private final FeatureFlagRepository flagRepository;

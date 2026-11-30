@@ -56,6 +56,7 @@ public class Partner {
     @Column(name = "hq_user_id", unique = true)
     Long hqUserId;
 
+    /** tr: Şubelerindeki submitted booking feedback puanlarının ortalaması. en: Average of submitted booking-feedback scores across this partner's branches. */
     Double rating;
 
     @Builder.Default

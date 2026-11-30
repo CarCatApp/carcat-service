@@ -1,7 +1,6 @@
 package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.BookingRatingCreateRequest;
-import com.carland.carland_service.dto.booking.BookingRatingStats;
 import com.carland.carland_service.dto.booking.BookingRatingView;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.Partner;
@@ -9,18 +8,16 @@ import com.carland.carland_service.entity.Rating;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BranchRepository;
-import com.carland.carland_service.repository.PartnerRepository;
 import com.carland.carland_service.repository.RatingRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collection;
-import java.util.List;
-
 /**
- * tr: Ortalama yazımda hesaplanır ({@code branches}/{@code partners} kolonları). GET kolon okur.
- * en: Average is computed on write into branch/partner columns. GET reads those columns.
+ * tr: Eski şube yorumu. Satırı yazar. {@code branches.rating} ve {@code partners.rating}
+ *     artık buradan güncellenmez; o kolonlar submitted booking feedback ortalamasıdır.
+ * en: Legacy branch review. Stores the row. {@code branches.rating} and {@code partners.rating}
+ *     are no longer updated here; those columns are the submitted booking-feedback average.
  */
 @Service
 @RequiredArgsConstructor
@@ -28,7 +25,6 @@ public class BookingRatingService {
 
     private final RatingRepository ratingRepository;
     private final BranchRepository branchRepository;
-    private final PartnerRepository partnerRepository;
 
     @Transactional
     public BookingRatingView add(Long branchId, Long userId, BookingRatingCreateRequest request) {
@@ -56,7 +52,6 @@ public class BookingRatingService {
                 .text(text)
                 .reaction(reaction)
                 .build());
-        refreshStoredStats(branch);
         Partner partner = branch.getPartner();
         return BookingRatingView.builder()
                 .id(saved.getId())
@@ -72,42 +67,6 @@ public class BookingRatingService {
                 .partnerRating(partner == null ? null : partner.getRating())
                 .partnerRatingCount(partner == null ? 0L : storedCount(partner.getRatingCount()))
                 .build();
-    }
-
-    private void refreshStoredStats(Branch branch) {
-        BookingRatingStats branchStats = BookingRatingStats.from(load(List.of(branch.getId())));
-        apply(branch, branchStats);
-        branchRepository.save(branch);
-        Partner partner = branch.getPartner();
-        if (partner == null || partner.getId() == null) {
-            return;
-        }
-        List<Long> ids = branchRepository.findByPartnerIdOrderByIdAsc(partner.getId()).stream()
-                .map(Branch::getId)
-                .toList();
-        apply(partner, BookingRatingStats.from(load(ids)));
-        partnerRepository.save(partner);
-    }
-
-    private List<Rating> load(Collection<Long> branchIds) {
-        if (branchIds == null || branchIds.isEmpty()) {
-            return List.of();
-        }
-        List<Long> ids = branchIds.stream().filter(id -> id != null).distinct().toList();
-        if (ids.isEmpty()) {
-            return List.of();
-        }
-        return ratingRepository.findByBranch_IdIn(ids);
-    }
-
-    private static void apply(Branch branch, BookingRatingStats stats) {
-        branch.setRating(stats.rating());
-        branch.setRatingCount(storedCount(stats.ratingCount()));
-    }
-
-    private static void apply(Partner partner, BookingRatingStats stats) {
-        partner.setRating(stats.rating());
-        partner.setRatingCount(storedCount(stats.ratingCount()));
     }
 
     static Long storedCount(Long value) {

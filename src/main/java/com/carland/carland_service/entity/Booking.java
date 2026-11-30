@@ -174,6 +174,15 @@ public class Booking {
     OffsetDateTime completedTime;
 
     /**
+     * tr: null köhnə completed (ekran yoxdur). false = feedback açıqdır, müştəri hələ X və ya submit etməyib.
+     *     true = rejected və ya submitted.
+     * en: null is an old completed booking (no screen). false means the feedback is open.
+     *     true means rejected or submitted.
+     */
+    @Column(name = "feedback_reacted")
+    Boolean feedbackReacted;
+
+    /**
      * tr: Partner rədd edəndə, ya da yer dolunca gözləyən rədd olunanda. Ləğv və gəlmədi bunu yazmır.
      * en: When the partner rejects, or a waiting request is rejected because the places are full. Cancel and no-show leave this empty.
      */

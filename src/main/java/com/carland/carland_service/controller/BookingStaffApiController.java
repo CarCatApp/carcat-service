@@ -7,6 +7,7 @@ import com.carland.carland_service.dto.booking.StaffCompletionDraftView;
 import com.carland.carland_service.dto.request.StaffCompleteRequest;
 import com.carland.carland_service.dto.booking.BookingRejectRequest;
 import com.carland.carland_service.dto.booking.BookingView;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackResponse;
 import com.carland.carland_service.dto.booking.StaffAuditRequest;
 import com.carland.carland_service.dto.booking.StaffLoginGateResponse;
 import com.carland.carland_service.security.BookingStaffRequestAuth;
@@ -160,6 +161,19 @@ public class BookingStaffApiController {
      * tr: Gövdə olmadan yalnız status dəyişir. detailed şöbədə gövdə rəqəmsal tarixçəyə yazılır.
      * en: Without a body only the status changes. On a detailed branch the body is written to the digital history.
      */
+    @GetMapping("/api/v1/booking/staff/bookings/{bookingId}/feedback")
+    public StaffBookingFeedbackResponse feedback(
+            HttpServletRequest request,
+            @PathVariable Long bookingId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return staffBookingService.feedback(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                bookingId,
+                acceptLanguage);
+    }
+
     @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/complete")
     public BookingView complete(
             HttpServletRequest request,

@@ -3,9 +3,12 @@ package com.carland.carland_service.controller;
 import com.carland.carland_service.dto.booking.BookingCancelReasonsResponse;
 import com.carland.carland_service.dto.booking.BookingCancelRequest;
 import com.carland.carland_service.dto.booking.BookingDetailResponse;
+import com.carland.carland_service.dto.booking.BookingFeedbackResponse;
+import com.carland.carland_service.dto.booking.BookingFeedbackSubmitRequest;
 import com.carland.carland_service.dto.booking.BookingMineResponse;
 import com.carland.carland_service.dto.booking.BookingPatchRequest;
 import com.carland.carland_service.exceptions.MissingFieldException;
+import com.carland.carland_service.service.BookingFeedbackService;
 import com.carland.carland_service.service.BookingMineService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class BookingMineController {
 
     private final BookingMineService bookingMineService;
+    private final BookingFeedbackService bookingFeedbackService;
 
     @GetMapping({"/api/v1/booking/bookings", "/api/v1/booking/bookings/mine"})
     public BookingMineResponse mine(
@@ -87,6 +91,34 @@ public class BookingMineController {
             @RequestBody(required = false) BookingCancelRequest request
     ) {
         return bookingMineService.cancel(parseUserId(userIdHeader), bookingId, request, timezone, acceptLanguage);
+    }
+
+    @PostMapping("/api/v1/booking/bookings/{bookingId}/feedback/seen")
+    public BookingFeedbackResponse feedbackSeen(
+            @RequestHeader("Authorization") String token,
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable String bookingId
+    ) {
+        return bookingFeedbackService.seen(parseUserId(userIdHeader), bookingId);
+    }
+
+    @PostMapping("/api/v1/booking/bookings/{bookingId}/feedback/reject")
+    public BookingFeedbackResponse feedbackReject(
+            @RequestHeader("Authorization") String token,
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable String bookingId
+    ) {
+        return bookingFeedbackService.reject(parseUserId(userIdHeader), bookingId);
+    }
+
+    @PostMapping("/api/v1/booking/bookings/{bookingId}/feedback/submit")
+    public BookingFeedbackResponse feedbackSubmit(
+            @RequestHeader("Authorization") String token,
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable String bookingId,
+            @RequestBody(required = false) BookingFeedbackSubmitRequest request
+    ) {
+        return bookingFeedbackService.submit(parseUserId(userIdHeader), bookingId, request);
     }
 
     private static Long parseUserId(String raw) {

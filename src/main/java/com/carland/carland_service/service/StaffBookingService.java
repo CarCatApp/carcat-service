@@ -5,11 +5,13 @@ import com.carland.carland_service.dto.booking.CarResponseForSlotPanel;
 import com.carland.carland_service.dto.booking.BookingRejectRequest;
 import com.carland.carland_service.dto.booking.BookingServiceLineView;
 import com.carland.carland_service.dto.booking.BookingView;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackResponse;
 import com.carland.carland_service.dto.booking.StaffNotesResponse;
 import com.carland.carland_service.dto.booking.StaffCompletionDraftView;
 import com.carland.carland_service.dto.request.StaffCompleteRequest;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.Brand;
+import com.carland.carland_service.entity.BookingFeedback;
 import com.carland.carland_service.entity.BookingIndividualLine;
 import com.carland.carland_service.entity.BookingInspection;
 import com.carland.carland_service.entity.BookingItem;
@@ -117,6 +119,7 @@ public class StaffBookingService {
     private final CommissionLedgerService commissionLedgerService;
     private final BookingPaidAmountService bookingPaidAmountService;
     private final CommissionCustomerStatusRepository commissionCustomerStatusRepository;
+    private final BookingFeedbackService bookingFeedbackService;
 
     @Transactional(readOnly = true)
     public StaffNotesResponse notes(Long userId, boolean mustChangePassword, String kind, String acceptLanguage) {
@@ -610,7 +613,8 @@ public class StaffBookingService {
             } else if (BookingStatus.NO_SHOW.apiValue().equals(nextStatus)) {
                 notifyNoShow(booking);
             } else if (BookingStatus.COMPLETED.apiValue().equals(nextStatus)) {
-                notifyCompleted(booking);
+                BookingFeedback opened = bookingFeedbackService.open(booking);
+                notifyCompleted(booking, opened == null ? null : opened.getId());
                 commissionLedgerService.onCompleted(booking);
                 bookingPaidAmountService.syncBooking(booking);
             }
@@ -685,12 +689,32 @@ public class StaffBookingService {
         }
     }
 
-    private void notifyCompleted(Booking booking) {
+    private void notifyCompleted(Booking booking, Long bookingFeedbackId) {
         try {
-            bookingPushService.completed(booking);
+            bookingPushService.completed(booking, bookingFeedbackId);
         } catch (Exception ex) {
             log.warn("booking complete push skipped id={}", booking == null ? null : booking.getId());
         }
+    }
+
+    /**
+     * tr: CC nömrəsinə klik. Satır yoxdursa feedback sahələri boşdur.
+     * en: Click on the CC number. Feedback fields are empty when there is no row.
+     */
+    @Transactional(readOnly = true)
+    public StaffBookingFeedbackResponse feedback(Long userId, boolean mustChangePassword, Long bookingId,
+                                                 String acceptLanguage) {
+        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
+        if (bookingId == null) {
+            throw new ResourceNotFoundException("booking not found");
+        }
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
+        if (booking.getBranch() == null || booking.getBranch().getId() == null) {
+            throw new ResourceNotFoundException("booking not found");
+        }
+        bookingStaffAccess.requireWritableBranch(staff, booking.getBranch().getId(), acceptLanguage);
+        return bookingFeedbackService.staffView(booking);
     }
 
     private BookingStaff requireStaff(Long userId, boolean mustChangePassword, String acceptLanguage) {

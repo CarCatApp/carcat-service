@@ -46,4 +46,9 @@ public class BookingDetailResponse {
     Integer unreadCount;
     String canceledBy;
     BookingCanceledReasonView canceledReason;
+    /** tr: null köhnə rezerv. false ekranı göstər. true reaksiya verilib. en: null is legacy. false shows the screen. true means the customer reacted. */
+    Boolean feedbackReacted;
+    Long bookingFeedbackId;
+    /** sent, seen, rejected, submitted */
+    String feedbackVisibility;
 }

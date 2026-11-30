@@ -20,6 +20,7 @@ import com.carland.carland_service.exceptions.ForbiddenException;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingCancelReasonRepository;
+import com.carland.carland_service.repository.BookingFeedbackRepository;
 import com.carland.carland_service.repository.BookingIndividualLineRepository;
 import com.carland.carland_service.repository.BookingInspectionRepository;
 import com.carland.carland_service.repository.BookingItemRepository;
@@ -51,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -71,6 +73,7 @@ class BookingMineServiceTest {
     @Mock StaffBookingLiveService staffBookingLiveService;
     @Mock BookingPushService bookingPushService;
     @Mock BookingMessageRepository bookingMessageRepository;
+    @Mock BookingFeedbackRepository bookingFeedbackRepository;
 
     BookingMineService service;
     Booking booking;
@@ -82,7 +85,9 @@ class BookingMineServiceTest {
                 bookingRepository, bookingItemRepository, bookingSelectedServiceRepository,
                 individualLineRepository, inspectionRepository, carRepository,
                 bookingCreateService, cancelReasonRepository, partnerPhotoRepository, new ObjectMapper(),
-                staffBookingLiveService, bookingPushService, bookingMessageRepository);
+                staffBookingLiveService, bookingPushService, bookingMessageRepository, bookingFeedbackRepository);
+        lenient().when(bookingFeedbackRepository.findByBookingId(any())).thenReturn(Optional.empty());
+        lenient().when(bookingFeedbackRepository.findByBookingIdIn(any())).thenReturn(List.of());
         Partner hyper = Partner.builder().id(1L).name("Hyper").active(true).build();
         branch = Branch.builder().id(7L).name("Xeqani").address("Xeqani").active(true).partner(hyper).build();
         Calendar calendar = Calendar.builder().day(LocalDate.of(2026, 10, 27)).branch(branch).build();

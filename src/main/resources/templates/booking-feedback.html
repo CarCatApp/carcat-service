@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Booking feedback — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
+  <style>
+    .data-table { min-width: 1680px; }
+    td.clip { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='booking-feedback')}"></nav>
+  </div>
+  <div class="topbar-actions">
+    <a class="btn btn-logout" href="/admin/logout">Logout</a>
+  </div>
+</header>
+
+<main class="container wide" id="main">
+  <div class="page-head">
+    <h1>Booking feedback</h1>
+    <span class="total">Toplam <strong th:text="${total}">0</strong> kayıt</span>
+  </div>
+
+  <form class="filter-bar" method="get" action="/admin/booking-feedback">
+    <div class="filter-field">
+      <label for="branchId">Branch</label>
+      <select id="branchId" name="branchId">
+        <option value="" th:selected="${filterBranchId == null}">All</option>
+        <option th:each="b : ${branches}"
+                th:value="${b.id}"
+                th:text="${b.label}"
+                th:selected="${filterBranchId != null and filterBranchId == b.id}">Branch</option>
+      </select>
+    </div>
+    <div class="filter-field">
+      <label for="kind">Content</label>
+      <select id="kind" name="kind">
+        <option value="" th:selected="${filterKind == null}">All</option>
+        <option value="rating" th:selected="${filterKind == 'rating'}">Rating only</option>
+        <option value="note" th:selected="${filterKind == 'note'}">Rating and note</option>
+      </select>
+    </div>
+    <div class="filter-field">
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" th:value="${filterName}">
+    </div>
+    <div class="filter-field">
+      <label for="surname">Surname</label>
+      <input type="text" id="surname" name="surname" th:value="${filterSurname}">
+    </div>
+    <div class="filter-field">
+      <label for="phone">Phone</label>
+      <input type="text" id="phone" name="phone" th:value="${filterPhone}">
+    </div>
+    <div class="filter-field">
+      <label for="vin">VIN</label>
+      <input type="text" id="vin" name="vin" th:value="${filterVin}">
+    </div>
+    <button class="btn btn-filter" type="submit">Filtrele</button>
+    <a class="btn btn-clear"
+       th:if="${filterBranchId != null || filterKind != null || filterName != null || filterSurname != null || filterPhone != null || filterVin != null}"
+       href="/admin/booking-feedback">Temizle</a>
+  </form>
+
+  <div class="card">
+    <div class="table-wrap">
+      <table class="data-table" id="bookingFeedbackTable">
+        <thead>
+        <tr>
+          <th>ID</th>
+          <th>Status</th>
+          <th>Rating</th>
+          <th>Note</th>
+          <th>Booking</th>
+          <th>Appointment</th>
+          <th>Completed</th>
+          <th>Answered</th>
+          <th>Branch</th>
+          <th>Partner</th>
+          <th>Name</th>
+          <th>Surname</th>
+          <th>Phone</th>
+          <th>VIN</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${rows}">
+          <td th:text="${row.id}">1</td>
+          <td th:text="${row.visibilityStatus}">sent</td>
+          <td th:text="${row.rating}">5</td>
+          <td class="clip" th:title="${row.note}" th:text="${row.note}">—</td>
+          <td th:text="${row.ref}">CC-000031</td>
+          <td th:text="${row.appointment}">30.11.2026 15:00</td>
+          <td th:text="${row.completedAt}">30.11.2026 16:00</td>
+          <td th:text="${row.reactedAt}">—</td>
+          <td th:text="${row.branchName}">Şöbə</td>
+          <td th:text="${row.partnerName}">Partner</td>
+          <td th:text="${row.name}">Ad</td>
+          <td th:text="${row.surname}">Soyad</td>
+          <td th:text="${row.phone}">+994</td>
+          <td th:text="${row.vin}">VIN</td>
+        </tr>
+        <tr class="empty-row" th:if="${rows.isEmpty()}">
+          <td colspan="14">Kayıt bulunamadı</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination-bar">
+      <span class="page-info">
+        Sayfa <strong th:text="${currentPage}">1</strong> / <span th:text="${totalPages}">1</span>
+      </span>
+      <nav class="pages">
+        <a class="page-arrow"
+           th:classappend="${currentPage == 1} ? 'disabled'"
+           th:href="@{/admin/booking-feedback(page=${currentPage - 1}, branchId=${filterBranchId}, kind=${filterKind}, name=${filterName}, surname=${filterSurname}, phone=${filterPhone}, vin=${filterVin})}">
+          &#8592; Previous
+        </a>
+        <a class="page-link" th:if="${windowStart > 1}"
+           th:href="@{/admin/booking-feedback(page=1, branchId=${filterBranchId}, kind=${filterKind}, name=${filterName}, surname=${filterSurname}, phone=${filterPhone}, vin=${filterVin})}">1</a>
+        <span class="ellipsis" th:if="${windowStart > 2}">&#8230;</span>
+        <a th:each="p : ${#numbers.sequence(windowStart, windowEnd)}"
+           class="page-link"
+           th:classappend="${p == currentPage} ? 'active'"
+           th:href="@{/admin/booking-feedback(page=${p}, branchId=${filterBranchId}, kind=${filterKind}, name=${filterName}, surname=${filterSurname}, phone=${filterPhone}, vin=${filterVin})}"
+           th:text="${p}">1</a>
+        <span class="ellipsis" th:if="${windowEnd < totalPages - 1}">&#8230;</span>
+        <a class="page-link" th:if="${windowEnd < totalPages}"
+           th:href="@{/admin/booking-feedback(page=${totalPages}, branchId=${filterBranchId}, kind=${filterKind}, name=${filterName}, surname=${filterSurname}, phone=${filterPhone}, vin=${filterVin})}"
+           th:text="${totalPages}"></a>
+        <a class="page-arrow"
+           th:classappend="${currentPage >= totalPages} ? 'disabled'"
+           th:href="@{/admin/booking-feedback(page=${currentPage + 1}, branchId=${filterBranchId}, kind=${filterKind}, name=${filterName}, surname=${filterSurname}, phone=${filterPhone}, vin=${filterVin})}">
+          Next &#8594;
+        </a>
+      </nav>
+    </div>
+  </div>
+</main>
+<script src="/admin/admin.js?v=premium2"></script>
+<script>
+  CarlandAdmin.initColumnToggle(
+    document.getElementById("bookingFeedbackTable"),
+    "carland-admin-cols-booking-feedback",
+    ["ID", "Status", "Rating", "Note", "Booking", "Appointment", "Completed", "Answered", "Branch", "Partner", "Name", "Surname", "Phone", "VIN"],
+    []
+  );
+</script>
+</body>
+</html>

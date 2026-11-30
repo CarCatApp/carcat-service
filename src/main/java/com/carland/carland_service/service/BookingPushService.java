@@ -89,9 +89,12 @@ public class BookingPushService {
         schedule(booking, kind);
     }
 
-    /** Staff marked the booking completed. */
-    public void completed(Booking booking) {
-        schedule(booking, Kind.COMPLETED);
+    /**
+     * tr: Tamamlanma push-u. {@code bookingFeedbackId} data-ya düşür. Başlıq eyni qalır, gövdəyə rəy cümləsi əlavə olunur.
+     * en: Completion push. {@code bookingFeedbackId} is added to data. The title stays, the feedback sentence is appended.
+     */
+    public void completed(Booking booking, Long bookingFeedbackId) {
+        schedule(booking, Kind.COMPLETED, bookingFeedbackId);
     }
 
     /**
@@ -137,8 +140,12 @@ public class BookingPushService {
     }
 
     private void schedule(Booking booking, Kind kind) {
+        schedule(booking, kind, null);
+    }
+
+    private void schedule(Booking booking, Kind kind, Long bookingFeedbackId) {
         try {
-            Notice notice = noticeOf(booking, kind);
+            Notice notice = noticeOf(booking, kind, bookingFeedbackId);
             if (notice == null) {
                 return;
             }
@@ -308,6 +315,9 @@ public class BookingPushService {
         if (notice.branchId() != null) {
             data.put("branchId", Long.toString(notice.branchId()));
         }
+        if (notice.bookingFeedbackId() != null) {
+            data.put("bookingFeedbackId", Long.toString(notice.bookingFeedbackId()));
+        }
         return data;
     }
 
@@ -323,7 +333,7 @@ public class BookingPushService {
         return "az";
     }
 
-    private static Notice noticeOf(Booking booking, Kind kind) {
+    private static Notice noticeOf(Booking booking, Kind kind, Long bookingFeedbackId) {
         if (booking == null || booking.getCustomerUserId() == null) {
             return null;
         }
@@ -336,7 +346,7 @@ public class BookingPushService {
         boolean withReason = kind == Kind.REJECTED || kind == Kind.NO_SHOW;
         String note = withReason ? booking.getCancelNote() : null;
         String reasonCode = withReason ? booking.getCancelReasonCode() : null;
-        return new Notice(booking.getId(), booking.getCustomerUserId(), branchId, branchName, start, ref, note, reasonCode, kind);
+        return new Notice(booking.getId(), booking.getCustomerUserId(), branchId, branchName, start, ref, note, reasonCode, kind, bookingFeedbackId);
     }
 
     private static String title(String lang, Kind kind) {
@@ -451,9 +461,9 @@ public class BookingPushService {
 
     private static String completeBody(String lang, String serviceName) {
         return switch (lang) {
-            case "en" -> serviceName + ": Your service is complete. Thank you for choosing us! You can see the work done in your service history.";
-            case "ru" -> serviceName + ": Услуга выполнена. Спасибо, что выбрали нас! Выполненные работы можно посмотреть в истории обслуживания.";
-            default -> serviceName + ": Xidmət tamamlandı. Bizi seçdiyiniz üçün təşəkkür edirik! Görülən işlərə servis tarixçəsində baxa bilərsiniz.";
+            case "en" -> serviceName + ": Your service is complete. Thank you for choosing us! You can see the work done in your service history. You can also open My bookings, leave your complaints and suggestions, and rate our service from 1 to 5.";
+            case "ru" -> serviceName + ": Услуга выполнена. Спасибо, что выбрали нас! Выполненные работы можно посмотреть в истории обслуживания. Также вы можете открыть «Мои записи», оставить жалобы и предложения и оценить нашу услугу от 1 до 5.";
+            default -> serviceName + ": Xidmət tamamlandı. Bizi seçdiyiniz üçün təşəkkür edirik! Görülən işlərə servis tarixçəsində baxa bilərsiniz. Ayrıca, növbələrimə daxil olaraq şikayət və təkliflərinizi qeyd edə və xidmətimizi 1-5 arası xal ilə qiymətləndirə bilərsiniz.";
         };
     }
 
@@ -556,7 +566,8 @@ public class BookingPushService {
             String ref,
             String note,
             String reasonCode,
-            Kind kind
+            Kind kind,
+            Long bookingFeedbackId
     ) {}
 
     private record ChatNotice(

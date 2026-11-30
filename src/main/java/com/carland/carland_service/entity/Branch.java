@@ -9,8 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * tr: Partner şubesi. {@code rating} ve {@code ratingCount} yazımda güncellenir, GET DB kolonunu okur.
- * en: Partner branch. {@code rating} / {@code ratingCount} updated on write; GET reads columns.
+ * tr: Partner şubesi. {@code rating} ve {@code ratingCount} submitted booking feedback yazılınca güncellenir. GET kolonu okur.
+ * en: Partner branch. {@code rating} / {@code ratingCount} update when a booking feedback is submitted. GET reads the columns.
  */
 @Entity
 @Data
@@ -78,12 +78,14 @@ public class Branch {
     String contactEmail;
 
     /**
-     * Stored average of non-null {@link Rating#getScore()} values. Null if nobody scored.
+     * tr: Submitted booking feedback puanlarının ortalaması. Eski ratings tablosu bu kolonu yazmaz.
+     * en: Average of submitted booking-feedback scores. The old ratings table does not write this column.
      */
     Double rating;
 
     /**
-     * Stored count of {@link Rating} rows for this branch (including comment-only).
+     * tr: Puanı dolu submitted booking feedback adedi.
+     * en: Count of submitted booking feedbacks that have a score.
      */
     @Builder.Default
     @Column(name = "rating_count")

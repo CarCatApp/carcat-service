@@ -170,21 +170,24 @@ class BookingPushServiceTest {
         when(deviceTokenRepository.findByUserId(5L)).thenReturn(token());
         when(customerRepository.findByUserId(5L)).thenReturn(customer("az"), customer("en"), customer("ru"));
 
-        service.completed(sample(null));
-        service.completed(sample(null));
-        service.completed(sample("ignored"));
+        service.completed(sample(null), 69L);
+        service.completed(sample(null), 69L);
+        service.completed(sample("ignored"), 69L);
 
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), eq(PUSH_IDS));
+        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), eq(Map.of(
+                "bookingId", "4",
+                "branchId", "1",
+                "bookingFeedbackId", "69")));
         assertEquals(List.of(
                 "Xidmət tamamlandı",
                 "Service completed",
                 "Услуга выполнена"), title.getAllValues());
         assertEquals(List.of(
-                "Nərimanov: Xidmət tamamlandı. Bizi seçdiyiniz üçün təşəkkür edirik! Görülən işlərə servis tarixçəsində baxa bilərsiniz.",
-                "Nərimanov: Your service is complete. Thank you for choosing us! You can see the work done in your service history.",
-                "Nərimanov: Услуга выполнена. Спасибо, что выбрали нас! Выполненные работы можно посмотреть в истории обслуживания."), body.getAllValues());
+                "Nərimanov: Xidmət tamamlandı. Bizi seçdiyiniz üçün təşəkkür edirik! Görülən işlərə servis tarixçəsində baxa bilərsiniz. Ayrıca, növbələrimə daxil olaraq şikayət və təkliflərinizi qeyd edə və xidmətimizi 1-5 arası xal ilə qiymətləndirə bilərsiniz.",
+                "Nərimanov: Your service is complete. Thank you for choosing us! You can see the work done in your service history. You can also open My bookings, leave your complaints and suggestions, and rate our service from 1 to 5.",
+                "Nərimanov: Услуга выполнена. Спасибо, что выбрали нас! Выполненные работы можно посмотреть в истории обслуживания. Также вы можете открыть «Мои записи», оставить жалобы и предложения и оценить нашу услугу от 1 до 5."), body.getAllValues());
 
         ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
         verify(notificationRepository, times(3)).save(saved.capture());

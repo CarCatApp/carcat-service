@@ -94,6 +94,15 @@ public class BookingView {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     String customerStatus;
 
+    /**
+     * tr: null köhnə rezerv. false ekranı göstər (feedback id ilə birlikdə). true reaksiya verilib.
+     * en: null is a legacy booking. false shows the screen together with the feedback id. true means the customer reacted.
+     */
+    Boolean feedbackReacted;
+    Long bookingFeedbackId;
+    /** sent, seen, rejected, submitted */
+    String feedbackVisibility;
+
     /** tr: Görüntü formatı. / en: Display format. */
     public String getPlateNumber() {
         return PlateNumbers.format(plateNumber);

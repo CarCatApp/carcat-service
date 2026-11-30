@@ -8,7 +8,6 @@ import com.carland.carland_service.entity.Rating;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BranchRepository;
-import com.carland.carland_service.repository.PartnerRepository;
 import com.carland.carland_service.repository.RatingRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,7 +32,6 @@ class BookingRatingServiceTest {
 
     @Mock RatingRepository ratingRepository;
     @Mock BranchRepository branchRepository;
-    @Mock PartnerRepository partnerRepository;
     @InjectMocks BookingRatingService service;
 
     Partner partner;
@@ -44,18 +44,17 @@ class BookingRatingServiceTest {
     }
 
     @Test
-    void addScoreUpdatesBranchAndPartnerAverage() {
+    void addScoreLeavesStoredBranchAverageUntouched() {
+        branch.setRating(4.2);
+        branch.setRatingCount(9L);
+        partner.setRating(3.0);
+        partner.setRatingCount(4L);
         when(branchRepository.findById(7L)).thenReturn(Optional.of(branch));
         when(ratingRepository.save(any(Rating.class))).thenAnswer(inv -> {
             Rating row = inv.getArgument(0);
             row.setId(11L);
             return row;
         });
-        Rating stored = Rating.builder().id(11L).branch(branch).userId(77L).score(5).build();
-        when(ratingRepository.findByBranch_IdIn(any())).thenReturn(List.of(stored));
-        when(branchRepository.findByPartnerIdOrderByIdAsc(1L)).thenReturn(List.of(branch));
-        when(branchRepository.save(any(Branch.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(partnerRepository.save(any(Partner.class))).thenAnswer(inv -> inv.getArgument(0));
 
         BookingRatingView out = service.add(7L, 77L, BookingRatingCreateRequest.builder()
                 .score(5)
@@ -65,10 +64,11 @@ class BookingRatingServiceTest {
         assertEquals(11L, out.getId());
         assertEquals(7L, out.getBranchId());
         assertEquals(5, out.getScore());
-        assertEquals(5.0, out.getRating());
-        assertEquals(1L, out.getRatingCount());
-        assertEquals(5.0, out.getPartnerRating());
-        assertEquals(1L, out.getPartnerRatingCount());
+        assertEquals(4.2, out.getRating());
+        assertEquals(9L, out.getRatingCount());
+        assertEquals(3.0, out.getPartnerRating());
+        assertEquals(4L, out.getPartnerRatingCount());
+        verify(branchRepository, never()).save(any());
     }
 
     @Test
@@ -79,20 +79,16 @@ class BookingRatingServiceTest {
             row.setId(12L);
             return row;
         });
-        Rating comment = Rating.builder().id(12L).branch(branch).userId(77L).text("ok").build();
-        Rating scored = Rating.builder().id(11L).branch(branch).userId(76L).score(4).build();
-        when(ratingRepository.findByBranch_IdIn(any())).thenReturn(List.of(scored, comment));
-        when(branchRepository.findByPartnerIdOrderByIdAsc(1L)).thenReturn(List.of(branch));
-        when(branchRepository.save(any(Branch.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(partnerRepository.save(any(Partner.class))).thenAnswer(inv -> inv.getArgument(0));
 
         BookingRatingView out = service.add(7L, 77L, BookingRatingCreateRequest.builder()
                 .text("ok")
                 .build());
 
         assertNull(out.getScore());
-        assertEquals(2L, out.getRatingCount());
-        assertEquals(4.0, out.getRating());
+        assertNull(out.getRating());
+        assertEquals(0L, out.getRatingCount());
+        assertNull(out.getPartnerRating());
+        assertEquals(0L, out.getPartnerRatingCount());
     }
 
     @Test

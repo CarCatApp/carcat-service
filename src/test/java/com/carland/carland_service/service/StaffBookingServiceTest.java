@@ -4,6 +4,7 @@ import com.carland.carland_service.dto.booking.BookingInboxResponse;
 import com.carland.carland_service.dto.booking.BookingView;
 import com.carland.carland_service.entity.Brand;
 import com.carland.carland_service.entity.Booking;
+import com.carland.carland_service.entity.BookingFeedback;
 import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.Color;
 import com.carland.carland_service.entity.CommissionCustomerStatus;
@@ -75,6 +76,7 @@ class StaffBookingServiceTest {
     @Mock CommissionLedgerService commissionLedgerService;
     @Mock BookingPaidAmountService bookingPaidAmountService;
     @Mock CommissionCustomerStatusRepository commissionCustomerStatusRepository;
+    @Mock BookingFeedbackService bookingFeedbackService;
 
     StaffBookingService service;
     BookingStaff staff;
@@ -88,7 +90,7 @@ class StaffBookingServiceTest {
                 individualLineRepository, inspectionRepository, rangeRepository, bookingCapacityService,
                 customerRepository, carRepository, colorRepository, bookingStaffNoteService, brandRepository, bookingPushService,
                 bookingCompletionService, staffBookingLiveService, commissionLedgerService,
-                bookingPaidAmountService, commissionCustomerStatusRepository);
+                bookingPaidAmountService, commissionCustomerStatusRepository, bookingFeedbackService);
         Partner hyper = Partner.builder().id(1L).name("Hyper").active(true).build();
         branch = Branch.builder().id(7L).name("Xeqani").active(true).partner(hyper).build();
         staff = BookingStaff.builder()
@@ -495,6 +497,7 @@ class StaffBookingServiceTest {
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
         when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
         when(bookingItemRepository.findByBooking_IdOrderByIdAsc(1L)).thenReturn(List.of());
+        when(bookingFeedbackService.open(booking)).thenReturn(BookingFeedback.builder().id(69L).build());
 
         BookingView out = service.complete(9L, false, 1L, null, "Asia/Baku", "az");
 
@@ -502,7 +505,7 @@ class StaffBookingServiceTest {
         assertNotNull(booking.getCompletedTime());
         assertNotNull(out.getCompletedTime());
         assertNull(booking.getRejectedTime());
-        verify(bookingPushService).completed(booking);
+        verify(bookingPushService).completed(booking, 69L);
         verify(bookingPushService, never()).accepted(any());
         verify(bookingPushService, never()).rejected(any());
     }
