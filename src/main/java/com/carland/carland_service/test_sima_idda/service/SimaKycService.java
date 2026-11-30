@@ -30,6 +30,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
@@ -55,6 +57,7 @@ public class SimaKycService {
     private final SimaHmacSigner simaHmacSigner;
     private final SimaIddaProperties simaIddaProperties;
     private final SimaAttemptLimitService simaAttemptLimitService;
+    private final SimaUnreachableMailService simaUnreachableMailService;
 
     public SimaApiEnvelope testIdentityVerify(
             String pin,
@@ -184,6 +187,10 @@ public class SimaKycService {
             String requestBirthDate,
             String requestDocumentType
     ) {
+        if (call.unreachable) {
+            return finishUnreachable(customer, call, channel, acceptLanguage,
+                    requestPin, requestDocumentNumber, requestDocumentType);
+        }
         SimaApiEnvelope envelope = call.envelope;
         SimaIdentityResult result = envelope != null ? envelope.getResult() : null;
         SimaErrorBody error = envelope != null ? envelope.getError() : null;
@@ -293,7 +300,55 @@ public class SimaKycService {
                 customer.getUserId(), SimaPiiMask.fin(result.getPin()), result.getTransactionId());
     }
 
-    private void persistRecord(
+    /**
+     * tr: SIMA TCP/HTTP cevabı yok. 503 ve az/en/ru SIMA_UNAVAILABLE. Hak sayılmaz.
+     *     Satır yazılır, commit sonrası aynı IDDA adreslerine mektup gider.
+     * en: SIMA sent no TCP/HTTP answer. 503 and SIMA_UNAVAILABLE in az/en/ru. It does not count.
+     *     The row is stored, and after commit the IDDA address list is mailed.
+     */
+    private SimaVerifyOutcome finishUnreachable(
+            Customer customer,
+            SimaCall call,
+            String channel,
+            String acceptLanguage,
+            String requestPin,
+            String requestDocumentNumber,
+            String requestDocumentType
+    ) {
+        String message = MessagesLangValues.SIMA_UNAVAILABLE.getMessageByLang(acceptLanguage);
+        boolean saved = persistRecord(customer, channel, call.idempotencyKey, call.envelope, null,
+                call.envelope != null ? call.envelope.getError() : null,
+                0, false, false, SimaAttemptLimitService.OUTCOME_UNREACHABLE,
+                requestPin, requestDocumentNumber, requestDocumentType);
+        if (saved) {
+            mailUnreachableAfterCommit(customer.getUserId(), channel, nowLocal());
+        }
+        log.warn("SIMA unreachable userId={} channel={}", customer.getUserId(), channel);
+        return SimaVerifyOutcome.builder()
+                .httpStatus(HttpStatus.SERVICE_UNAVAILABLE.value())
+                .body(SimaVerifyResponse.builder()
+                        .verified(false)
+                        .code("SIMA_UNAVAILABLE")
+                        .message(message)
+                        .build())
+                .build();
+    }
+
+    private void mailUnreachableAfterCommit(Long userId, String channel, LocalDateTime createdAt) {
+        Runnable send = () -> simaUnreachableMailService.send(userId, channel, createdAt);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    send.run();
+                }
+            });
+        } else {
+            send.run();
+        }
+    }
+
+    private boolean persistRecord(
             Customer customer,
             String channel,
             String idempotencyKey,
@@ -310,7 +365,7 @@ public class SimaKycService {
     ) {
         if (simaKycRecordRepository.findByIdempotencyKey(idempotencyKey).isPresent()) {
             log.info("SIMA idempotency hit key={} — skip insert", idempotencyKey);
-            return;
+            return false;
         }
         SimaKycRecord.SimaKycRecordBuilder row = SimaKycRecord.builder()
                 .customer(customer)
@@ -364,6 +419,7 @@ public class SimaKycService {
             }
         }
         simaKycRecordRepository.save(row.build());
+        return true;
     }
 
     private void persistPinTaken(Customer customer, String pin, String channel) {
@@ -431,7 +487,7 @@ public class SimaKycService {
                     simaIddaProperties.getSimaDeviceInfo(),
                     minified
             );
-            return new SimaCall(envelope, idempotencyKey, 200);
+            return new SimaCall(envelope, idempotencyKey, 200, false);
         } catch (FeignException e) {
             return parseFeignError(e, idempotencyKey);
         }
@@ -457,7 +513,7 @@ public class SimaKycService {
                     simaIddaProperties.getSimaDeviceInfo(),
                     minified
             );
-            return new SimaCall(envelope, idempotencyKey, 200);
+            return new SimaCall(envelope, idempotencyKey, 200, false);
         } catch (FeignException e) {
             return parseFeignError(e, idempotencyKey);
         }
@@ -487,38 +543,49 @@ public class SimaKycService {
                     simaIddaProperties.getSimaDeviceInfo(),
                     minified
             );
-            return new SimaCall(envelope, idempotencyKey, 200);
+            return new SimaCall(envelope, idempotencyKey, 200, false);
         } catch (FeignException e) {
             return parseFeignError(e, idempotencyKey);
         }
     }
 
     private SimaCall parseFeignError(FeignException e, String idempotencyKey) {
-        int status = e.status() > 0 ? e.status() : 502;
-        String content = e.contentUTF8();
+        int rawStatus = e.status();
+        String content = safeContent(e);
+        boolean blank = content == null || content.isBlank();
         SimaApiEnvelope envelope = null;
-        if (content != null && !content.isBlank()) {
+        if (!blank) {
             try {
                 envelope = objectMapper.readValue(content, SimaApiEnvelope.class);
             } catch (Exception parseEx) {
-                log.warn("SIMA error body parse failed status={}", status);
+                log.warn("SIMA error body parse failed status={}", rawStatus);
             }
         }
         Integer errCode = envelope != null && envelope.getError() != null
                 ? envelope.getError().getErrorCode()
                 : null;
-        log.warn("SIMA Feign status={} errorCode={}", status, errCode);
+        boolean unreachable = errCode == null && (rawStatus <= 0 || (blank && rawStatus >= 500));
+        int status = rawStatus > 0 ? rawStatus : 502;
+        log.warn("SIMA Feign status={} errorCode={} unreachable={}", status, errCode, unreachable);
         if (envelope == null) {
             envelope = SimaApiEnvelope.builder()
                     .isSuccess(false)
                     .error(SimaErrorBody.builder()
                             .httpStatus(status)
-                            .errorMessage(e.getMessage())
+                            .errorMessage(unreachable ? "connection failed" : e.getMessage())
                             .idempotencyKey(idempotencyKey)
                             .build())
                     .build();
         }
-        return new SimaCall(envelope, idempotencyKey, status);
+        return new SimaCall(envelope, idempotencyKey, status, unreachable);
+    }
+
+    private static String safeContent(FeignException e) {
+        try {
+            return e.contentUTF8();
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     private static int resolveSimaHttp(SimaErrorBody error, int feignStatus) {
@@ -606,6 +673,6 @@ public class SimaKycService {
         return value == null || value.isBlank() ? null : value;
     }
 
-    private record SimaCall(SimaApiEnvelope envelope, String idempotencyKey, int httpStatus) {
+    private record SimaCall(SimaApiEnvelope envelope, String idempotencyKey, int httpStatus, boolean unreachable) {
     }
 }

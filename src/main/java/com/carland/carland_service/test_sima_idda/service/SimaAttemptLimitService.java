@@ -23,6 +23,11 @@ public class SimaAttemptLimitService {
 
     public static final List<String> ATTEMPT_CHANNELS = List.of("CITIZEN", "FOREIGN", "PASSPORT");
 
+    /**
+     * Written when SIMA never answered. Kept for the admin list, not counted as an attempt.
+     */
+    public static final String OUTCOME_UNREACHABLE = "SIMA_UNREACHABLE";
+
     private final SimaKycRecordRepository simaKycRecordRepository;
     private final SimaIddaProperties simaIddaProperties;
 
@@ -37,21 +42,22 @@ public class SimaAttemptLimitService {
     public long countTotal(Customer customer) {
         LocalDateTime resetAt = customer.getSimaEverLimitResetAt();
         if (resetAt == null) {
-            return simaKycRecordRepository.countByCustomerAndChannelIn(customer, ATTEMPT_CHANNELS);
+            return simaKycRecordRepository.countByCustomerAndChannelInAndOutcomeNot(
+                    customer, ATTEMPT_CHANNELS, OUTCOME_UNREACHABLE);
         }
-        return simaKycRecordRepository.countByCustomerAndChannelInAndCreatedAtAfter(
-                customer, ATTEMPT_CHANNELS, resetAt);
+        return simaKycRecordRepository.countByCustomerAndChannelInAndOutcomeNotAndCreatedAtAfter(
+                customer, ATTEMPT_CHANNELS, OUTCOME_UNREACHABLE, resetAt);
     }
 
     public long countDailyFails(Customer customer) {
         LocalDateTime startOfToday = startOfToday();
         LocalDateTime resetAt = customer.getSimaDailyLimitResetAt();
         if (resetAt != null && resetAt.isAfter(startOfToday)) {
-            return simaKycRecordRepository.countByCustomerAndChannelInAndVerifiedFalseAndCreatedAtAfter(
-                    customer, ATTEMPT_CHANNELS, resetAt);
+            return simaKycRecordRepository.countFailedAttemptsAfter(
+                    customer, ATTEMPT_CHANNELS, OUTCOME_UNREACHABLE, resetAt);
         }
-        return simaKycRecordRepository.countByCustomerAndChannelInAndVerifiedFalseAndCreatedAtGreaterThanEqual(
-                customer, ATTEMPT_CHANNELS, startOfToday);
+        return simaKycRecordRepository.countFailedAttemptsFrom(
+                customer, ATTEMPT_CHANNELS, OUTCOME_UNREACHABLE, startOfToday);
     }
 
     public List<SimaKycRecord> listAttempts(Customer customer) {

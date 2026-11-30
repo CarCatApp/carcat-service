@@ -29,15 +29,19 @@ class SimaAttemptLimitServiceTest {
                 .simaEverLimitResetAt(LocalDateTime.of(2026, 9, 1, 0, 0))
                 .build();
         SimaAttemptLimitService service = new SimaAttemptLimitService(repository, properties);
-        when(repository.countByCustomerAndChannelInAndCreatedAtAfter(eq(customer), eq(SimaAttemptLimitService.ATTEMPT_CHANNELS), eq(customer.getSimaEverLimitResetAt())))
+        when(repository.countByCustomerAndChannelInAndOutcomeNotAndCreatedAtAfter(
+                eq(customer), eq(SimaAttemptLimitService.ATTEMPT_CHANNELS), eq(SimaAttemptLimitService.OUTCOME_UNREACHABLE), eq(customer.getSimaEverLimitResetAt())))
                 .thenReturn(1L);
-        when(repository.countByCustomerAndChannelInAndVerifiedFalseAndCreatedAtAfter(eq(customer), eq(SimaAttemptLimitService.ATTEMPT_CHANNELS), eq(customer.getSimaDailyLimitResetAt())))
+        when(repository.countFailedAttemptsAfter(
+                eq(customer), eq(SimaAttemptLimitService.ATTEMPT_CHANNELS), eq(SimaAttemptLimitService.OUTCOME_UNREACHABLE), eq(customer.getSimaDailyLimitResetAt())))
                 .thenReturn(0L);
 
         service.countTotal(customer);
         service.countDailyFails(customer);
 
-        verify(repository).countByCustomerAndChannelInAndCreatedAtAfter(customer, SimaAttemptLimitService.ATTEMPT_CHANNELS, customer.getSimaEverLimitResetAt());
-        verify(repository).countByCustomerAndChannelInAndVerifiedFalseAndCreatedAtAfter(customer, SimaAttemptLimitService.ATTEMPT_CHANNELS, customer.getSimaDailyLimitResetAt());
+        verify(repository).countByCustomerAndChannelInAndOutcomeNotAndCreatedAtAfter(
+                customer, SimaAttemptLimitService.ATTEMPT_CHANNELS, SimaAttemptLimitService.OUTCOME_UNREACHABLE, customer.getSimaEverLimitResetAt());
+        verify(repository).countFailedAttemptsAfter(
+                customer, SimaAttemptLimitService.ATTEMPT_CHANNELS, SimaAttemptLimitService.OUTCOME_UNREACHABLE, customer.getSimaDailyLimitResetAt());
     }
 }

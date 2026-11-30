@@ -1,6 +1,7 @@
 package com.carland.carland_service.test_sima_idda.service;
 
 import com.carland.carland_service.entity.Customer;
+import com.carland.carland_service.enums.MessagesLangValues;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.entity.SimaKycRecord;
 import com.carland.carland_service.repository.CustomerRepository;
@@ -14,6 +15,8 @@ import com.carland.carland_service.test_sima_idda.dto.sima.SimaIdentityResult;
 import com.carland.carland_service.test_sima_idda.feign.SimaFeign;
 import com.carland.carland_service.test_sima_idda.hmac.SimaHmacSigner;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.Request;
+import feign.RetryableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +25,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,6 +49,7 @@ class SimaKycServiceTest {
     @Mock SimaKycRecordRepository simaKycRecordRepository;
     @Mock SimaHmacSigner simaHmacSigner;
     @Mock SimaIddaProperties simaIddaProperties;
+    @Mock SimaUnreachableMailService simaUnreachableMailService;
 
     SimaKycService service;
     Customer customer;
@@ -58,7 +64,8 @@ class SimaKycServiceTest {
                 new ObjectMapper(),
                 simaHmacSigner,
                 simaIddaProperties,
-                new SimaAttemptLimitService(simaKycRecordRepository, simaIddaProperties)
+                new SimaAttemptLimitService(simaKycRecordRepository, simaIddaProperties),
+                simaUnreachableMailService
         );
         customer = Customer.builder()
                 .userId(678L)
@@ -180,6 +187,37 @@ class SimaKycServiceTest {
         assertEquals("resim decode edilemedi", out.getBody().getSimaMessage());
         assertEquals(SimaKycErrorCatalog.message(752, "az"), out.getBody().getMessage());
         verify(customerRepository, never()).save(any());
+        verify(simaUnreachableMailService, never()).send(any(), any(), any());
+    }
+
+    @Test
+    void connectTimeout_is503PersistedAndMailed() {
+        stubCitizenCall();
+        Request request = Request.create(
+                Request.HttpMethod.POST,
+                "https://pre-biosign-biometric-kyc.sima.az/api/v1/kyc/identity/verify",
+                Collections.emptyMap(),
+                null,
+                StandardCharsets.UTF_8,
+                null);
+        when(simaFeign.verifyCitizen(any(), any(), any(), any(), any()))
+                .thenThrow(new RetryableException(-1, "Connect timed out executing POST", Request.HttpMethod.POST, (Long) null, request));
+        when(simaKycRecordRepository.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
+        when(simaKycRecordRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        SimaVerifyOutcome out = service.verifyCitizen("678", "62HJ5KQ", "AB0668397", null, photo, "az");
+
+        assertEquals(503, out.getHttpStatus());
+        assertFalse(out.getBody().isVerified());
+        assertEquals("SIMA_UNAVAILABLE", out.getBody().getCode());
+        assertEquals(MessagesLangValues.SIMA_UNAVAILABLE.getMessageByLang("az"), out.getBody().getMessage());
+        ArgumentCaptor<SimaKycRecord> saved = ArgumentCaptor.forClass(SimaKycRecord.class);
+        verify(simaKycRecordRepository).save(saved.capture());
+        assertEquals(SimaAttemptLimitService.OUTCOME_UNREACHABLE, saved.getValue().getOutcome());
+        assertFalse(saved.getValue().isVerified());
+        assertEquals("connection failed", saved.getValue().getSimaMessage());
+        verify(simaUnreachableMailService).send(eq(678L), eq("CITIZEN"), any());
+        verify(customerRepository, never()).save(any());
     }
 
     @Test
@@ -188,9 +226,8 @@ class SimaKycServiceTest {
         when(simaIddaProperties.getKycTotalAttemptLimit()).thenReturn(5);
         when(simaIddaProperties.getKycDailyFailLimit()).thenReturn(3);
         when(simaIddaProperties.getKycTimezone()).thenReturn("Asia/Baku");
-        when(simaKycRecordRepository.countByCustomerAndChannelIn(any(), any())).thenReturn(3L);
-        when(simaKycRecordRepository.countByCustomerAndChannelInAndVerifiedFalseAndCreatedAtGreaterThanEqual(
-                any(), any(), any())).thenReturn(3L);
+        when(simaKycRecordRepository.countByCustomerAndChannelInAndOutcomeNot(any(), any(), any())).thenReturn(3L);
+        when(simaKycRecordRepository.countFailedAttemptsFrom(any(), any(), any(), any())).thenReturn(3L);
 
         SimaVerifyOutcome out = service.verifyCitizen("678", "62HJ5KQ", "AB0668397", null, photo, "az");
 
@@ -204,7 +241,7 @@ class SimaKycServiceTest {
     void totalAttemptLimit_blocksWithoutSima() {
         when(customerRepository.findByUserId(678L)).thenReturn(customer);
         when(simaIddaProperties.getKycTotalAttemptLimit()).thenReturn(5);
-        when(simaKycRecordRepository.countByCustomerAndChannelIn(any(), any())).thenReturn(5L);
+        when(simaKycRecordRepository.countByCustomerAndChannelInAndOutcomeNot(any(), any(), any())).thenReturn(5L);
 
         SimaVerifyOutcome out = service.verifyCitizen("678", "62HJ5KQ", "AB0668397", null, photo, "en");
 
@@ -242,9 +279,8 @@ class SimaKycServiceTest {
         when(simaIddaProperties.getKycTotalAttemptLimit()).thenReturn(5);
         when(simaIddaProperties.getKycDailyFailLimit()).thenReturn(3);
         when(simaIddaProperties.getKycTimezone()).thenReturn("Asia/Baku");
-        when(simaKycRecordRepository.countByCustomerAndChannelIn(any(), any())).thenReturn(3L);
-        when(simaKycRecordRepository.countByCustomerAndChannelInAndVerifiedFalseAndCreatedAtGreaterThanEqual(
-                any(), any(), any())).thenReturn(3L);
+        when(simaKycRecordRepository.countByCustomerAndChannelInAndOutcomeNot(any(), any(), any())).thenReturn(3L);
+        when(simaKycRecordRepository.countFailedAttemptsFrom(any(), any(), any(), any())).thenReturn(3L);
 
         SimaVerifyOutcome out = service.verifyPassport("678", "62HJ5KQ", "C01234567", photo, "az");
 
@@ -279,9 +315,6 @@ class SimaKycServiceTest {
         when(simaIddaProperties.getKycTotalAttemptLimit()).thenReturn(5);
         when(simaIddaProperties.getKycDailyFailLimit()).thenReturn(3);
         when(simaIddaProperties.getKycTimezone()).thenReturn("Asia/Baku");
-        when(simaKycRecordRepository.countByCustomerAndChannelIn(any(), any())).thenReturn(0L);
-        when(simaKycRecordRepository.countByCustomerAndChannelInAndVerifiedFalseAndCreatedAtGreaterThanEqual(
-                any(), any(), any())).thenReturn(0L);
     }
 
     private static SimaApiEnvelope envelope(boolean success, double live, double sim) {

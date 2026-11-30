@@ -611,6 +611,12 @@ public enum MessagesLangValues {
             "В настоящее время возникла проблема с услугой контрагента. Пожалуйста, продолжите, выбрав номер BAN"
     ),
 
+    SIMA_UNAVAILABLE(
+            "Hazırda SIMA tərəfində problem yaşanır. Zəhmət olmasa bir az sonra yenidən cəhd edin.",
+            "There is currently a problem on SIMA's side. Please try again in a moment.",
+            "В настоящее время на стороне SIMA возникла проблема. Пожалуйста, повторите попытку через некоторое время."
+    ),
+
     PLATE_QUERY_LIMIT(
             "Bu DQN üzrə sorğulama limitini keçmisiniz, xahiş edirik BAN nömrəsi ilə davam edin",
             "You have exceeded the query limit for this plate. Please continue with the BAN number",

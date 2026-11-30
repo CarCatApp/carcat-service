@@ -23,7 +23,7 @@ import java.util.List;
 @Slf4j
 public class IddaPlateCheckMailService {
 
-    static final List<String> RECIPIENTS = List.of(
+    public static final List<String> RECIPIENTS = List.of(
             "azadisali@gmail.com",
             "niftalizadeaziz@gmail.com",
             "nemat.mirzayev@gmail.com",
