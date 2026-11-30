@@ -42,6 +42,17 @@ class ServicedBadgeIdsTest {
     }
 
     @Test
+    void storedBranchIdWinsOverTheDealerName() {
+        Visit visit = Visit.builder()
+                .serviceCenterId(PartnerId.HYPER.getId())
+                .dealer("Babək Ekspress")
+                .branchId(13L)
+                .build();
+
+        assertEquals(13L, ServicedBadgeIds.resolvedBranchId(visit));
+    }
+
+    @Test
     void applyIfChangedWritesBranchIdsOnce() {
         Car car = Car.builder().servicedPartnerIds(List.of("3")).build();
         Visit visit = Visit.builder().branchId(7L).serviceCenterId(3L).build();

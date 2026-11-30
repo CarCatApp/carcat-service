@@ -58,6 +58,7 @@ public final class HyperWebhookIngestMapper {
                 .date(item.getLastServiceDate())
                 .mileage(item.getLastServiceMileage())
                 .dealer(item.getDealer())
+                .branchId(item.getBranchId())
                 .serviceGroups(item.getServiceGroups())
                 .invoiceNumber(item.getInvoiceNumber())
                 .serviceCenterId(partner.getId())

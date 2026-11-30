@@ -168,6 +168,10 @@ public class PartnerServiceVisitUpdateServiceImpl implements PartnerServiceVisit
             visit.setDealer(item.getDealer());
             changed++;
         }
+        if (item.getBranchId() != null && !Objects.equals(visit.getBranchId(), item.getBranchId())) {
+            visit.setBranchId(item.getBranchId());
+            changed++;
+        }
         if (!Objects.equals(visit.getInvoiceNumber(), item.getInvoiceNumber())) {
             visit.setInvoiceNumber(item.getInvoiceNumber());
             changed++;

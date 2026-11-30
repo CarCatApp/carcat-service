@@ -190,6 +190,7 @@ public class PartnerServiceVisitIngestServiceImpl implements PartnerServiceVisit
                 .lastServiceDate(item.getDate())
                 .lastServiceMileage(item.getMileage())
                 .dealer(item.getDealer())
+                .branchId(item.getBranchId())
                 .invoiceNumber(item.getInvoiceNumber())
                 .serviceCenterId(partnerId)
                 .serviceCenterName(partnerName)

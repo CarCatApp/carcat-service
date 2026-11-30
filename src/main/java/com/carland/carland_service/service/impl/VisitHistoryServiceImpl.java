@@ -82,23 +82,14 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
     private static final PartnerId HYPER_PARTNER = PartnerId.HYPER;
 
     /**
-     * GEÇİCİ / TEMPORARY — yalnız Hyper GET/webhook satırı.
-     * Hyper şube id'si göndermez; o satırda {@code visits.branch_id} boş kalır.
-     * Dealer "Xəqani Express" cevapta şube 13, "Babək Ekspress" şube 10 olur.
-     * Diğer Hyper yazısı ve boş dealer hâlâ şube 10'dur.
-     * Detailed panel ziyareti bunu kullanmaz:
-     * tamamlamada yazılan {@code branch_id} cevapta ad, lat ve lng ile döner.
-     * Hyper'a ikinci şube gelince veya partner 1 refactor edilince bu sabiti ve
-     * {@link #hyperBranchFor(Long, Branch)} bağını sil.
+     * Hyper GET/webhook {@code branchId} doluysa {@code visits.branch_id} o değerdir.
+     * Eski satırda kolon boşsa dealer yedeği: Xəqani Express 13, Babək Ekspress 10, diğer Hyper yazısı 10.
+     * Detailed panel ziyareti tamamlamada yazılan {@code branch_id} ile döner.
      * history:v2 TTL geçici olarak 2 dakika ({@code RedisCacheService#HISTORY_V2_TEMPORARY_TTL}).
-     * TEMPORARY — Hyper GET/webhook rows only.
-     * Hyper sends no branch id, so those rows keep {@code visits.branch_id} empty.
-     * Dealer "Xəqani Express" is branch 13 and "Babək Ekspress" is branch 10.
-     * Any other Hyper text and a blank dealer stay on branch 10.
-     * A detailed panel visit does not: the {@code branch_id}
-     * stored at completion is returned with name, lat and lng.
-     * Remove this constant and {@link #hyperBranchFor(Long, Branch)} when Hyper gets a
-     * second branch or partner 1 is refactored.
+     * A Hyper GET/webhook {@code branchId} is stored on {@code visits.branch_id}.
+     * An old row with an empty column still uses the dealer fallback:
+     * Xəqani Express 13, Babək Ekspress 10, any other Hyper text 10.
+     * A detailed panel visit returns the {@code branch_id} stored at completion.
      * history:v2 TTL is temporarily 2 minutes.
      */
     private static final long HYPER_TEMPORARY_BRANCH_ID = ServicedBadgeIds.HYPER_TEMPORARY_BRANCH_ID;
@@ -687,6 +678,9 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
         visit.setLastServiceMileage(keptMileage);
         visit.setInvoiceNumber(item.getInvoiceNumber());
         visit.setDealer(item.getDealer());
+        if (item.getBranchId() != null) {
+            visit.setBranchId(item.getBranchId());
+        }
         visit.setCostAmount(item.getCost() != null ? item.getCost().getAmount() : null);
         visit.setCostCurrency(item.getCost() != null ? item.getCost().getCurrency() : null);
         visit.setFinalCostAmount(item.getFinalCost() != null ? item.getFinalCost().getAmount() : null);
@@ -765,6 +759,7 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
                 .lastServiceMileage(item.getLastServiceMileage())
                 .invoiceNumber(item.getInvoiceNumber())
                 .dealer(item.getDealer())
+                .branchId(item.getBranchId())
                 .serviceCenterId(partnerId)
                 .serviceCenterName(partnerName)
                 .costAmount(item.getCost() != null ? item.getCost().getAmount() : null)

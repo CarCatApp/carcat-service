@@ -33,12 +33,11 @@ public class VisitHistoryItemResponse {
     private String dealer;
 
     /*
-     * Detailed panel ziyareti: visits.branch_id doluysa bu alanlar o şubedir.
-     * Hyper GET/webhook şube göndermez; branch_id boş ve serviceCenterId 1 ise
-     * geçici olarak branches.id = 10 (Hyper Service, Babək pr. 43A) yazılır.
-     * A detailed panel visit with visits.branch_id fills these fields from that branch.
-     * Hyper GET/webhook sends no branch; an empty branch_id with serviceCenterId 1
-     * still shows branches.id = 10 until that temporary binding is removed.
+     * visits.branch_id doluysa bu alanlar o şubedir. Hyper bunu branchId ile yazar.
+     * Eski Hyper satırında kolon boşsa dealer yedeği: Xəqani Express 13, Babək Ekspress ve diğer yazı 10.
+     * These fields come from visits.branch_id. Hyper writes that column from branchId.
+     * An old Hyper row with an empty column still uses the dealer fallback:
+     * Xəqani Express 13, Babək Ekspress and any other text 10.
      */
     private Long branchId;
     private String branchName;

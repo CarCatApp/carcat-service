@@ -1,5 +1,7 @@
 package com.carland.carland_service.service.impl;
 
+import com.carland.carland_service.dto.response.hyper.HyperServiceHistoryItemResponse;
+import com.carland.carland_service.dto.response.hyper.HyperVehicleByVinResponse;
 import com.carland.carland_service.dto.response.VisitHistoryItemResponse;
 import com.carland.carland_service.dto.response.VisitHistoryResponse;
 import com.carland.carland_service.entity.Branch;
@@ -21,7 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,6 +36,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -175,5 +182,58 @@ class VisitHistoryServiceImplBranchTest {
         assertEquals(Set.of(3L), service.carIdsWithHyperBranchVisit(List.of(3L, 4L)));
         assertEquals(Set.of(), service.carIdsWithHyperBranchVisit(List.of()));
         verify(visitRepository).findCarIdsWithPartnerBranchOrNullBranch(List.of(3L, 4L), 1L, 10L);
+    }
+
+    @Test
+    void hyperBranchIdIsStoredAndShown() {
+        Customer customer = Customer.builder().userId(9L).phoneNumber("0501112233").build();
+        Car car = Car.builder().carId(5L).vin("KNAKU815BEA419818").customer(customer).build();
+        Branch xaqani = Branch.builder().id(13L).name("Hyper Servis 28 May").address("Xaqani89").build();
+        HyperServiceHistoryItemResponse item = new HyperServiceHistoryItemResponse();
+        item.setRecordId(25830L);
+        item.setDealer("Xəqani Express");
+        item.setBranchId(13L);
+        item.setServiceType("Mühərrik xidməti");
+        HyperVehicleByVinResponse body = new HyperVehicleByVinResponse();
+        body.setVin(car.getVin());
+        body.setServiceHistory(List.of(item));
+        AtomicReference<List<Visit>> stored = new AtomicReference<>(List.of());
+
+        when(customerRepository.findByUserIdAndPhoneNumberAndStatus(9L, "0501112233", "ACTIVE")).thenReturn(customer);
+        when(carByVin.findForCustomer(car.getVin(), customer)).thenReturn(car);
+        when(redisCacheService.getOrLoadHistoryV2(eq(car.getVin()), eq("az"), any())).thenAnswer(inv -> {
+            Supplier<VisitHistoryResponse> loader = inv.getArgument(2);
+            return loader.get();
+        });
+        when(hyperTokenService.getToken()).thenReturn("tok");
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(), eq(HyperVehicleByVinResponse.class)))
+                .thenReturn(ResponseEntity.ok(body));
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenAnswer(inv -> stored.get());
+        when(visitRepository.saveAll(any())).thenAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            List<Visit> rows = inv.getArgument(0);
+            rows.get(0).setId(1L);
+            stored.set(rows);
+            return rows;
+        });
+        when(visitRepository.existsByCar(car)).thenReturn(true);
+        when(partnerLookupService.resolvePartnerId(any(), any())).thenAnswer(inv -> {
+            Long id = inv.getArgument(0);
+            PartnerId fallback = inv.getArgument(1);
+            return id != null ? id : fallback.getId();
+        });
+        when(partnerLookupService.loadByIds(any())).thenReturn(Map.of());
+        when(branchRepository.findAllById(any())).thenReturn(List.of(xaqani));
+
+        VisitHistoryResponse response = ((VisitHistoryService) service)
+                .getServiceHistoryByVin(car.getVin(), "0501112233", "9", "az");
+
+        verify(visitRepository).saveAll(argThat(rows -> {
+            Visit saved = rows.iterator().next();
+            return saved != null && Long.valueOf(13L).equals(saved.getBranchId());
+        }));
+        assertEquals(13L, response.getItems().get(0).getBranchId());
+        assertEquals("Hyper Servis 28 May", response.getItems().get(0).getBranchName());
+        assertEquals("Xaqani89", response.getItems().get(0).getBranchAddress());
     }
 }

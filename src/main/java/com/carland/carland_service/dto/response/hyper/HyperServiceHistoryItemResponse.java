@@ -26,4 +26,6 @@ public class HyperServiceHistoryItemResponse {
     private Integer nextServiceMileage;
     private String invoiceNumber;
     private String dealer;
+    /** tr: Hyper şube id. Babək 10, 28 May 13. en: Hyper branch id. Babək 10, 28 May 13. */
+    private Long branchId;
 }

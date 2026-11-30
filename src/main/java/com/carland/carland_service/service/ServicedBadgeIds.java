@@ -92,10 +92,10 @@ public final class ServicedBadgeIds {
     }
 
     /**
-     * tr: GEÇİCİ. Hyper branch id yollayana kadar yalnız bu iki dealer adı.
-     *     Başka yazı, boş ve eski test metni null döner.
-     * en: TEMPORARY. Only these two dealer names until Hyper sends a branch id.
-     *     Any other text, a blank and old test text return null.
+     * tr: Eski Hyper satırı, branch_id boşken. Xəqani Express 13, Babək Ekspress 10.
+     *     Başka yazı, boş ve eski test metni null döner; çağıran o zaman şube 10 kullanır.
+     * en: Old Hyper row while branch_id is empty. Xəqani Express 13, Babək Ekspress 10.
+     *     Any other text, a blank and old test text return null; the caller then uses branch 10.
      */
     public static Long temporaryDealerBranchId(String dealer) {
         String key = foldDealer(dealer);

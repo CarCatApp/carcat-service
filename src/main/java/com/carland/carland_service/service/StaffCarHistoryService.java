@@ -38,9 +38,9 @@ public class StaffCarHistoryService {
 
     /**
      * tr: Staff'ın yetkili olduğu şubede, aracın o şubeye ait ziyaretlerini döner.
-     *     Hyper ve boş branch_id: Xəqani Express şube 13, Babək Ekspress ve diğer Hyper yazısı şube 10.
+     *     Hyper branch_id doluysa o şube. Boşsa dealer yedeği: Xəqani Express 13, diğer Hyper yazısı 10.
      * en: Returns the car's visits that belong to a branch the staff may open.
-     *     Hyper with an empty branch_id: Xəqani Express is branch 13, Babək Ekspress and other Hyper text stay branch 10.
+     *     A Hyper visit uses its stored branch_id. An empty one falls back to the dealer: Xəqani Express 13, other Hyper text 10.
      */
     @Transactional(readOnly = true)
     public StaffCarHistoryResponse history(
