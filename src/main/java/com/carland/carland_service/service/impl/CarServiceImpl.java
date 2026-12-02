@@ -672,7 +672,7 @@ public class CarServiceImpl implements CarService {
             Integer monthPercentageDigit = null;
             LocalDate nextServiceDate = null;
 
-            if (serviceEntity.getIntervalMonth() != null) {
+            if (serviceEntity.getIntervalMonth() != null && serviceEntity.getIntervalMonth() > 0) {
                 nextServiceDate = lastServiceDate.plusMonths(serviceEntity.getIntervalMonth());
                 monthPercentageDigit = computeMonthPercentage(lastServiceDate, nextServiceDate);
                 remainingDaysValue = computeRemainingDaysValue(lastServiceDate, nextServiceDate);
@@ -1093,18 +1093,20 @@ public class CarServiceImpl implements CarService {
             int intervalMonth = percentage.getIntervalMonth() != null ? percentage.getIntervalMonth() : 0;
 
             double usedKmPercentage = intervalKm != 0 ? (double) kmPassed / intervalKm * 100 : 0;
-            double usedMonthPercentage = intervalMonth != 0 ? (double) monthsPassed / intervalMonth * 100 : 0;
+            double usedMonthPercentage = intervalMonth > 0 ? (double) monthsPassed / intervalMonth * 100 : 0;
 
             usedKmPercentage = Math.min(100.0, usedKmPercentage);
             usedMonthPercentage = Math.min(100.0, usedMonthPercentage);
 
             /* ===== REMAINING % (INTEGER) ===== */
             int remainingKmPercentage = (int) Math.round(100.0 - usedKmPercentage);
-            int remainingMonthPercentage = (int) Math.round(100.0 - usedMonthPercentage);
+            Integer remainingMonthPercentage = intervalMonth > 0
+                    ? (int) Math.round(100.0 - usedMonthPercentage)
+                    : null;
 
             /* ===== NEXT SERVICE ===== */
             Integer nextServiceKm = lastServiceKm + intervalKm;
-            LocalDate nextServiceDate = lastServiceDate.plusMonths(intervalMonth);
+            LocalDate nextServiceDate = intervalMonth > 0 ? lastServiceDate.plusMonths(intervalMonth) : null;
             Integer remainingKm = (int) Math.max(0, intervalKm - kmPassed);
 
             /* ===== RESPONSE ===== */
@@ -1123,11 +1125,11 @@ public class CarServiceImpl implements CarService {
                             .monthPercentage(remainingMonthPercentage)
                             .monthPercentageDigit(remainingMonthPercentage)
                             .remainingKm(remainingKm)
-                            .remainingMonths(nextServiceDate.format(formatter))
+                            .remainingMonths(nextServiceDate != null ? nextServiceDate.format(formatter) : null)
                             .lastServiceKm(lastServiceKm)
                             .lastServiceDate(lastServiceDate.format(formatter))
                             .nextServiceKm(nextServiceKm)
-                            .nextServiceDate(nextServiceDate.format(formatter))
+                            .nextServiceDate(nextServiceDate != null ? nextServiceDate.format(formatter) : null)
                             .status(PercentageStatus.CREATED.name())
                             .editable(true)
                             .important(percentage.isImportant())

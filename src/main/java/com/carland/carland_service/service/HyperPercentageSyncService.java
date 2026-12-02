@@ -220,10 +220,7 @@ public class HyperPercentageSyncService {
 
         Integer nextServiceKm = resolveNextServiceKm(line.getNextServiceMileage(), lastServiceKm, intervalKm);
 
-        LocalDate nextServiceDate = line.getNextServiceDate();
-        if (nextServiceDate == null && lastServiceDate != null && intervalMonth != null && intervalMonth > 0) {
-            nextServiceDate = lastServiceDate.plusMonths(intervalMonth);
-        }
+        LocalDate nextServiceDate = usableNextDate(line.getNextServiceDate(), lastServiceDate, intervalMonth);
 
         return new PartnerLineSnapshot(lastServiceDate, lastServiceKm, nextServiceDate, nextServiceKm);
     }
@@ -365,12 +362,11 @@ public class HyperPercentageSyncService {
             percentage.setNextServiceKm(nextServiceKm);
         }
 
-        LocalDate nextServiceDate = line.getNextServiceDate();
-        if (nextServiceDate == null && lastServiceDate != null && intervalMonth != null && intervalMonth > 0) {
-            nextServiceDate = lastServiceDate.plusMonths(intervalMonth);
-        }
-        if (nextServiceDate != null) {
-            percentage.setNextServiceDate(nextServiceDate);
+        LocalDate nextServiceDate = usableNextDate(line.getNextServiceDate(), lastServiceDate, intervalMonth);
+        percentage.setNextServiceDate(nextServiceDate);
+        if (nextServiceDate == null) {
+            percentage.setMonthPercentage(null);
+            percentage.setRemainingMonths(null);
         }
 
         Long carMileage = car.getMileage();
@@ -395,8 +391,6 @@ public class HyperPercentageSyncService {
             if (totalDays > 0) {
                 int monthPct = (int) Math.round((remainingDays * 100.0) / totalDays);
                 percentage.setMonthPercentage(Math.max(0, Math.min(100, monthPct)));
-            } else {
-                percentage.setMonthPercentage(0);
             }
             percentage.setRemainingMonths(nextServiceDate);
         }
@@ -411,6 +405,21 @@ public class HyperPercentageSyncService {
                 nextServiceDate, line.getNextServiceDate() != null,
                 intervalKm, intervalMonth);
         return true;
+    }
+
+    /**
+     * A next date that is not after the last service is not a time interval.
+     * Month interval 0 does not invent one. A positive interval fills the date when the line has none.
+     */
+    private static LocalDate usableNextDate(LocalDate lineNext, LocalDate lastServiceDate, Integer intervalMonth) {
+        LocalDate next = lineNext;
+        if (lastServiceDate != null && next != null && !next.isAfter(lastServiceDate)) {
+            next = null;
+        }
+        if (next == null && lastServiceDate != null && intervalMonth != null && intervalMonth > 0) {
+            next = lastServiceDate.plusMonths(intervalMonth);
+        }
+        return next;
     }
 
     /** Line-level next km from Hyper can be invalid; fall back to template interval when needed. */

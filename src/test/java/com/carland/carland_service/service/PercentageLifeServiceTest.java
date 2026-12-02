@@ -126,6 +126,40 @@ class PercentageLifeServiceTest {
     }
 
     @Test
+    void zeroMonthIntervalIsNotDue() {
+        oil.setIntervalMonth(0);
+        when(serviceEntityRepository.findAllByMaintenanceTemplate(template)).thenReturn(List.of(oil));
+        when(customerServiceRecordRepository.findAllByCar(car)).thenReturn(List.of(
+                CustomerServiceRecord.builder().serviceId(152L).doneKm(10000)
+                        .doneDate(LocalDate.now().minusDays(14)).build()
+        ));
+        when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
+        when(percentageRepository.findByServiceIdAndCarId(152L, 1091L)).thenReturn(null);
+        when(hyperPercentageSyncService.findBestPartnerLineForService(car, "Engine oil", 10000L, 0))
+                .thenReturn(Optional.empty());
+
+        PercentageLifeService.Snapshot life = service.byServiceId(car).get(152L);
+
+        assertEquals(5000, life.remainingKm());
+        assertEquals(50, life.kmPercentage());
+        assertNull(life.remainingDays());
+        assertNull(life.monthPercentage());
+        assertEquals(50, life.shownPercentage());
+    }
+
+    @Test
+    void zeroLengthStoredSpanIsNotDueButARealPastDateIs() {
+        LocalDate last = LocalDate.now().minusDays(14);
+        assertNull(PercentageLifeService.remainingDays(last, last));
+        assertNull(PercentageLifeService.monthPercentage(last, last));
+
+        LocalDate next = LocalDate.now().minusDays(1);
+        LocalDate earlier = next.minusMonths(6);
+        assertEquals(0, PercentageLifeService.remainingDays(earlier, next));
+        assertEquals(0, PercentageLifeService.monthPercentage(earlier, next));
+    }
+
+    @Test
     void kmPercentageMatchesThePercentageScreen() {
         assertEquals(62, PercentageLifeService.kmPercentage(0, 50000, 19020L));
         assertEquals(0, PercentageLifeService.kmPercentage(10, 10, 10L));

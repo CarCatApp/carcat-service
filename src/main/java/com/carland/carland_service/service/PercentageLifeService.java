@@ -142,7 +142,7 @@ public class PercentageLifeService {
         }
 
         LocalDate nextDate = null;
-        if (service.getIntervalMonth() != null) {
+        if (service.getIntervalMonth() != null && service.getIntervalMonth() > 0) {
             nextDate = lastDate.plusMonths(service.getIntervalMonth());
         }
         return fromStored(lastDate, lastKm, nextKm, nextDate, car.getMileage());
@@ -169,25 +169,32 @@ public class PercentageLifeService {
         return 0;
     }
 
-    /** Same day-based month percent as GET /service/percentages. */
+    /**
+     * Same day-based month percent as GET /service/percentages.
+     * A zero-length span (next date not after last) is no time interval, so null. 0 means a real interval is used up.
+     */
     public static Integer monthPercentage(LocalDate lastDate, LocalDate nextDate) {
-        if (lastDate == null || nextDate == null) {
+        if (lastDate == null || nextDate == null || !nextDate.isAfter(lastDate)) {
             return null;
         }
         long totalDays = nextDate.toEpochDay() - lastDate.toEpochDay();
         long remainingDays = Math.max(nextDate.toEpochDay() - LocalDate.now().toEpochDay(), 0);
-        if (totalDays > 0) {
-            int pct = (int) Math.round((remainingDays * 100.0) / totalDays);
-            return Math.max(0, Math.min(100, pct));
-        }
-        return 0;
+        int pct = (int) Math.round((remainingDays * 100.0) / totalDays);
+        return Math.max(0, Math.min(100, pct));
     }
 
+    /**
+     * Days until next service. Null when there is no time interval.
+     * 0 only when a real interval (next date after last) is already due.
+     */
     public static Integer remainingDays(LocalDate lastDate, LocalDate nextDate) {
-        if (lastDate == null || nextDate == null) {
+        if (lastDate == null || nextDate == null || !nextDate.isAfter(lastDate)) {
             return null;
         }
-        long days = Math.max(nextDate.toEpochDay() - LocalDate.now().toEpochDay(), 0);
+        long days = nextDate.toEpochDay() - LocalDate.now().toEpochDay();
+        if (days < 0) {
+            return 0;
+        }
         if (days > Integer.MAX_VALUE) {
             return Integer.MAX_VALUE;
         }
