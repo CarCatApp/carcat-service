@@ -139,7 +139,8 @@ public class IddaPlateCheckService {
         }
         IddaPlateCheck row = mapRow(root, plateKey, customer, requestId, code);
         iddaPlateCheckRepository.save(row);
-        log.info("IDDA plate check live plateKey={} status={} counts={}", plateKey, code, row.isCountsTowardLimit());
+        log.info("IDDA plate check live plateKey={} status={} counts={} message={}",
+                plateKey, code, row.isCountsTowardLimit(), row.getStatusMessage());
         if (IddaPlateCheckMailService.alerts(row)) {
             mailAfterCommit(row);
         }
@@ -169,9 +170,9 @@ public class IddaPlateCheckService {
 
     /**
      * tr: Yalnız IDDA HTTP teknik hatası. Limit, AA, body ve diğer lokal validation buraya girmez.
-     *     Satır yazılmaz, hak sayılmaz. Mesaj az/en/ru IDDA_UNAVAILABLE.
+     *     Satır yazılmaz, hak sayılmaz. Mesaj az/en/ru Digital Finance cümlesidir.
      * en: Only an IDDA HTTP technical failure. Cap, AA, body and other local validation stay elsewhere.
-     *     No row is saved and the call does not count. Message is IDDA_UNAVAILABLE in az/en/ru.
+     *     No row is saved and the call does not count. The message is the Digital Finance sentence in az/en/ru.
      */
     private CarResponse technicalUnavailable(String plateKey, String acceptLanguage) {
         return restricted(plateKey, MessagesLangValues.IDDA_UNAVAILABLE.getMessageByLang(acceptLanguage));
@@ -235,12 +236,9 @@ public class IddaPlateCheckService {
         boolean success = row.isVehicleSuccess();
         Car existing = success && row.getVin() != null ? findVin(row.getVin()) : null;
         boolean engineLocked = existing != null && existing.getEngineTypeId() != null;
-        String message = row.getStatusMessage();
-        if (message == null || message.isBlank()) {
-            message = success
-                    ? MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage)
-                    : row.getStatusName();
-        }
+        String message = success
+                ? MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage)
+                : customerMessage(row, acceptLanguage);
         return CarResponse.builder()
                 .carId(existing == null ? null : existing.getCarId())
                 .customerId(existing != null && existing.getCustomer() != null ? existing.getCustomer().getUserId() : null)
@@ -289,17 +287,33 @@ public class IddaPlateCheckService {
     }
 
     /**
+     * tr: Müşteri cümlesi. Kod 4 boş. Kod 5 fiziki şəxs. Kod 0 və araçsız mövcud deyil.
+     *     Kod 2, bilinməyən kod və boş status Digital Finance cümləsidir. Ham mətn bu metoda girmez.
+     * en: Customer sentence. Code 4 is empty. Code 5 is not a natural person. Code 0 without a car is not found.
+     *     Code 2, an unknown code and a missing status use the Digital Finance sentence. The raw text stays out.
+     */
+    private static String customerMessage(IddaPlateCheck row, String acceptLanguage) {
+        Integer code = row.getStatusCode();
+        String name = row.getStatusName();
+        if ((code != null && code == 4)
+                || (name != null && name.equalsIgnoreCase("ServiceRestrictedByPerson"))) {
+            return null;
+        }
+        if (code != null && code == 5) {
+            return MessagesLangValues.IDDA_NOT_NATURAL_PERSON.getMessageByLang(acceptLanguage);
+        }
+        if (code != null && code == 0) {
+            return MessagesLangValues.IDDA_PLATE_NOT_FOUND.getMessageByLang(acceptLanguage);
+        }
+        return MessagesLangValues.IDDA_UNAVAILABLE.getMessageByLang(acceptLanguage);
+    }
+
+    /**
      * tr: IDDA cevap verdi ama başarı değil. Status durur, araç alanları boş kalır. cars tablosuna bakılmaz.
      * en: IDDA answered and it is not a success. The status stays, vehicle fields stay empty. The cars table is not read.
      */
     private CarResponse restrictedLive(IddaPlateCheck row, String acceptLanguage) {
-        String message = row.getStatusMessage();
-        if (message == null || message.isBlank()) {
-            message = row.getStatusName();
-        }
-        if (message == null || message.isBlank()) {
-            message = MessagesLangValues.IDDA_UNAVAILABLE.getMessageByLang(acceptLanguage);
-        }
+        String message = customerMessage(row, acceptLanguage);
         return CarResponse.builder()
                 .plateNumber(row.getPlateNumber())
                 .resource("idda")

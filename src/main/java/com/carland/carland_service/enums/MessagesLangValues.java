@@ -606,9 +606,21 @@ public enum MessagesLangValues {
     ),
 
     IDDA_UNAVAILABLE(
-            "Hazırda qarşı tərəfin təqdim etdiyi xidmət ilə bağlı problem yaşanmaqdadır. Xahiş edirik ki, BAN nömrəsi seçməklə davam edəsiniz",
-            "There is currently a problem with the counterparty service. Please continue by selecting the BAN number",
-            "В настоящее время возникла проблема с услугой контрагента. Пожалуйста, продолжите, выбрав номер BAN"
+            "Hazırda Digital Finance sistemində problem var. BAN nömrəsini seçməklə avtomobil əlavə edin.",
+            "There is currently a problem in the Digital Finance system. Add the vehicle by selecting the BAN number.",
+            "Сейчас в системе Digital Finance возникла проблема. Добавьте автомобиль, выбрав номер BAN."
+    ),
+
+    IDDA_PLATE_NOT_FOUND(
+            "Qeyd olunan dövlət qeydiyyat nişanı üzrə avtomobil mövcud deyil.",
+            "No vehicle exists for the stated registration plate.",
+            "По указанному государственному регистрационному номеру автомобиль не найден."
+    ),
+
+    IDDA_NOT_NATURAL_PERSON(
+            "Qeyd olunan avtomobil fiziki şəxsə məxsus deyil. BAN nömrəsini seçməklə avtomobil əlavə edə bilərsiniz.",
+            "The stated vehicle does not belong to a natural person. You can add the vehicle by selecting the BAN number.",
+            "Указанный автомобиль не принадлежит физическому лицу. Вы можете добавить автомобиль, выбрав номер BAN."
     ),
 
     SIMA_UNAVAILABLE(

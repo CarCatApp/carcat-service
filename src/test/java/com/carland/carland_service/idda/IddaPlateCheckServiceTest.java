@@ -86,7 +86,8 @@ class IddaPlateCheckServiceTest {
         assertEquals("77 BU 669", response.getPlateNumber());
         assertEquals(4, response.getIddaStatusCode());
         assertEquals("13e79e85-2e94-4f81-932a-a7b3cccbfb70", response.getRequestIdentifier());
-        assertEquals("limit", response.getMessage());
+        assertEquals("limit", response.getIddaStatusMessage());
+        assertNull(response.getMessage());
         assertEquals(Boolean.TRUE, response.getIsRestrict());
         assertNull(response.getVin());
         assertNull(response.getBrand());
@@ -112,7 +113,7 @@ class IddaPlateCheckServiceTest {
         customer();
         when(iddaPlateCheckRepository
                 .findByPlateKeyAndCountsTowardLimitTrueAndQueriedAtAfterOrderByQueriedAtDesc(eq("77BU669"), any()))
-                .thenReturn(List.of(successRow(7L)));
+                .thenReturn(List.of());
         when(digitalFinanceClient.exchange(eq("GET"), anyString(), any(), anyString(), any()))
                 .thenReturn(new DigitalFinanceClient.Upstream(200, "application/json", code4WithCar()));
         when(iddaPlateCheckRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -121,6 +122,8 @@ class IddaPlateCheckServiceTest {
 
         assertEquals(Boolean.TRUE, response.getIsRestrict());
         assertEquals(4, response.getIddaStatusCode());
+        assertEquals("limit", response.getIddaStatusMessage());
+        assertNull(response.getMessage());
         assertNull(response.getVin());
         assertNull(response.getBrand());
         assertNull(response.getModel());
@@ -146,6 +149,7 @@ class IddaPlateCheckServiceTest {
 
         assertEquals("19XZE4F54NE012640", live.getVin());
         assertEquals(Boolean.FALSE, live.getIsRestrict());
+        assertEquals(MessagesLangValues.SUCCESS.getMessageByLang("az"), live.getMessage());
         assertEquals("77 BU 669", capped.getPlateNumber());
         assertEquals(Boolean.TRUE, capped.getIsRestrict());
         assertNull(capped.getVin());
@@ -231,6 +235,8 @@ class IddaPlateCheckServiceTest {
 
         assertEquals(2, response.getIddaStatusCode());
         assertEquals("ServiceError", response.getIddaStatusName());
+        assertEquals("Xəta baş verdi", response.getIddaStatusMessage());
+        assertEquals(MessagesLangValues.IDDA_UNAVAILABLE.getMessageByLang("az"), response.getMessage());
         assertEquals(Boolean.TRUE, response.getIsRestrict());
         ArgumentCaptor<IddaPlateCheck> saved = ArgumentCaptor.forClass(IddaPlateCheck.class);
         verify(iddaPlateCheckRepository).save(saved.capture());
@@ -355,6 +361,66 @@ class IddaPlateCheckServiceTest {
         verify(carRepository, never()).findAllByVinIgnoreCase(anyString());
     }
 
+    @Test
+    void code0WithoutAVehicleSaysThePlateWasNotFound() throws Exception {
+        customer();
+        when(iddaPlateCheckRepository
+                .findByPlateKeyAndCountsTowardLimitTrueAndQueriedAtAfterOrderByQueriedAtDesc(anyString(), any()))
+                .thenReturn(List.of());
+        when(digitalFinanceClient.exchange(eq("GET"), anyString(), any(), anyString(), any()))
+                .thenReturn(new DigitalFinanceClient.Upstream(200, "application/json", statusJson(
+                        0, "Successful", "Məlumat tapılmadı")));
+        when(iddaPlateCheckRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CarResponse response = service.check("77BU669", "050", "7", "ru");
+
+        assertEquals(Boolean.TRUE, response.getIsRestrict());
+        assertNull(response.getVin());
+        assertEquals("Məlumat tapılmadı", response.getIddaStatusMessage());
+        assertEquals(MessagesLangValues.IDDA_PLATE_NOT_FOUND.getMessageByLang("ru"), response.getMessage());
+    }
+
+    @Test
+    void code5UsesOneSentenceForBothPinMessages() throws Exception {
+        customer();
+        when(iddaPlateCheckRepository
+                .findByPlateKeyAndCountsTowardLimitTrueAndQueriedAtAfterOrderByQueriedAtDesc(anyString(), any()))
+                .thenReturn(List.of());
+        when(digitalFinanceClient.exchange(eq("GET"), anyString(), any(), anyString(), any()))
+                .thenReturn(new DigitalFinanceClient.Upstream(200, "application/json", statusJson(
+                        5, "PinValidationError", "FİN-nin uzunluğu 7 simvol olmalıdır")))
+                .thenReturn(new DigitalFinanceClient.Upstream(200, "application/json", statusJson(
+                        5, "PinValidationError", "FİN - i daxil edin")));
+        when(iddaPlateCheckRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CarResponse length = service.check("77BU669", "050", "7", "en");
+        CarResponse missing = service.check("77BU669", "050", "7", "az");
+
+        assertEquals(MessagesLangValues.IDDA_NOT_NATURAL_PERSON.getMessageByLang("en"), length.getMessage());
+        assertEquals("FİN-nin uzunluğu 7 simvol olmalıdır", length.getIddaStatusMessage());
+        assertEquals(MessagesLangValues.IDDA_NOT_NATURAL_PERSON.getMessageByLang("az"), missing.getMessage());
+        assertEquals("FİN - i daxil edin", missing.getIddaStatusMessage());
+    }
+
+    @Test
+    void unknownCodeUsesTheDigitalFinanceSentence() throws Exception {
+        customer();
+        when(iddaPlateCheckRepository
+                .findByPlateKeyAndCountsTowardLimitTrueAndQueriedAtAfterOrderByQueriedAtDesc(anyString(), any()))
+                .thenReturn(List.of());
+        when(digitalFinanceClient.exchange(eq("GET"), anyString(), any(), anyString(), any()))
+                .thenReturn(new DigitalFinanceClient.Upstream(200, "application/json", statusJson(
+                        9, "SomethingElse", "gözlənilməz")));
+        when(iddaPlateCheckRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CarResponse response = service.check("77BU669", "050", "7", "en");
+
+        assertEquals(9, response.getIddaStatusCode());
+        assertEquals("gözlənilməz", response.getIddaStatusMessage());
+        assertEquals(MessagesLangValues.IDDA_UNAVAILABLE.getMessageByLang("en"), response.getMessage());
+        assertEquals(Boolean.TRUE, response.getIsRestrict());
+    }
+
     private void customer() {
         when(customerRepository.findByUserIdAndPhoneNumberAndStatus(7L, "050", "ACTIVE"))
                 .thenReturn(Customer.builder().userId(7L).name("A").surname("B").phoneNumber("050").build());
@@ -380,6 +446,13 @@ class IddaPlateCheckServiceTest {
         return """
                 {"RequestIdentifier":"8ec23951-d0ae-4d7d-a6c1-0b9eb1bbff0f","Status":{"Name":"Successful","Code":0,"Message":""},"Response":{"Certificate":{"Number":"BA535286","GivenDate":"25.11.2025"},"Car":{"NumberPlate":"77BU669","Mark":"HONDA INSIGHT MINIK","BodyNumber":"19XZE4F54NE012640","ManufactoringYear":"2022","Color":"Gümüşü metallik","EngineCapacity":"1496","EngineNumber":"3513075","Type":{"Id":3,"Description":"MINIK"}}}}
                 """.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] statusJson(int code, String name, String message) {
+        String json = """
+                {"RequestIdentifier":"071e6c66-9325-4359-a5f4-3b1ae609db77","Status":{"Name":"%s","Code":%d,"Message":"%s"},"Response":null}
+                """.formatted(name, code, message);
+        return json.getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] code2() {
