@@ -325,8 +325,9 @@ public class BookingTimeOfferService {
         return time.atZoneSameInstant(StaffSlotWindows.ZONE).toLocalDate().format(DAY);
     }
 
+    /** Saat teklifi yalnız pending. Confirmed chat açık olsa da burası kapalı. */
     private void requireOpen(Booking booking) {
-        if (!"open".equals(BookingChatService.stateOf(booking))) {
+        if (!BookingChatService.timeChangeAllowed(booking)) {
             throw new ConflictException("conversationClosed");
         }
     }

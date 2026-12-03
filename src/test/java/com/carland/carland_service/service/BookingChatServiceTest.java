@@ -38,6 +38,8 @@ class BookingChatServiceTest {
     @Mock BookingChatUploadRepository uploadRepository;
     @Mock BookingStaffAccess bookingStaffAccess;
     @Mock BookingChatLiveService chatLiveService;
+    @Mock StaffBookingLiveService staffBookingLiveService;
+    @Mock com.carland.carland_service.repository.BranchRepository branchRepository;
     @Mock BookingPushService bookingPushService;
     @InjectMocks BookingChatService service;
 
@@ -45,12 +47,28 @@ class BookingChatServiceTest {
     void pendingIsOpen() {
         Booking booking = Booking.builder().id(1L).status("pending").build();
         assertEquals("open", BookingChatService.stateOf(booking));
+        assertEquals(true, BookingChatService.timeChangeAllowed(booking));
     }
 
     @Test
-    void confirmedIsClosed() {
+    void confirmedIsOpenWithoutTimeChange() {
         Booking booking = Booking.builder().id(1L).status("confirmed").build();
+        assertEquals("open", BookingChatService.stateOf(booking));
+        assertEquals(false, BookingChatService.timeChangeAllowed(booking));
+    }
+
+    @Test
+    void autoAcceptedIsOpenWithoutTimeChange() {
+        Booking booking = Booking.builder().id(1L).status("auto_accepted").build();
+        assertEquals("open", BookingChatService.stateOf(booking));
+        assertEquals(false, BookingChatService.timeChangeAllowed(booking));
+    }
+
+    @Test
+    void completedIsClosed() {
+        Booking booking = Booking.builder().id(1L).status("completed").build();
         assertEquals("closed", BookingChatService.stateOf(booking));
+        assertEquals(false, BookingChatService.timeChangeAllowed(booking));
     }
 
     @Test
@@ -238,7 +256,7 @@ class BookingChatServiceTest {
 
     @Test
     void closedConversationRejectsSend() {
-        Booking booking = Booking.builder().id(5L).status("confirmed").customerUserId(42L).build();
+        Booking booking = Booking.builder().id(5L).status("completed").customerUserId(42L).build();
         when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
 
         assertThrows(ConflictException.class, () -> service.ownerSend(42L, "5", ChatSendRequest.builder()

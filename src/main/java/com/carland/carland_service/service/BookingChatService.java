@@ -636,17 +636,30 @@ public class BookingChatService {
         return ChatConversationView.builder()
                 .reservationId(String.valueOf(booking.getId()))
                 .state(stateOf(booking))
+                .timeChangeAllowed(timeChangeAllowed(booking))
                 .providerTyping(false)
                 .build();
     }
 
-    /** MVP: only pending is writable (approval wait). */
+    /**
+     * tr: Chat pending + xidmətə hazır (confirmed / auto_accepted) açık. Completed / iptal / no-show kapalı.
+     * en: Chat is open for pending and ready-for-service (confirmed / auto_accepted). Completed / cancel / no-show closed.
+     */
     static String stateOf(Booking booking) {
         String status = booking.getStatus() == null ? "" : booking.getStatus().trim().toLowerCase(Locale.ROOT);
-        if (BookingStatus.PENDING.apiValue().equals(status)) {
+        if (BookingStatus.PENDING.apiValue().equals(status)
+                || BookingStatus.CONFIRMED.apiValue().equals(status)
+                || BookingStatus.AUTO_ACCEPTED.apiValue().equals(status)
+                || "accepted".equals(status)) {
             return "open";
         }
         return "closed";
+    }
+
+    /** tr: Saat teklifi yalnız təsdiq gözləyəndə. en: Time offers only while pending. */
+    static boolean timeChangeAllowed(Booking booking) {
+        String status = booking.getStatus() == null ? "" : booking.getStatus().trim().toLowerCase(Locale.ROOT);
+        return BookingStatus.PENDING.apiValue().equals(status);
     }
 
     private void requireOpen(Booking booking) {
