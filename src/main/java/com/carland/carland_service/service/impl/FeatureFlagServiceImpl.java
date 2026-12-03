@@ -488,7 +488,9 @@ public class FeatureFlagServiceImpl implements FeatureFlagService {
                 || requestPath.equals("/error")
                 || requestPath.startsWith("/actuator")
                 || requestPath.startsWith("/api/v1/feature-flags")
-                || requestPath.startsWith("/api/v1/app-announcements");
+                || requestPath.startsWith("/api/v1/app-announcements")
+                || requestPath.startsWith("/api/v1/public/app-status")
+                || "/public/app-status".equals(requestPath);
     }
 
     @Override

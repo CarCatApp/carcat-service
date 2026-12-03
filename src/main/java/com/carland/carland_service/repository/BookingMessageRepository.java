@@ -70,4 +70,43 @@ public interface BookingMessageRepository extends JpaRepository<BookingMessage, 
             @Param("createdAt") OffsetDateTime createdAt,
             @Param("id") Long id,
             Pageable pageable);
+
+    /**
+     * tr: Şubedeki sohbeti olan rezervasyonlar. Son mesaj + müşterinin görülmemiş sayısı.
+     * en: Bookings of a branch that already have a chat. Last message + customer's unseen count.
+     */
+    @Query(value = """
+            select b.id,
+                   b.ref,
+                   b.branch_id,
+                   br.name,
+                   b.customer_user_id,
+                   c.name,
+                   c.surname,
+                   c.phone_number,
+                   lm.created_at,
+                   lm.from_role,
+                   lm.kind,
+                   lm.body,
+                   (select count(*)
+                    from booking_messages u
+                    where u.booking_id = b.id
+                      and u.from_role = 'customer'
+                      and u.delivery <> 'seen')
+            from bookings b
+            join branches br on br.id = b.branch_id
+            join (
+                select distinct on (m.booking_id)
+                       m.booking_id,
+                       m.created_at,
+                       m.from_role,
+                       m.kind,
+                       m.body
+                from booking_messages m
+                order by m.booking_id, m.created_at desc, m.id desc
+            ) lm on lm.booking_id = b.id
+            left join customers c on c.user_id = b.customer_user_id
+            where b.branch_id = :branchId
+            """, nativeQuery = true)
+    List<Object[]> summarizeForBranch(@Param("branchId") Long branchId);
 }

@@ -57,6 +57,7 @@ public class BookingTimeOfferService {
     private final BookingStaffAccess bookingStaffAccess;
     private final BookingChatService bookingChatService;
     private final BookingChatLiveService chatLiveService;
+    private final StaffBookingLiveService staffBookingLiveService;
     private final BookingPushService bookingPushService;
 
     @Transactional(readOnly = true)
@@ -143,6 +144,8 @@ public class BookingTimeOfferService {
         proposalRepository.save(proposal);
         ChatMessageView view = bookingChatService.toView(message);
         chatLiveService.publishNewMessageAfterCommit(booking.getId(), view);
+        Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
+        staffBookingLiveService.publishChatAfterCommit(branchId, booking.getId(), "branch");
         if (!peerOnline) {
             bookingPushService.chatNewMessage(booking, "time_proposal", text);
         }

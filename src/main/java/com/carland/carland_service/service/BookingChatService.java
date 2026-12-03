@@ -8,10 +8,14 @@ import com.carland.carland_service.dto.booking.ChatReadRequest;
 import com.carland.carland_service.dto.booking.ChatSendRequest;
 import com.carland.carland_service.dto.booking.ChatTimeProposalView;
 import com.carland.carland_service.dto.booking.ChatTypingRequest;
+import com.carland.carland_service.dto.booking.StaffChatBranchOption;
+import com.carland.carland_service.dto.booking.StaffChatInboxResponse;
+import com.carland.carland_service.dto.booking.StaffChatThreadView;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.BookingChatUpload;
 import com.carland.carland_service.entity.BookingMessage;
 import com.carland.carland_service.entity.BookingStaff;
+import com.carland.carland_service.enums.BookingStaffRole;
 import com.carland.carland_service.enums.BookingStatus;
 import com.carland.carland_service.exceptions.ConflictException;
 import com.carland.carland_service.exceptions.ForbiddenException;
@@ -20,6 +24,7 @@ import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingChatUploadRepository;
 import com.carland.carland_service.repository.BookingMessageRepository;
 import com.carland.carland_service.repository.BookingRepository;
+import com.carland.carland_service.repository.BranchRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -34,11 +39,16 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -64,8 +74,10 @@ public class BookingChatService {
     private final BookingRepository bookingRepository;
     private final BookingMessageRepository messageRepository;
     private final BookingChatUploadRepository uploadRepository;
+    private final BranchRepository branchRepository;
     private final BookingStaffAccess bookingStaffAccess;
     private final BookingChatLiveService chatLiveService;
+    private final StaffBookingLiveService staffBookingLiveService;
     private final BookingPushService bookingPushService;
 
     @Value("${chat.audio.ffprobe:ffprobe}")
@@ -106,6 +118,41 @@ public class BookingChatService {
         requireOpen(booking);
         boolean typing = request != null && Boolean.TRUE.equals(request.getIsTyping());
         chatLiveService.publishTyping(booking.getId(), String.valueOf(customerUserId), "customer", typing);
+    }
+
+    /**
+     * tr: Partner sohbet kutusu. Sadece mesajı olan rezervasyonlar; okunmamışlar üstte.
+     * en: Partner chat dock. Only bookings with messages; unread first.
+     */
+    @Transactional(readOnly = true)
+    public StaffChatInboxResponse staffChatInbox(
+            Long userId, boolean mustChangePassword, Long branchId, String acceptLanguage) {
+        BookingStaff staff = bookingStaffAccess.requireStaff(userId, mustChangePassword, acceptLanguage);
+        boolean head = BookingStaffRole.HEAD_ADMIN.name().equals(staff.getRole());
+        List<StaffChatBranchOption> branches = List.of();
+        if (head) {
+            branches = branchRepository.findActiveWithActivePartner().stream()
+                    .map(branch -> StaffChatBranchOption.builder()
+                            .id(branch.getId())
+                            .name(branch.getName())
+                            .build())
+                    .toList();
+            if (branchId == null) {
+                return StaffChatInboxResponse.builder()
+                        .threads(List.of())
+                        .branches(branches)
+                        .build();
+            }
+        }
+        Long resolved = resolveChatBranch(staff, branchId, acceptLanguage);
+        List<StaffChatThreadView> threads = messageRepository.summarizeForBranch(resolved).stream()
+                .map(this::toThreadView)
+                .sorted(this::compareThreads)
+                .toList();
+        return StaffChatInboxResponse.builder()
+                .threads(threads)
+                .branches(branches)
+                .build();
     }
 
     @Transactional(readOnly = true)
@@ -411,6 +458,8 @@ public class BookingChatService {
         }
         ChatMessageView view = toView(row);
         chatLiveService.publishNewMessageAfterCommit(booking.getId(), view);
+        Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
+        staffBookingLiveService.publishChatAfterCommit(branchId, booking.getId(), fromRole);
         if (peerOnline) {
             chatLiveService.publishDelivery(
                     booking.getId(), row.getClientMessageId(), String.valueOf(row.getId()), "delivered");
@@ -467,7 +516,90 @@ public class BookingChatService {
         if (!marked.isEmpty()) {
             messageRepository.saveAll(rows);
             chatLiveService.publishRead(booking.getId(), marked);
+            Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
+            staffBookingLiveService.publishChatAfterCommit(branchId, booking.getId(), "seen");
         }
+    }
+
+    private Long resolveChatBranch(BookingStaff staff, Long branchId, String acceptLanguage) {
+        if (branchId != null) {
+            bookingStaffAccess.requireWritableBranch(staff, branchId, acceptLanguage);
+            return branchId;
+        }
+        if (BookingStaffRole.BRANCH_ADMIN.name().equals(staff.getRole()) && staff.getBranch() != null) {
+            return staff.getBranch().getId();
+        }
+        throw MissingFieldException.required("branchId");
+    }
+
+    private StaffChatThreadView toThreadView(Object[] row) {
+        Long bookingId = row[0] == null ? null : ((Number) row[0]).longValue();
+        String ref = row[1] == null ? null : String.valueOf(row[1]);
+        Long branchId = row[2] == null ? null : ((Number) row[2]).longValue();
+        String branchName = row[3] == null ? null : String.valueOf(row[3]);
+        Long customerUserId = row[4] == null ? null : ((Number) row[4]).longValue();
+        String name = row[5] == null ? "" : String.valueOf(row[5]).trim();
+        String surname = row[6] == null ? "" : String.valueOf(row[6]).trim();
+        String phone = row[7] == null ? null : String.valueOf(row[7]);
+        String fullName = (name + " " + surname).trim();
+        if (fullName.isEmpty()) {
+            fullName = null;
+        }
+        String lastAt = formatUtc(row[8]);
+        String fromRole = row[9] == null ? null : String.valueOf(row[9]);
+        String kind = row[10] == null ? "text" : String.valueOf(row[10]);
+        String body = row[11] == null ? "" : String.valueOf(row[11]);
+        long unread = row[12] == null ? 0L : ((Number) row[12]).longValue();
+        return StaffChatThreadView.builder()
+                .bookingId(bookingId)
+                .ref(ref)
+                .branchId(branchId)
+                .branchName(branchName)
+                .customerUserId(customerUserId)
+                .customerName(fullName)
+                .phone(phone)
+                .lastMessageAt(lastAt)
+                .lastMessageFromRole(fromRole)
+                .lastMessageKind(kind)
+                .lastMessageText(body)
+                .unreadCount(unread)
+                .build();
+    }
+
+    private int compareThreads(StaffChatThreadView left, StaffChatThreadView right) {
+        boolean leftUnread = left.getUnreadCount() > 0;
+        boolean rightUnread = right.getUnreadCount() > 0;
+        if (leftUnread != rightUnread) {
+            return leftUnread ? -1 : 1;
+        }
+        String leftAt = left.getLastMessageAt() == null ? "" : left.getLastMessageAt();
+        String rightAt = right.getLastMessageAt() == null ? "" : right.getLastMessageAt();
+        int byTime = rightAt.compareTo(leftAt);
+        if (byTime != 0) {
+            return byTime;
+        }
+        long leftId = left.getBookingId() == null ? 0L : left.getBookingId();
+        long rightId = right.getBookingId() == null ? 0L : right.getBookingId();
+        return Long.compare(rightId, leftId);
+    }
+
+    private static String formatUtc(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof OffsetDateTime odt) {
+            return UTC_MILLIS.format(odt.toInstant());
+        }
+        if (value instanceof java.sql.Timestamp ts) {
+            return UTC_MILLIS.format(ts.toInstant());
+        }
+        if (value instanceof Instant instant) {
+            return UTC_MILLIS.format(instant);
+        }
+        if (value instanceof Date date) {
+            return UTC_MILLIS.format(date.toInstant());
+        }
+        return String.valueOf(value);
     }
 
     private ChatMessagesPage pageOf(Booking booking, String cursor, Integer limit) {

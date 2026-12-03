@@ -22,6 +22,7 @@ public class FeatureFlagWebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
                         "/api/v1/feature-flags/**",
-                        "/api/v1/app-announcements/**");
+                        "/api/v1/app-announcements/**",
+                        "/api/v1/public/app-status");
     }
 }

@@ -90,6 +90,7 @@ public class CustomFilter extends OncePerRequestFilter {
                         || isAppAnnouncementActive(path)
                         || isBannerList(path)
                         || isPublicPromoFlag(path)
+                        || isAppStatus(path)
                         || DigitalHistoryPaths.isPdf(path)
                         || DigitalHistoryPaths.isVerify(path);
 
@@ -135,6 +136,14 @@ public class CustomFilter extends OncePerRequestFilter {
     private static boolean isPublicPromoFlag(String path) {
         return "/api/v1/feature-flags/public/promo".equals(path)
                 || (path != null && path.endsWith("/api/v1/feature-flags/public/promo"));
+    }
+
+    /**
+     * tr: PIN öncesi bakım durumu. Bearer yoksa da 401 yazılmaz.
+     * en: Pre-PIN maintenance status. A missing Bearer must not become 401.
+     */
+    private static boolean isAppStatus(String path) {
+        return MaintenancePaths.isPublicStatus(path);
     }
 
     private static boolean isBannerList(String path) {

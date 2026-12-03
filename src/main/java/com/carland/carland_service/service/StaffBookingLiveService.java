@@ -11,7 +11,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -30,6 +32,8 @@ public class StaffBookingLiveService {
     private final ObjectMapper objectMapper;
     private final BookingCreatedMailService bookingCreatedMailService;
     private final ConcurrentHashMap<Long, CopyOnWriteArrayList<SseEmitter>> open = new ConcurrentHashMap<>();
+    /** Head admin: tüm şubelerin chat/arrival olayları tek hatta. */
+    private final CopyOnWriteArrayList<SseEmitter> headOpen = new CopyOnWriteArrayList<>();
 
     public SseEmitter listen(Long branchId) {
         SseEmitter emitter = new SseEmitter(0L);
@@ -42,6 +46,22 @@ public class StaffBookingLiveService {
             push(emitter);
         } catch (Exception ex) {
             remove(branchId, emitter);
+        }
+        return emitter;
+    }
+
+    /** tr: Head için tüm şube olayları. en: All branch events for head. */
+    public SseEmitter listenHead() {
+        SseEmitter emitter = new SseEmitter(0L);
+        headOpen.add(emitter);
+        emitter.onCompletion(() -> headOpen.remove(emitter));
+        emitter.onTimeout(() -> headOpen.remove(emitter));
+        emitter.onError(error -> headOpen.remove(emitter));
+        try {
+            emitter.send(SseEmitter.event().comment("open"));
+            push(emitter);
+        } catch (Exception ex) {
+            headOpen.remove(emitter);
         }
         return emitter;
     }
@@ -65,6 +85,21 @@ public class StaffBookingLiveService {
             return;
         }
         afterCommit(() -> deliverRefresh(branchId));
+    }
+
+    /**
+     * tr: Şube sohbet kutusuna haber. fromRole=customer ise panel ses çalar; branch ve seen sadece listeyi yeniler.
+     * en: Notifies the branch chat dock. fromRole=customer plays the sound; branch and seen only refresh the list.
+     */
+    public void publishChatAfterCommit(Long branchId, Long bookingId, String fromRole) {
+        if (branchId == null || bookingId == null) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("branchId", branchId);
+        payload.put("bookingId", bookingId);
+        payload.put("fromRole", fromRole == null ? "" : fromRole);
+        afterCommit(() -> deliverEvent(branchId, "chat", payload));
     }
 
     private static void afterCommit(Runnable send) {
@@ -92,6 +127,14 @@ public class StaffBookingLiveService {
                 }
             }
         });
+        for (SseEmitter emitter : headOpen) {
+            try {
+                emitter.send(SseEmitter.event().comment("ping"));
+                push(emitter);
+            } catch (Exception ex) {
+                headOpen.remove(emitter);
+            }
+        }
     }
 
     private void deliver(StaffBookingArrival arrival) {
@@ -117,16 +160,34 @@ public class StaffBookingLiveService {
     }
 
     private void deliverRefresh(Long branchId) {
-        List<SseEmitter> emitters = open.get(branchId);
-        if (emitters == null || emitters.isEmpty()) {
+        deliverEvent(branchId, "refresh", Map.of());
+    }
+
+    private void deliverEvent(Long branchId, String name, Map<String, Object> payload) {
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(payload);
+        } catch (Exception ex) {
+            log.warn("BOOKING_LIVE_SKIP | {}", ex.getMessage());
             return;
         }
-        for (SseEmitter emitter : emitters) {
+        List<SseEmitter> emitters = open.get(branchId);
+        if (emitters != null) {
+            for (SseEmitter emitter : emitters) {
+                try {
+                    emitter.send(SseEmitter.event().name(name).data(json));
+                    push(emitter);
+                } catch (Exception ex) {
+                    remove(branchId, emitter);
+                }
+            }
+        }
+        for (SseEmitter emitter : headOpen) {
             try {
-                emitter.send(SseEmitter.event().name("refresh").data("{}"));
+                emitter.send(SseEmitter.event().name(name).data(json));
                 push(emitter);
             } catch (Exception ex) {
-                remove(branchId, emitter);
+                headOpen.remove(emitter);
             }
         }
     }

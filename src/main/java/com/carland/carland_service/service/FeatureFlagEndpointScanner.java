@@ -92,6 +92,8 @@ public class FeatureFlagEndpointScanner implements ApplicationRunner {
         return path.startsWith("/legal")
                 || path.startsWith("/api/v1/feature-flags")
                 || path.startsWith("/api/v1/app-announcements")
+                || path.startsWith("/api/v1/public/app-status")
+                || "/public/app-status".equals(path)
                 || path.startsWith("/api/v1/user/customer-cars")
                 || path.equals("/api/v1/group/by/get/brand/list/with/models");
     }

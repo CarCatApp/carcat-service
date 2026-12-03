@@ -58,6 +58,7 @@ public class JWTConfiguration {
                         .requestMatchers("/api/v1/app-announcements/active").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/banners", "/api/v1/banners/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/feature-flags/public/promo").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/app-status", "/public/app-status").permitAll()
                         .requestMatchers("/api/v1/client-events").permitAll()
                         .requestMatchers("/api/v1/internal/client-events/**").permitAll()
                         .requestMatchers(HttpMethod.GET, DigitalHistoryPaths.PDF).permitAll()

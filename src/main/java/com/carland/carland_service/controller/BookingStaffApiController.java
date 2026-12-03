@@ -10,6 +10,8 @@ import com.carland.carland_service.dto.booking.BookingView;
 import com.carland.carland_service.dto.booking.StaffBookingFeedbackResponse;
 import com.carland.carland_service.dto.booking.StaffAuditRequest;
 import com.carland.carland_service.dto.booking.StaffLoginGateResponse;
+import com.carland.carland_service.enums.BookingStaffRole;
+import com.carland.carland_service.exceptions.ForbiddenException;
 import com.carland.carland_service.security.BookingStaffRequestAuth;
 import com.carland.carland_service.security.InternalTokenValidator;
 import com.carland.carland_service.security.WebhookAuthFailure;
@@ -19,6 +21,7 @@ import com.carland.carland_service.service.BookingStaffAccess;
 import com.carland.carland_service.service.BookingStaffAuditService;
 import com.carland.carland_service.service.StaffBookingLiveService;
 import com.carland.carland_service.service.StaffBookingService;
+import com.carland.carland_service.entity.BookingStaff;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -76,6 +79,25 @@ public class BookingStaffApiController {
         response.setHeader("X-Accel-Buffering", "no");
         response.setHeader("Content-Encoding", "identity");
         return staffBookingLiveService.listen(branchId);
+    }
+
+    @GetMapping(value = "/api/v1/booking/staff/live/head", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter liveHead(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        BookingStaff staff = bookingStaffAccess.requireStaff(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                acceptLanguage);
+        if (!BookingStaffRole.HEAD_ADMIN.name().equals(staff.getRole())) {
+            throw new ForbiddenException("Head admin only");
+        }
+        response.setHeader("Cache-Control", "no-cache, no-store, no-transform");
+        response.setHeader("X-Accel-Buffering", "no");
+        response.setHeader("Content-Encoding", "identity");
+        return staffBookingLiveService.listenHead();
     }
 
     @GetMapping("/api/v1/booking/staff/bookings")

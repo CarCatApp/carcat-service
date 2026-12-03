@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Bakım — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
+  <style>
+    .maint-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .maint-top h2 { color: #111; margin: 0 0 6px; }
+    .maint-switch {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #111;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .show-switch { position: relative; display: inline-block; width: 44px; height: 26px; }
+    .show-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    .show-switch i {
+      position: absolute; inset: 0; border-radius: 999px; background: #d4d4d8; pointer-events: none;
+    }
+    .show-switch i::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+      background: #fff; transition: transform 0.15s ease;
+    }
+    .show-switch input:checked + i { background: #111; }
+    .show-switch input:checked + i::after { transform: translateX(18px); }
+    .show-switch input:focus-visible + i { outline: 2px solid #111; outline-offset: 3px; }
+    .maint-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .maint-grid .field label { color: #5f5f68; }
+    .maint-grid input, .maint-grid select, .maint-grid textarea {
+      color: #111; background: #fff; width: 100%;
+    }
+    .maint-time { display: flex; gap: 8px; }
+    .maint-time select { min-width: 96px; }
+    .hint { margin: 8px 0 0; font-size: 12px; color: #5f5f68; }
+    #saveBtn { margin-top: 18px; color: #fff; }
+    @media (max-width: 800px) {
+      .maint-grid { grid-template-columns: 1fr; }
+      .maint-top { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">İçeriğe geç</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='maintenance')}"></nav>
+  </div>
+  <a class="btn btn-logout" href="/admin/logout">Logout</a>
+</header>
+
+<main class="container" id="main">
+  <div class="page-head">
+    <div>
+      <h1>Bakım</h1>
+      <p class="muted">Uygulama açılınca PIN ekranından önce bu başlık çıkar. Kapatınca en geç 10 saniye içinde normale döner.</p>
+    </div>
+  </div>
+
+  <div class="err" id="errBox" hidden></div>
+  <p class="ok-box" id="okBox" hidden role="status"></p>
+
+  <section class="create-card">
+    <div class="maint-top">
+      <div>
+        <h2>Başlık ve süre</h2>
+        <p class="muted" id="stateLine">Yükleniyor</p>
+      </div>
+      <label class="maint-switch">
+        <span id="switchLabel">Kapalı</span>
+        <span class="show-switch">
+          <input id="enabled" type="checkbox" aria-label="Bakım">
+          <i></i>
+        </span>
+      </label>
+    </div>
+
+    <div class="maint-grid">
+      <div class="field">
+        <label for="titleAz">Başlık (AZ)</label>
+        <input id="titleAz" maxlength="120" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="titleEn">Başlık (EN)</label>
+        <input id="titleEn" maxlength="120" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="messageAz">Mesaj (AZ)</label>
+        <textarea id="messageAz" maxlength="500"></textarea>
+      </div>
+      <div class="field">
+        <label for="messageEn">Mesaj (EN)</label>
+        <textarea id="messageEn" maxlength="500"></textarea>
+      </div>
+      <div class="field">
+        <label for="endDate">Bitiş günü</label>
+        <input id="endDate" type="date" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="endHour">Bitiş saati</label>
+        <div class="maint-time">
+          <select id="endHour" aria-label="Saat"></select>
+          <select id="endMinute" aria-label="Dakika"></select>
+        </div>
+        <p class="hint">Saat 24 saat, Bakü. Gün, saat ve dakikayı boş bırakırsan uygulamada bitiş satırı çıkmaz.</p>
+      </div>
+    </div>
+    <button class="btn btn-primary" type="button" id="saveBtn">Kaydet</button>
+  </section>
+</main>
+<script>
+  const errBox = document.getElementById("errBox");
+  const okBox = document.getElementById("okBox");
+  const enabled = document.getElementById("enabled");
+  const switchLabel = document.getElementById("switchLabel");
+  const stateLine = document.getElementById("stateLine");
+  const titleAz = document.getElementById("titleAz");
+  const titleEn = document.getElementById("titleEn");
+  const messageAz = document.getElementById("messageAz");
+  const messageEn = document.getElementById("messageEn");
+  const endDate = document.getElementById("endDate");
+  const endHour = document.getElementById("endHour");
+  const endMinute = document.getElementById("endMinute");
+  const saveBtn = document.getElementById("saveBtn");
+  let loading = false;
+  let requestSeq = 0;
+
+  function fillSelect(select, limit) {
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "—";
+    select.appendChild(blank);
+    for (let i = 0; i < limit; i++) {
+      const value = String(i).padStart(2, "0");
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    }
+  }
+  fillSelect(endHour, 24);
+  fillSelect(endMinute, 60);
+
+  function showErr(msg) {
+    okBox.hidden = true;
+    if (!msg) {
+      errBox.hidden = true;
+      errBox.textContent = "";
+      return;
+    }
+    errBox.hidden = false;
+    errBox.textContent = msg;
+  }
+
+  function showOk(msg) {
+    errBox.hidden = true;
+    okBox.hidden = false;
+    okBox.textContent = msg;
+  }
+
+  function paintSwitch() {
+    switchLabel.textContent = enabled.checked ? "Açık" : "Kapalı";
+  }
+
+  async function api(url, options) {
+    const headers = { Accept: "application/json", ...(options && options.headers ? options.headers : {}) };
+    const res = await fetch(url, { credentials: "same-origin", ...(options || {}), headers });
+    if (res.status === 401 || res.status === 403) {
+      window.location.href = "/admin/";
+      return null;
+    }
+    const raw = await res.text();
+    let body = {};
+    try { body = raw ? JSON.parse(raw) : {}; } catch (e) { body = { error: raw.slice(0, 180) }; }
+    if (!res.ok) {
+      showErr(body.error || body.message || ("Kayıt olmadı HTTP " + res.status));
+      return null;
+    }
+    return body;
+  }
+
+  function apply(body) {
+    loading = true;
+    enabled.checked = !!body.enabled;
+    paintSwitch();
+    titleAz.value = body.titleAz || "";
+    titleEn.value = body.titleEn || "";
+    messageAz.value = body.messageAz || "";
+    messageEn.value = body.messageEn || "";
+    endDate.value = body.endDate || "";
+    const time = body.endTime || "";
+    const parts = time.split(":");
+    endHour.value = parts.length === 2 ? parts[0] : "";
+    endMinute.value = parts.length === 2 ? parts[1] : "";
+    const when = body.endDate && body.endTime ? (" Bitiş: " + body.endDate + " " + body.endTime) : "";
+    stateLine.textContent = body.enabled
+      ? ("Bakım açık. Uygulama PIN yerine bu başlığı gösterir." + when)
+      : ("Bakım kapalı. Uygulama normal açılır." + when);
+    loading = false;
+  }
+
+  function endTimeValue() {
+    if (!endHour.value && !endMinute.value) return "";
+    if (!endHour.value || !endMinute.value) return null;
+    return endHour.value + ":" + endMinute.value;
+  }
+
+  async function load() {
+    const seq = ++requestSeq;
+    const body = await api("/admin/maintenance");
+    if (body && seq === requestSeq) apply(body);
+  }
+
+  async function save() {
+    const time = endTimeValue();
+    const date = endDate.value;
+    if (time === null || ((date && !time) || (!date && time))) {
+      showErr("Bitiş için gün, saat ve dakika birlikte seçilir. Hepsi boşsa süre yok.");
+      await load();
+      return;
+    }
+    const seq = ++requestSeq;
+    saveBtn.disabled = true;
+    const body = await api("/admin/maintenance", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: enabled.checked,
+        titleAz: titleAz.value.trim(),
+        titleEn: titleEn.value.trim(),
+        messageAz: messageAz.value.trim(),
+        messageEn: messageEn.value.trim(),
+        endDate: date,
+        endTime: time
+      })
+    });
+    saveBtn.disabled = false;
+    if (seq !== requestSeq) return;
+    if (!body) {
+      await load();
+      return;
+    }
+    apply(body);
+    showOk("Kaydedildi");
+  }
+
+  enabled.addEventListener("change", function () {
+    paintSwitch();
+    if (!loading) save();
+  });
+  saveBtn.addEventListener("click", save);
+  load();
+</script>
+</body>
+</html>

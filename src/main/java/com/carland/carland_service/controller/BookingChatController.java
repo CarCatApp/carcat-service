@@ -6,6 +6,7 @@ import com.carland.carland_service.dto.booking.ChatMessagesPage;
 import com.carland.carland_service.dto.booking.ChatReadRequest;
 import com.carland.carland_service.dto.booking.ChatSendRequest;
 import com.carland.carland_service.dto.booking.ChatTypingRequest;
+import com.carland.carland_service.dto.booking.StaffChatInboxResponse;
 import com.carland.carland_service.dto.booking.TimeOfferOptions;
 import com.carland.carland_service.dto.booking.TimeOfferRequest;
 import com.carland.carland_service.exceptions.MissingFieldException;
@@ -143,6 +144,19 @@ public class BookingChatController {
     ) {
         prepareSse(response);
         return bookingChatService.ownerLive(parseUserId(userIdHeader), bookingId);
+    }
+
+    @GetMapping("/api/v1/booking/staff/chat/inbox")
+    public StaffChatInboxResponse staffChatInbox(
+            HttpServletRequest request,
+            @RequestParam(required = false) Long branchId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return bookingChatService.staffChatInbox(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                branchId,
+                acceptLanguage);
     }
 
     @GetMapping("/api/v1/booking/staff/bookings/{bookingId}/time-options")
