@@ -1,6 +1,7 @@
 package com.carland.carland_service.controller;
 
 import com.carland.carland_service.dto.response.MaintenanceAdminResponse;
+import com.carland.carland_service.enums.UserRoles;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.FeatureFlagService;
 import com.carland.carland_service.service.MaintenanceModeService;
@@ -76,7 +77,8 @@ class AdminMaintenanceControllerTest {
     void putSavesAndBadHourIs400() throws Exception {
         when(adminAccessService.inspect(any())).thenReturn(AdminAccessService.Status.OK);
         when(adminAccessService.actor(any())).thenReturn("994501112233");
-        when(maintenanceModeService.update(any(), org.mockito.ArgumentMatchers.eq("994501112233")))
+        when(adminAccessService.auditRole(any())).thenReturn(UserRoles.BOSS);
+        when(maintenanceModeService.update(any(), org.mockito.ArgumentMatchers.eq("994501112233"), org.mockito.ArgumentMatchers.eq(UserRoles.BOSS)))
                 .thenReturn(MaintenanceAdminResponse.builder()
                         .enabled(true)
                         .titleAz("Texniki işlər aparılır")
@@ -95,7 +97,7 @@ class AdminMaintenanceControllerTest {
                 .andExpect(jsonPath("$.enabled").value(true))
                 .andExpect(jsonPath("$.endTime").value("23:00"));
 
-        when(maintenanceModeService.update(any(), any()))
+        when(maintenanceModeService.update(any(), any(), any()))
                 .thenThrow(new IllegalArgumentException("Bitiş saati 24 saat olmalı (00:00–23:59)"));
         mockMvc.perform(put("/admin/maintenance")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -58,7 +58,10 @@ public class AdminMaintenanceRestController {
             return denied;
         }
         try {
-            return ResponseEntity.ok(maintenanceModeService.update(body, adminAccessService.actor(request)));
+            return ResponseEntity.ok(maintenanceModeService.update(
+                    body,
+                    adminAccessService.actor(request),
+                    adminAccessService.auditRole(request)));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }

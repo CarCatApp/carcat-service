@@ -91,6 +91,11 @@ public class MaintenanceModeService {
 
     @Transactional
     public MaintenanceAdminResponse update(MaintenanceUpdateRequest request, String actor) {
+        return update(request, actor, UserRoles.USER);
+    }
+
+    @Transactional
+    public MaintenanceAdminResponse update(MaintenanceUpdateRequest request, String actor, UserRoles actorRole) {
         if (request == null || request.getEnabled() == null) {
             throw new IllegalArgumentException("Anahtar gerekli");
         }
@@ -113,7 +118,7 @@ public class MaintenanceModeService {
         row.setUpdatedAt(OffsetDateTime.now());
         AppMaintenance saved = repository.save(row);
         FeatureFlagState newState = saved.isEnabled() ? FeatureFlagState.ENABLED : FeatureFlagState.DISABLED;
-        auditRepository.save(audit(actor, oldState, newState));
+        auditRepository.save(audit(actor, actorRole, oldState, newState));
         runAfterCommit(this::evict);
         return toAdmin(saved);
     }
@@ -205,14 +210,18 @@ public class MaintenanceModeService {
         return value.trim();
     }
 
-    private static FeatureFlagAudit audit(String actor, FeatureFlagState oldState, FeatureFlagState newState) {
+    private static FeatureFlagAudit audit(String actor, UserRoles actorRole,
+                                          FeatureFlagState oldState, FeatureFlagState newState) {
+        UserRoles role = actorRole == null || actorRole == UserRoles.HEAD_ADMIN
+                ? UserRoles.USER
+                : actorRole;
         return FeatureFlagAudit.builder()
                 .createdAt(java.time.LocalDateTime.now())
                 .flagName(FLAG_NAME)
                 .actor(actor == null || actor.isBlank() ? "unknown" : actor)
                 .httpMethod("PUT")
                 .pathPattern(FLAG_NAME)
-                .role(UserRoles.HEAD_ADMIN)
+                .role(role)
                 .oldState(oldState)
                 .newState(newState)
                 .appVersion("n/a")

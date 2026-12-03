@@ -6,6 +6,7 @@ import com.carland.carland_service.dto.response.MaintenanceAdminResponse;
 import com.carland.carland_service.entity.AppMaintenance;
 import com.carland.carland_service.entity.FeatureFlagAudit;
 import com.carland.carland_service.enums.FeatureFlagState;
+import com.carland.carland_service.enums.UserRoles;
 import com.carland.carland_service.repository.AppMaintenanceRepository;
 import com.carland.carland_service.repository.FeatureFlagAuditRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -125,6 +126,7 @@ class MaintenanceModeServiceTest {
         assertEquals(FeatureFlagState.ENABLED, audit.getValue().getNewState());
         assertNull(audit.getValue().getOldState());
         assertEquals("994501112233", audit.getValue().getActor());
+        assertEquals(UserRoles.USER, audit.getValue().getRole());
 
         AppStatusResponse after = service.publicStatus("en");
         assertTrue(after.isMaintenance());

@@ -1,5 +1,6 @@
 package com.carland.carland_service.security;
 
+import com.carland.carland_service.enums.UserRoles;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -83,6 +84,33 @@ public class AdminAccessService {
             return "unknown";
         }
         return claims.getSubject();
+    }
+
+    /**
+     * tr: Panel JWT rolü. feature_flag_audit check sadece USER|BOSS|PARTNER_ADMIN|BRANCH_ADMIN kabul eder;
+     *     HEAD_ADMIN veya bilinmeyen → USER (panel audit'lerinde de aynı).
+     * en: Panel JWT role. feature_flag_audit check allows only USER|BOSS|PARTNER_ADMIN|BRANCH_ADMIN;
+     *     HEAD_ADMIN or unknown → USER (same as other panel audits).
+     */
+    public UserRoles auditRole(HttpServletRequest request) {
+        Claims claims = parse(readToken(request));
+        if (claims == null) {
+            return UserRoles.USER;
+        }
+        Object raw = claims.get("role");
+        if (raw == null) {
+            return UserRoles.USER;
+        }
+        String value = String.valueOf(raw).trim().toUpperCase();
+        try {
+            UserRoles role = UserRoles.valueOf(value);
+            if (role == UserRoles.HEAD_ADMIN) {
+                return UserRoles.USER;
+            }
+            return role;
+        } catch (IllegalArgumentException ex) {
+            return UserRoles.USER;
+        }
     }
 
     /**
