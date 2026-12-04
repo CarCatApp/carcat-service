@@ -65,6 +65,12 @@ class BookingChatServiceTest {
     }
 
     @Test
+    void acceptedAliasIsOpen() {
+        Booking booking = Booking.builder().id(1L).status("accepted").build();
+        assertEquals("open", BookingChatService.stateOf(booking));
+    }
+
+    @Test
     void completedIsClosed() {
         Booking booking = Booking.builder().id(1L).status("completed").build();
         assertEquals("closed", BookingChatService.stateOf(booking));

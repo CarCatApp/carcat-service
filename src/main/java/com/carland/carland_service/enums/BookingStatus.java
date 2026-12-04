@@ -34,4 +34,19 @@ public enum BookingStatus {
     public static List<String> holdingCarOnRange() {
         return List.of(PENDING.apiValue(), CONFIRMED.apiValue(), AUTO_ACCEPTED.apiValue());
     }
+
+    /**
+     * tr: Owner + staff chat açıq mı? Təsdiq gözləyən və xidmətə hazır (confirmed / auto_accepted).
+     * en: Is owner + staff chat writable? Pending and ready-for-service (confirmed / auto_accepted).
+     */
+    public static boolean allowsChat(String status) {
+        if (status == null || status.isBlank()) {
+            return false;
+        }
+        String value = status.trim().toLowerCase();
+        return PENDING.apiValue().equals(value)
+                || CONFIRMED.apiValue().equals(value)
+                || AUTO_ACCEPTED.apiValue().equals(value)
+                || "accepted".equals(value);
+    }
 }
