@@ -104,12 +104,17 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           script: |
             cd /root
+            # Prefer standalone compose — snap docker-compose is broken on this host
+            # ("cannot create temporary directory for the root file system").
+            COMPOSE=/usr/local/bin/docker-compose
+            if [ ! -x "$COMPOSE" ]; then COMPOSE=$(command -v docker-compose); fi
             ref=$(docker inspect --format '{{.Config.Image}}' carland-service)
             docker pull "$ref"
-            docker-compose --env-file /root/carland.env up -d --force-recreate --no-deps carland-service
+            "$COMPOSE" --env-file /root/carland.env up -d --force-recreate --no-deps carland-service
             running=$(docker inspect --format '{{.Image}}' carland-service)
             want=$(docker image inspect --format '{{.Id}}' "$ref")
             started=$(docker inspect --format '{{.State.StartedAt}}' carland-service)
-            echo "ref=$ref running=$running want=$want started=$started"
+            echo "ref=$ref running=$running want=$want started=$started compose=$COMPOSE"
             test "$running" = "$want"
+            docker image prune -f >/dev/null || true
             
