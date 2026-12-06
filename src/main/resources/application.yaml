@@ -31,6 +31,11 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: carland-hikari
+      # Connection checkout > this many ms → WARN + borrow stack (no behavior change).
+      leak-detection-threshold: ${HIKARI_LEAK_DETECTION_THRESHOLD_MS:20000}
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:35}
 
   data:
     redis:
@@ -59,6 +64,11 @@ server:
   forward-headers-strategy: framework
 
 carland:
+  pool-monitor:
+    # Periodic Hikari + thread pressure lines for later CEO/ops grep: [pool-monitor]
+    interval-ms: ${POOL_MONITOR_INTERVAL_MS:30000}
+    # When active is at/near max or threads wait for a connection, log BLOCKED thread samples.
+    pressure-sample-threads: ${POOL_MONITOR_PRESSURE_SAMPLE_THREADS:12}
   booking:
     kia-partner-id: ${KIA_PARTNER_ID:13}
   internal-token: ${CARLAND_INTERNAL_TOKEN:}
