@@ -43,6 +43,33 @@ public class Notification {
     boolean isRead;
 
     /**
+     * tr: Contract version (API {@code v}). Reminder / v1 entry'lerde {@code "1"}.
+     * en: Contract version (API {@code v}). {@code "1"} on reminder / v1 entries.
+     */
+    @Column(name = "contract_version", length = 8)
+    String contractVersion;
+
+    /** tr/en: Destination screen enum (HOME, BOOKING_DETAIL, …). */
+    @Column(length = 64)
+    String screen;
+
+    /** tr/en: Wire string id (FCM ile aynı). */
+    @Column(name = "car_id", length = 32)
+    String carId;
+
+    @Column(name = "item_code", length = 64)
+    String itemCode;
+
+    @Column(name = "branch_id", length = 32)
+    String branchId;
+
+    @Column(name = "booking_id", length = 32)
+    String bookingId;
+
+    @Column(name = "service_id", length = 32)
+    String serviceId;
+
+    /**
      * tr: Bildirim anı. Sunucu UTC olsa da duvar saati Bakü'dür.
      * en: Notification instant. The wall clock is Baku even when the server is UTC.
      */

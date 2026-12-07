@@ -1,5 +1,6 @@
 package com.carland.carland_service.service;
 
+import com.carland.carland_service.deeplink.DeepLinkContract;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.Customer;
@@ -170,15 +171,7 @@ public class BookingPushService {
     }
 
     private void saveInbox(Notice notice, String heading, String text) {
-        String type = switch (notice.kind()) {
-            case ACCEPTED -> TYPE_ACCEPTED;
-            case REJECTED -> TYPE_REJECTED;
-            case NO_SHOW -> TYPE_NO_SHOW;
-            case CANCELLED_REQUEST, CANCELLED_BOOKING -> TYPE_CANCELLED;
-            case COMPLETED -> TYPE_COMPLETED;
-            case REMIND_24H -> TYPE_REMIND_24H;
-            case REMIND_3H -> TYPE_REMIND_3H;
-        };
+        String type = typeOf(notice.kind());
         OffsetDateTime createdAt = Notification.nowLocal();
         try {
             TransactionTemplate write = new TransactionTemplate(transactionManager);
@@ -192,6 +185,10 @@ public class BookingPushService {
                     .status("ACTIVE")
                     .isRead(false)
                     .type(type)
+                    .contractVersion(DeepLinkContract.V1)
+                    .screen(DeepLinkContract.SCREEN_BOOKING_DETAIL)
+                    .bookingId(DeepLinkContract.idString(notice.bookingId()))
+                    .branchId(DeepLinkContract.idString(notice.branchId()))
                     .build()));
         } catch (Exception ex) {
             log.warn("booking inbox save failed userId={} ref={} error={}",
@@ -300,15 +297,22 @@ public class BookingPushService {
                         notice.customerUserId(), notice.ref());
                 return;
             }
-            pushNotificationService.send(heading, text, row.getDeviceToken().trim(), idsOf(notice));
+            pushNotificationService.send(heading, text, row.getDeviceToken().trim(), bookingPushData(notice));
         } catch (Exception ex) {
             log.warn("booking push failed userId={} ref={} error={}",
                     notice.customerUserId(), notice.ref(), ex.getClass().getSimpleName());
         }
     }
 
-    private static Map<String, String> idsOf(Notice notice) {
+    /**
+     * tr: Booking FCM data — contract v1 + legacy {@code type}. FE önce {@code v}/{@code screen} okur.
+     * en: Booking FCM data — contract v1 plus legacy {@code type}. FE reads {@code v}/{@code screen} first.
+     */
+    private static Map<String, String> bookingPushData(Notice notice) {
         Map<String, String> data = new LinkedHashMap<>();
+        data.put("v", DeepLinkContract.V1);
+        data.put("screen", DeepLinkContract.SCREEN_BOOKING_DETAIL);
+        data.put("type", typeOf(notice.kind()));
         if (notice.bookingId() != null) {
             data.put("bookingId", Long.toString(notice.bookingId()));
         }
@@ -319,6 +323,18 @@ public class BookingPushService {
             data.put("bookingFeedbackId", Long.toString(notice.bookingFeedbackId()));
         }
         return data;
+    }
+
+    private static String typeOf(Kind kind) {
+        return switch (kind) {
+            case ACCEPTED -> TYPE_ACCEPTED;
+            case REJECTED -> TYPE_REJECTED;
+            case NO_SHOW -> TYPE_NO_SHOW;
+            case CANCELLED_REQUEST, CANCELLED_BOOKING -> TYPE_CANCELLED;
+            case COMPLETED -> TYPE_COMPLETED;
+            case REMIND_24H -> TYPE_REMIND_24H;
+            case REMIND_3H -> TYPE_REMIND_3H;
+        };
     }
 
     private String languageOf(Long userId) {

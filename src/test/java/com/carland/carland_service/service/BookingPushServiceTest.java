@@ -1,5 +1,6 @@
 package com.carland.carland_service.service;
 
+import com.carland.carland_service.deeplink.DeepLinkContract;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.Customer;
@@ -46,8 +47,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class BookingPushServiceTest {
 
-    private static final Map<String, String> PUSH_IDS = Map.of("bookingId", "4", "branchId", "1");
-
     @Mock DeviceTokenRepository deviceTokenRepository;
     @Mock CustomerRepository customerRepository;
     @Mock PushNotificationService pushNotificationService;
@@ -73,7 +72,8 @@ class BookingPushServiceTest {
 
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), eq(PUSH_IDS));
+        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"),
+                eq(pushData(BookingPushService.TYPE_ACCEPTED)));
         assertEquals(List.of(
                 "Növbə təsdiqləndi",
                 "Booking confirmed",
@@ -103,7 +103,8 @@ class BookingPushServiceTest {
 
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), eq(PUSH_IDS));
+        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"),
+                eq(pushData(BookingPushService.TYPE_REJECTED)));
         assertEquals(List.of(
                 "Servis sorğunu qəbul etmədi",
                 "Service declined your request",
@@ -132,7 +133,11 @@ class BookingPushServiceTest {
 
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), eq(PUSH_IDS));
+        ArgumentCaptor<Map<String, String>> data = ArgumentCaptor.forClass(Map.class);
+        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), data.capture());
+        assertEquals(pushData(BookingPushService.TYPE_NO_SHOW), data.getAllValues().get(0));
+        assertEquals(pushData(BookingPushService.TYPE_CANCELLED), data.getAllValues().get(1));
+        assertEquals(pushData(BookingPushService.TYPE_CANCELLED), data.getAllValues().get(2));
         assertEquals(List.of(
                 "Servis növbəni ləğv etdi",
                 "You cancelled your request",
@@ -162,7 +167,7 @@ class BookingPushServiceTest {
         verify(pushNotificationService).send(
                 eq("Servis sorğunu qəbul etmədi"),
                 eq("Nərimanov: Növbə sorğunuz servis tərəfindən qəbul edilmədi. Səbəb: " + shown + "."),
-                eq("tok-1"), eq(PUSH_IDS));
+                eq("tok-1"), eq(pushData(BookingPushService.TYPE_REJECTED)));
     }
 
     @Test
@@ -176,10 +181,9 @@ class BookingPushServiceTest {
 
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), eq(Map.of(
-                "bookingId", "4",
-                "branchId", "1",
-                "bookingFeedbackId", "69")));
+        Map<String, String> completedData = pushData(BookingPushService.TYPE_COMPLETED);
+        completedData.put("bookingFeedbackId", "69");
+        verify(pushNotificationService, times(3)).send(title.capture(), body.capture(), eq("tok-1"), eq(completedData));
         assertEquals(List.of(
                 "Xidmət tamamlandı",
                 "Service completed",
@@ -207,7 +211,7 @@ class BookingPushServiceTest {
         verify(pushNotificationService).send(
                 eq("Növbə təsdiqləndi"),
                 eq("Nərimanov: Növbəniz təsdiqləndi. Vaxt: 12.10.2026, 14:30. Sizi gözləyirik!"),
-                eq("tok-1"), eq(PUSH_IDS));
+                eq("tok-1"), eq(pushData(BookingPushService.TYPE_ACCEPTED)));
     }
 
     @Test
@@ -268,7 +272,14 @@ class BookingPushServiceTest {
 
         ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(pushNotificationService, times(6)).send(title.capture(), body.capture(), eq("tok-1"), eq(PUSH_IDS));
+        ArgumentCaptor<Map<String, String>> data = ArgumentCaptor.forClass(Map.class);
+        verify(pushNotificationService, times(6)).send(title.capture(), body.capture(), eq("tok-1"), data.capture());
+        for (int i = 0; i < 3; i++) {
+            assertEquals(pushData(BookingPushService.TYPE_REMIND_24H), data.getAllValues().get(i));
+        }
+        for (int i = 3; i < 6; i++) {
+            assertEquals(pushData(BookingPushService.TYPE_REMIND_3H), data.getAllValues().get(i));
+        }
         assertEquals(List.of(
                 "Xatırlatma", "Reminder", "Напоминание",
                 "Xatırlatma", "Reminder", "Напоминание"), title.getAllValues());
@@ -315,7 +326,7 @@ class BookingPushServiceTest {
             verify(pushNotificationService).send(
                     eq("Booking confirmed"),
                     eq("Nərimanov: Your booking is confirmed. Time: 12.10.2026, 14:30. See you soon!"),
-                    eq("tok-1"), eq(PUSH_IDS));
+                    eq("tok-1"), eq(pushData(BookingPushService.TYPE_ACCEPTED)));
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -442,6 +453,16 @@ class BookingPushServiceTest {
         return DeviceToken.builder().userId(5L).deviceToken("tok-1").platform("android").build();
     }
 
+    private static Map<String, String> pushData(String type) {
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("v", DeepLinkContract.V1);
+        data.put("screen", DeepLinkContract.SCREEN_BOOKING_DETAIL);
+        data.put("type", type);
+        data.put("bookingId", "4");
+        data.put("branchId", "1");
+        return data;
+    }
+
     private static void assertInbox(Notification row, String type, String title, String text) {
         assertNotNull(row.getCreatedAt());
         assertEquals(ZoneOffset.ofHours(4), row.getCreatedAt().getOffset());
@@ -453,5 +474,9 @@ class BookingPushServiceTest {
         assertEquals("ACTIVE", row.getStatus());
         assertFalse(row.isRead());
         assertEquals(type, row.getType());
+        assertEquals(DeepLinkContract.V1, row.getContractVersion());
+        assertEquals(DeepLinkContract.SCREEN_BOOKING_DETAIL, row.getScreen());
+        assertEquals("4", row.getBookingId());
+        assertEquals("1", row.getBranchId());
     }
 }

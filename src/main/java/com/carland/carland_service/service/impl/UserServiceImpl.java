@@ -122,7 +122,15 @@ public class UserServiceImpl implements UserService {
                 .map(n -> NotificationResponse.builder()
                         .id(n.getId())
                         .type(n.getType())
+                        .title(n.getTitle())
                         .notificationText(n.getNotificationText())
+                        .v(n.getContractVersion())
+                        .screen(n.getScreen())
+                        .carId(n.getCarId())
+                        .itemCode(n.getItemCode())
+                        .branchId(n.getBranchId())
+                        .bookingId(n.getBookingId())
+                        .serviceId(n.getServiceId())
                         .build())
                 .toList();
     }
