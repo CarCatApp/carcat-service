@@ -43,6 +43,12 @@ public interface CarService {
     */
    PercentageResponse executeServicePercentages(Long carId, String phoneNumber, String userIdHeader, String timezone, String acceptLanguage);
 
+   /**
+    * tr: force=true ise cooldown atlanır (afterAddCar: Hyper sonrası kesin hesap).
+    * en: force=true skips cooldown (afterAddCar: recompute after Hyper).
+    */
+   PercentageResponse executeServicePercentages(Long carId, String phoneNumber, String userIdHeader, String timezone, String acceptLanguage, boolean force);
+
 
     /**
      * tr: Aracın kilometresini günceller ve güncel aracı döner.

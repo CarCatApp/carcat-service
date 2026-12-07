@@ -39,14 +39,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -88,6 +91,12 @@ public class CarServiceImpl implements CarService {
     private final RedisCacheService redisCacheService;
     private final IddaCarWriteService iddaCarWriteService;
     private final KiaPercentageProfileService kiaPercentageProfileService;
+    private final PlatformTransactionManager transactionManager;
+
+    /** tr: Aynı araca peş peşe execute (async + mobil PUT) tek yazıma düşsün. / en: Coalesce back-to-back execute for one car. */
+    private static final long EXECUTE_COOLDOWN_MS = 5_000L;
+    private final ConcurrentHashMap<Long, Object> executeLocks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, Long> lastExecuteDoneMs = new ConcurrentHashMap<>();
 //    private static final List<String> simulatedVins = List.of(
 //            "JTJGB7CX2R4121777",
 //            "LFMAAA0C6S0640604",
@@ -845,6 +854,17 @@ public class CarServiceImpl implements CarService {
             String userIdHeader,
             String timezone,
             String acceptLanguage) {
+        return executeServicePercentages(carId, phoneNumber, userIdHeader, timezone, acceptLanguage, false);
+    }
+
+    @Override
+    public PercentageResponse executeServicePercentages(
+            Long carId,
+            String phoneNumber,
+            String userIdHeader,
+            String timezone,
+            String acceptLanguage,
+            boolean force) {
 
         if (carId == null || phoneNumber == null || userIdHeader == null) {
             throw new MissingFieldException(
@@ -854,12 +874,33 @@ public class CarServiceImpl implements CarService {
         Customer customer = requireActiveCustomer(userIdHeader, phoneNumber, acceptLanguage);
         Car car = requireCustomerCar(carId, customer, acceptLanguage);
 
+        Object lock = executeLocks.computeIfAbsent(car.getCarId(), id -> new Object());
+        synchronized (lock) {
+            // Lock outside TX so a waiting caller does not hold a pool connection.
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            return tx.execute(status -> doExecuteServicePercentages(car, userIdHeader, acceptLanguage, force));
+        }
+    }
+
+    private PercentageResponse doExecuteServicePercentages(
+            Car car,
+            String userIdHeader,
+            String acceptLanguage,
+            boolean force) {
         List<Percentage> percentages =
                 percentageRepository.findAllByCarId(car.getCarId());
 
         if (percentages.isEmpty()) {
             throw new ResourceNotFoundException(
                     MessagesLangValues.SERVICE_NOT_FOUND.getMessageByLang(acceptLanguage));
+        }
+
+        Long lastDone = lastExecuteDoneMs.get(car.getCarId());
+        long now = System.currentTimeMillis();
+        if (!force && lastDone != null && now - lastDone < EXECUTE_COOLDOWN_MS) {
+            log.info("[pct-status-debug] executeServicePercentages SKIP cooldown | carId={}, ageMs={}, thread={}",
+                    car.getCarId(), now - lastDone, Thread.currentThread().getName());
+            return percentageResponseFromStored(car, percentages, acceptLanguage);
         }
 
         log.info("[pct-status-debug] executeServicePercentages START | carId={}, vin={}, count={}, thread={}",
@@ -1176,10 +1217,71 @@ public class CarServiceImpl implements CarService {
             percentageRepository.saveAll(toSave);
         }
 
+        lastExecuteDoneMs.put(car.getCarId(), System.currentTimeMillis());
+
         log.info("[pct-status-debug] executeServicePercentages END | carId={}, recomputeSaved={}, manualPreserved={}, thread={}",
                 car.getCarId(), recomputeSavedCount, manualPreservedCount, Thread.currentThread().getName());
 
         redisCacheService.evictCarListAfterCommit(userIdHeader);
+        return PercentageResponse.builder()
+                .carId(car.getCarId())
+                .vin(car.getVin())
+                .responseList(responseList)
+                .build();
+    }
+
+    private PercentageResponse percentageResponseFromStored(
+            Car car,
+            List<Percentage> percentages,
+            String acceptLanguage) {
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.forLanguageTag(acceptLanguage));
+        List<CarServicePercentageResponse> responseList = new ArrayList<>();
+        for (Percentage percentage : percentages) {
+            if (KiaPercentageProfileService.isDeactivated(percentage)) {
+                continue;
+            }
+            if (kiaPercentageProfileService.isInertUntilChoice(car, percentage)) {
+                continue;
+            }
+            if (KiaPercentageProfileService.hiddenFromPercentageList(car, percentage.getServiceNameEn())) {
+                continue;
+            }
+            PercentageStatus status = PercentageStatus.fromStored(percentage.getStatus());
+            LocalDate lastServiceDate = percentage.getLastServiceDate();
+            LocalDate nextServiceDate = percentage.getNextServiceDate();
+            Integer monthPercentage = percentage.getMonthPercentage();
+            responseList.add(
+                    CarServicePercentageResponse.builder()
+                            .percentageId(percentage.getId())
+                            .serviceId(percentage.getServiceId())
+                            .serviceName(percentage.getServiceName())
+                            .serviceNameAz(percentage.getServiceNameAz())
+                            .serviceNameEn(percentage.getServiceNameEn())
+                            .serviceNameRu(percentage.getServiceNameRu())
+                            .actionType(percentage.getActionType())
+                            .intervalKm(percentage.getIntervalKm())
+                            .intervalMonth(percentage.getIntervalMonth())
+                            .kmPercentage(percentage.getKmPercentage())
+                            .monthPercentage(monthPercentage)
+                            .monthPercentageDigit(monthPercentage)
+                            .remainingKm(percentage.getRemainingKm())
+                            .remainingMonths(
+                                    nextServiceDate != null
+                                            ? nextServiceDate.format(formatter)
+                                            : (percentage.getRemainingMonths() != null
+                                            ? percentage.getRemainingMonths().format(formatter)
+                                            : null)
+                            )
+                            .lastServiceKm(percentage.getLastServiceKm())
+                            .lastServiceDate(lastServiceDate != null ? lastServiceDate.format(formatter) : null)
+                            .nextServiceKm(percentage.getNextServiceKm())
+                            .nextServiceDate(nextServiceDate != null ? nextServiceDate.format(formatter) : null)
+                            .status(status.name())
+                            .editable(status.isEditable())
+                            .important(percentage.isImportant())
+                            .build()
+            );
+        }
         return PercentageResponse.builder()
                 .carId(car.getCarId())
                 .vin(car.getVin())

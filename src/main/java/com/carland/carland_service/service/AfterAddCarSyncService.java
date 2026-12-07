@@ -8,18 +8,12 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 /**
- * Runs the percentage calculation + Hyper partner sync AFTER a car is added.
+ * After add-car: Hyper history first, then one forced percentage execute.
  *
- * <p>This is intentionally decoupled from addCar: it runs asynchronously and is fully
- * best-effort. Hyper being down or slow must never affect the addCar response; in that
- * case the percentages simply stay CREATED.</p>
+ * <p>Decoupled from addCar, async, best-effort. Hyper down/slow never blocks addCar.</p>
  *
- * tr: Araç eklendikten SONRA yüzde hesaplamasını ve Hyper partner senkronizasyonunu asenkron çalıştırır.
- *     addCar akışından bilinçli olarak ayrıştırılmıştır; tamamen best-effort'tur ve Hyper'ın yavaş/erişilemez
- *     olması addCar cevabını asla etkilemez (bu durumda yüzdeler CREATED olarak kalır).
- * en: Runs the percentage calculation and Hyper partner sync asynchronously AFTER a car is added.
- *     Intentionally decoupled from the addCar flow; fully best-effort, so a slow/unavailable Hyper
- *     never affects the addCar response (percentages simply stay CREATED in that case).
+ * tr: Araç ekleme sonrası: önce Hyper, sonra zorunlu (force) yüzde execute.
+ * en: After add-car: Hyper first, then forced percentage execute.
  */
 @Service
 @Slf4j
@@ -35,12 +29,10 @@ public class AfterAddCarSyncService {
     }
 
     /**
-     * tr: Araç ekleme sonrası asenkron çalışır: önce servis yüzdelerini hesaplayıp kaydeder,
-     *     ardından Hyper'dan servis geçmişini çekip partner verisini uygular. Her iki adım da
-     *     hata izolasyonludur; istisnalar yutulur ve sadece loglanır.
-     * en: Runs asynchronously after a car is added: first calculates and persists the service
-     *     percentages, then pulls the Hyper service history and applies partner data. Both steps
-     *     are error-isolated; exceptions are swallowed and only logged.
+     * tr: Araç ekleme sonrası asenkron: önce Hyper geçmişi, sonra tek yüzde hesaplama.
+     *     Mobil PUT aynı araca kısa süre içinde gelirse execute cooldown ile atlanır.
+     * en: After add-car async: Hyper history first, then one percentage recompute.
+     *     A mobile PUT for the same car within the cooldown is skipped.
      */
     @Async
     public void syncAfterAddCar(Long carId,
@@ -52,16 +44,7 @@ public class AfterAddCarSyncService {
         log.info("[pct-status-debug] afterAddCar async START | carId={}, vin={}, thread={}",
                 carId, vin, Thread.currentThread().getName());
 
-        // 1) Calculate + persist percentages (independent of Hyper).
-        try {
-            log.info("[pct-status-debug] afterAddCar calling executeServicePercentages (async) | carId={}", carId);
-            carService.executeServicePercentages(carId, phoneNumber, userIdHeader, timezone, acceptLanguage);
-            log.info("[pct-status-debug] afterAddCar executeServicePercentages finished (async) | carId={}", carId);
-        } catch (Exception e) {
-            log.warn("[pct-status-debug] afterAddCar executeServicePercentages failed | carId={}, reason={}", carId, e.getMessage());
-        }
-
-        // 2) Pull Hyper history + apply partner data (idempotent, error-isolated).
+        // 1) Hyper first so execute sees partner visits (one compute, not empty then again).
         try {
             log.info("[pct-status-debug] afterAddCar calling Hyper sync (async) | carId={}, vin={}", carId, vin);
             visitHistoryService.getServiceHistoryByVin(vin, phoneNumber, userIdHeader, acceptLanguage);
@@ -69,6 +52,15 @@ public class AfterAddCarSyncService {
         } catch (Exception e) {
             log.warn("[pct-status-debug] afterAddCar Hyper sync failed | carId={}, vin={}, reason={}",
                     carId, vin, e.getMessage());
+        }
+
+        // 2) Recompute percentages once with whatever Hyper wrote (best-effort).
+        try {
+            log.info("[pct-status-debug] afterAddCar calling executeServicePercentages (async) | carId={}", carId);
+            carService.executeServicePercentages(carId, phoneNumber, userIdHeader, timezone, acceptLanguage, true);
+            log.info("[pct-status-debug] afterAddCar executeServicePercentages finished (async) | carId={}", carId);
+        } catch (Exception e) {
+            log.warn("[pct-status-debug] afterAddCar executeServicePercentages failed | carId={}, reason={}", carId, e.getMessage());
         }
 
         log.info("[pct-status-debug] afterAddCar async END | carId={}, vin={}", carId, vin);

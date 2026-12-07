@@ -8,22 +8,297 @@
   <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
   <style>
     .ann-lead { max-width: 72ch; }
-    .ann-rules { margin: 12px 0 0 18px; color: var(--text-muted); }
-    .ann-rules li { margin: 4px 0; }
-    .ann-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .ann-lang {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 16px;
+    .ann-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 16px;
     }
-    .ann-lang h3 { font-size: 15px; margin-bottom: 12px; }
-    .ann-lang .req { color: var(--danger-text); font-weight: 700; }
-    .ann-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .ann-actions .btn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
-    .ann-editor[hidden], .ann-preview-list[hidden] { display: none; }
-    .ann-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .sheet-list { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+    .ann-toolbar .filter-bar { flex: 1 1 280px; margin: 0; }
+    .ann-result {
+      font-size: 13px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .ann-card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+      gap: 16px;
+    }
+    .ann-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-height: 220px;
+      min-width: 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.04);
+      transition: box-shadow .15s ease, transform .15s ease;
+    }
+    .ann-card:hover {
+      box-shadow: 0 6px 18px rgba(0,0,0,.08);
+      transform: translateY(-1px);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ann-card, .ann-dialog, .ann-dialog-panel { transition: none !important; }
+    }
+    .ann-card-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .ann-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ann-card-id {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .ann-card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .ann-card-title a {
+      color: inherit;
+      text-decoration: none;
+    }
+    .ann-card-title a::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+    .ann-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
+    }
+    .ann-meta-block {
+      display: grid;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+      min-width: 0;
+    }
+    .ann-meta-block strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .ann-card-foot {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      margin-top: auto;
+    }
+    .ann-card-foot .ann-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      position: relative;
+      z-index: 2;
+    }
+    .ann-card-foot .btn { min-height: 36px; min-width: 0; }
+    .ann-empty, .ann-error-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 40px 16px;
+      color: var(--text-muted);
+      border: 1px dashed var(--border);
+      border-radius: 14px;
+      background: var(--card);
+    }
+    .ann-skel {
+      height: 220px;
+      border-radius: 14px;
+      background: linear-gradient(90deg, var(--bg) 25%, var(--primary-soft) 50%, var(--bg) 75%);
+      background-size: 200% 100%;
+      animation: ann-shimmer 1.2s infinite linear;
+      border: 1px solid var(--border);
+    }
+    @keyframes ann-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .ann-dialog[hidden] { display: none !important; }
+    .ann-dialog {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      padding: max(8px, env(safe-area-inset-top)) 12px max(8px, env(safe-area-inset-bottom));
+      background: rgba(15, 18, 24, .48);
+    }
+    .ann-dialog-panel {
+      width: min(1100px, calc(100vw - 24px));
+      height: calc(100dvh - 16px);
+      max-height: calc(100dvh - 16px);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,.22);
+    }
+    @media (min-width: 768px) {
+      .ann-dialog {
+        align-items: center;
+        padding: 16px 24px;
+      }
+      .ann-dialog-panel {
+        width: min(1100px, calc(100vw - 48px));
+        height: calc(100dvh - 32px);
+      }
+    }
+    .ann-dialog-head, .ann-dialog-foot {
+      flex: 0 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding: 14px 16px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+    }
+    .ann-dialog-foot {
+      border-bottom: 0;
+      border-top: 1px solid var(--border);
+      justify-content: flex-end;
+    }
+    .ann-dialog-head h2 {
+      margin: 0;
+      font-size: 18px;
+      margin-right: auto;
+    }
+    .ann-dialog-meta {
+      width: 100%;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .ann-dialog-body {
+      flex: 1 1 auto;
+      overflow: auto;
+      padding: 16px;
+      display: grid;
+      gap: 16px;
+    }
+    .ann-section {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: var(--bg);
+      min-width: 0;
+    }
+    .ann-section h3 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .ann-section .form-row { margin: 0; }
+    .ann-section .form-row + .form-row { margin-top: 12px; }
+    .ann-rules-acc {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      padding: 0 12px;
+    }
+    .ann-rules-acc summary {
+      cursor: pointer;
+      font-weight: 700;
+      padding: 12px 0;
+      list-style: none;
+    }
+    .ann-rules-acc summary::-webkit-details-marker { display: none; }
+    .ann-rules {
+      margin: 0 0 12px 18px;
+      color: var(--text-muted);
+      padding-bottom: 8px;
+    }
+    .ann-rules li { margin: 4px 0; }
+    .ann-lang-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .ann-lang-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--card);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .ann-lang-tab[aria-selected="true"] {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .ann-lang-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #c5cad3;
+    }
+    .ann-lang-dot.filled { background: #3d9a5f; }
+    .ann-lang-dot.error { background: #c0392b; }
+    .ann-lang-panel[hidden] { display: none !important; }
+    .ann-req {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--danger-text, #b42318);
+      margin-left: 4px;
+    }
+    .ann-opt {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-left: 4px;
+    }
+    .char-count.near { color: #b78103; }
+    .char-count.over { color: #c0392b; font-weight: 700; }
+    .field-error {
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+      margin-top: 6px;
+      font-size: 12px;
+      color: #b42318;
+    }
+    .hint { font-size: 12px; color: var(--text-muted); font-weight: 500; }
+    .form-row[hidden] { display: none !important; }
+    .ann-preview-tools { display: grid; gap: 12px; }
+    .sheet-list { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
     .sheet {
       background: var(--card);
       color: var(--text);
@@ -45,33 +320,14 @@
       font-weight: 700;
       font-size: 14px;
     }
-    .hint { font-size: 12px; color: var(--text-muted); font-weight: 500; }
-    .form-row[hidden] { display: none !important; }
-    .ann-editor-bar {
-      position: sticky;
-      top: 0;
-      z-index: 5;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 0 0 16px;
-      padding: 12px 0;
-      background: var(--card);
-      border-bottom: 1px solid var(--border);
+    .ann-dialog-foot .btn { min-height: 40px; }
+    @media (max-width: 640px) {
+      .ann-dialog-foot { flex-direction: column-reverse; align-items: stretch; }
+      .ann-dialog-foot .btn { width: 100%; }
     }
-    .ann-editor-bar .btn-primary { color: #fff; background: var(--primary); border-color: var(--primary); }
-    .data-table tbody td.ann-status {
-      overflow: visible;
-      white-space: normal;
-    }
-    .ann-status {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-    @media (max-width: 980px) {
-      .ann-grid { grid-template-columns: 1fr; }
+    .time-slot-hint {
+      min-height: 18px;
+      display: block;
     }
   </style>
 </head>
@@ -99,240 +355,262 @@
   <p class="ok-box" id="okBox" hidden role="status"></p>
 
   <section class="create-card">
-    <h2>Liste</h2>
-    <form id="filterForm" class="filter-bar bare">
-      <div class="filter-field">
-        <label for="filterActive">Durum</label>
-        <select id="filterActive" name="active">
-          <option value="">Hepsi</option>
-          <option value="true">Yayında</option>
-          <option value="false">Taslak</option>
-        </select>
-      </div>
-      <div class="filter-field">
-        <label for="filterType">Tür</label>
-        <select id="filterType" name="type">
-          <option value="">Hepsi</option>
-          <option value="UPDATE">UPDATE</option>
-          <option value="INFO">INFO</option>
-          <option value="MAINTENANCE">MAINTENANCE</option>
-        </select>
-      </div>
-      <div class="filter-field">
-        <label for="filterPlatform">Platform</label>
-        <select id="filterPlatform" name="platform">
-          <option value="">Hepsi</option>
-          <option value="ALL">ALL</option>
-          <option value="IOS">IOS</option>
-          <option value="ANDROID">ANDROID</option>
-        </select>
-      </div>
-      <button class="btn btn-ghost" type="submit">Filtrele</button>
-    </form>
-    <div class="table-wrap compact">
-      <table class="data-table">
-        <thead>
-        <tr>
-          <th>Id</th>
-          <th>Durum</th>
-          <th>Tür</th>
-          <th>Platform</th>
-          <th>Sürüm</th>
-          <th>Zaman (Bakü)</th>
-          <th>Öncelik</th>
-          <th>Az başlık</th>
-          <th></th>
-        </tr>
-        </thead>
-        <tbody id="listBody">
-        <tr class="empty-row"><td colspan="9">Yükleniyor</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="create-card ann-editor" id="editor" hidden>
-    <h2 id="editorTitle">Taslak</h2>
-    <div class="ann-meta" id="editorMeta"></div>
-    <div class="ann-editor-bar">
-      <button class="btn btn-primary" type="button" id="publishBtn">Yayınla</button>
-      <button class="btn btn-ghost" type="submit" form="editorForm" id="saveBtn">Taslak kaydet</button>
-      <button class="btn btn-ghost" type="button" id="cancelBtn">Vazgeç</button>
-    </div>
-    <ul class="ann-rules">
-      <li><strong>az</strong> başlık ve metin zorunlu. Başlık 60, metin 500, buton yazısı 30 karakter.</li>
-      <li><strong>UPDATE</strong> için üst sürüm zorunlu. Üst sınır yoksa güncellemeyi yapan kullanıcı da duyuruyu görür.</li>
-      <li>Kapatılamaz UPDATE için <strong>https</strong> CTA gerekir. Host: play.google.com, apps.apple.com, itunes.apple.com. CTA boşsa ilgili mağaza linki config’te dolu olmalıdır.</li>
-      <li>Platform <strong>ALL</strong> iken linkler ayrıdır: CTA URL iOS ve CTA URL Android. Telefon <strong>X-Platform</strong> başlığına göre kendi linkini açar.</li>
-      <li>Saatler <strong>Asia/Baku</strong> olarak girilir. Kayıt UTC gider. Bitiş, başlangıçtan sonra olmalıdır.</li>
-      <li>Yayın ayrı adımdır. Kayıt taslak kalır. Silme yok; yayından alın.</li>
-    </ul>
-    <form id="editorForm">
-      <div class="form-row">
-        <div class="field">
-          <label for="fType">Tür</label>
-          <select id="fType" name="type" required>
-            <option value="INFO">INFO</option>
+    <div class="ann-toolbar">
+      <form id="filterForm" class="filter-bar bare">
+        <div class="filter-field">
+          <label for="filterActive">Durum</label>
+          <select id="filterActive" name="active">
+            <option value="">Hepsi</option>
+            <option value="true">Yayında</option>
+            <option value="false">Taslak</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterType">Tür</label>
+          <select id="filterType" name="type">
+            <option value="">Hepsi</option>
             <option value="UPDATE">UPDATE</option>
+            <option value="INFO">INFO</option>
             <option value="MAINTENANCE">MAINTENANCE</option>
           </select>
         </div>
-        <div class="field">
-          <label for="fPlatform">Platform</label>
-          <select id="fPlatform" name="platform">
+        <div class="filter-field">
+          <label for="filterPlatform">Platform</label>
+          <select id="filterPlatform" name="platform">
+            <option value="">Hepsi</option>
             <option value="ALL">ALL</option>
             <option value="IOS">IOS</option>
             <option value="ANDROID">ANDROID</option>
           </select>
         </div>
-        <div class="field">
-          <label for="fPriority">Öncelik</label>
-          <input id="fPriority" name="priority" type="number" value="0" step="1">
-        </div>
-        <div class="field">
-          <label for="fDismissible">Kapatılabilir</label>
-          <select id="fDismissible" name="dismissible">
-            <option value="true" selected>Evet</option>
-            <option value="false">Hayır, zorunlu</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="field">
-          <label for="fMin">Min sürüm</label>
-          <input id="fMin" name="minAppVersion" placeholder="3.0.0" autocomplete="off">
-          <span class="hint">Boş = altsız. 3.1 ve 3.1.0 aynıdır.</span>
-        </div>
-        <div class="field">
-          <label for="fMax">Max sürüm</label>
-          <input id="fMax" name="maxAppVersion" placeholder="3.0.5" autocomplete="off">
-          <span class="hint" id="maxHint">UPDATE için zorunlu. 3.0.5 bu sürümü de kapsar.</span>
-        </div>
-      </div>
-      <div class="form-row" id="ctaSingleRow">
-        <div class="field grow">
-          <label for="fCta" id="fCtaLabel">CTA URL</label>
-          <input id="fCta" name="ctaUrl" type="url" placeholder="https://play.google.com/..." autocomplete="off">
-          <span class="hint" id="fCtaHint">Boşsa UPDATE, platformun mağaza linkini kullanır. iOS linki env’de yoksa iOS UPDATE düşer.</span>
-        </div>
-      </div>
-      <div class="form-row" id="ctaSplitRow" hidden>
-        <div class="field grow">
-          <label for="fCtaIos">CTA URL iOS</label>
-          <input id="fCtaIos" name="ctaUrlIos" type="url" placeholder="https://apps.apple.com/..." autocomplete="off">
-          <span class="hint">App Store. Boşsa UPDATE, iOS mağaza linkini kullanır.</span>
-        </div>
-        <div class="field grow">
-          <label for="fCtaAndroid">CTA URL Android</label>
-          <input id="fCtaAndroid" name="ctaUrlAndroid" type="url" placeholder="https://play.google.com/..." autocomplete="off">
-          <span class="hint">Play Store. Boşsa UPDATE, Android mağaza linkini kullanır.</span>
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="field">
-          <label for="fStartDate">Başlangıç (Bakü)</label>
-          <div class="dt24" data-dt24="fStart"></div>
-        </div>
-        <div class="field">
-          <label for="fEndDate">Bitiş (Bakü)</label>
-          <div class="dt24" data-dt24="fEnd"></div>
-          <span class="hint">Bitiş anı dahil değildir.</span>
-        </div>
-      </div>
-
-      <div class="ann-grid">
-        <article class="ann-lang">
-          <h3>az <span class="req">zorunlu</span></h3>
-          <div class="field stack-field">
-            <label for="azTitle">Başlık</label>
-            <input id="azTitle" maxlength="60" autocomplete="off">
-            <span class="char-count" id="azTitleCount">0 / 60</span>
-          </div>
-          <div class="field stack-field">
-            <label for="azBody">Metin</label>
-            <textarea id="azBody" maxlength="500" rows="5"></textarea>
-            <span class="char-count" id="azBodyCount">0 / 500</span>
-          </div>
-          <div class="field stack-field">
-            <label for="azCta">Buton</label>
-            <input id="azCta" maxlength="30" autocomplete="off">
-            <span class="char-count" id="azCtaCount">0 / 30</span>
-          </div>
-        </article>
-        <article class="ann-lang">
-          <h3>en</h3>
-          <div class="field stack-field">
-            <label for="enTitle">Title</label>
-            <input id="enTitle" maxlength="60" autocomplete="off">
-            <span class="char-count" id="enTitleCount">0 / 60</span>
-          </div>
-          <div class="field stack-field">
-            <label for="enBody">Body</label>
-            <textarea id="enBody" maxlength="500" rows="5"></textarea>
-            <span class="char-count" id="enBodyCount">0 / 500</span>
-          </div>
-          <div class="field stack-field">
-            <label for="enCta">Button</label>
-            <input id="enCta" maxlength="30" autocomplete="off">
-            <span class="char-count" id="enCtaCount">0 / 30</span>
-          </div>
-        </article>
-        <article class="ann-lang">
-          <h3>ru</h3>
-          <div class="field stack-field">
-            <label for="ruTitle">Заголовок</label>
-            <input id="ruTitle" maxlength="60" autocomplete="off">
-            <span class="char-count" id="ruTitleCount">0 / 60</span>
-          </div>
-          <div class="field stack-field">
-            <label for="ruBody">Текст</label>
-            <textarea id="ruBody" maxlength="500" rows="5"></textarea>
-            <span class="char-count" id="ruBodyCount">0 / 500</span>
-          </div>
-          <div class="field stack-field">
-            <label for="ruCta">Кнопка</label>
-            <input id="ruCta" maxlength="30" autocomplete="off">
-            <span class="char-count" id="ruCtaCount">0 / 30</span>
-          </div>
-        </article>
-      </div>
-      <p class="hint">en veya ru boşsa telefon az metnini görür. Yalnız başlık doluysa kayıt reddedilir; ikisini birden yazın ya da ikisini de boş bırakın.</p>
-    </form>
-  </section>
-
-  <section class="create-card">
-    <h2>Telefonda ne görünür</h2>
-    <p class="muted">Aynı seçim kuralları. Saat boşsa şu an. Platform bilinmiyorsa yalnız ALL kayıtlar, sürüm bilinmiyorsa yalnız sürüm sınırı olmayanlar gelir. En fazla 5, sıra: kapatılamaz, MAINTENANCE, UPDATE, INFO, öncelik, yeni kayıt. ALL kaydında önizleme, seçilen platformun linkini gösterir.</p>
-    <form id="previewForm" class="filter-bar bare">
-      <div class="filter-field">
-        <label for="pVersion">X-App-Version</label>
-        <input id="pVersion" placeholder="3.0.5" autocomplete="off">
-      </div>
-      <div class="filter-field">
-        <label for="pPlatform">Platform</label>
-        <select id="pPlatform">
-          <option value="">Bilinmiyor</option>
-          <option value="IOS">IOS</option>
-          <option value="ANDROID">ANDROID</option>
-        </select>
-      </div>
-      <div class="filter-field">
-        <label for="pLang">Dil</label>
-        <select id="pLang">
-          <option value="az">az</option>
-          <option value="en">en</option>
-          <option value="ru">ru</option>
-        </select>
-      </div>
-      <div class="filter-field">
-        <label for="pAtDate">An (Bakü)</label>
-        <div class="dt24" data-dt24="pAt"></div>
-      </div>
-      <button class="btn btn-ghost" type="submit">Göster</button>
-    </form>
-    <div class="sheet-list" id="previewList"></div>
+        <button class="btn btn-ghost" type="submit">Filtrele</button>
+        <button class="btn btn-clear" type="button" id="clearFiltersBtn">Temizle</button>
+      </form>
+      <div class="ann-result" id="resultCount" aria-live="polite"></div>
+    </div>
+    <div class="ann-card-grid" id="annGrid" aria-live="polite"></div>
   </section>
 </main>
+
+<div class="ann-dialog" id="editorDialog" hidden role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+  <div class="ann-dialog-panel" id="editorPanel">
+    <header class="ann-dialog-head">
+      <h2 id="editorTitle">Taslak</h2>
+      <span id="editorStatusBadge"></span>
+      <button class="btn btn-ghost" type="button" id="closeEditorBtn" aria-label="Kapat">✕</button>
+      <div class="ann-dialog-meta" id="editorMeta"></div>
+    </header>
+    <div class="ann-dialog-body" id="editorBody">
+      <details class="ann-rules-acc">
+        <summary>Kurallar</summary>
+        <ul class="ann-rules">
+          <li><strong>az</strong> başlık ve metin zorunlu. Başlık 60, metin 500, buton yazısı 30 karakter.</li>
+          <li><strong>UPDATE</strong> için üst sürüm zorunlu. Üst sınır yoksa güncellemeyi yapan kullanıcı da duyuruyu görür.</li>
+          <li>Kapatılamaz UPDATE için <strong>https</strong> CTA gerekir. Host: play.google.com, apps.apple.com, itunes.apple.com. CTA boşsa ilgili mağaza linki config’te dolu olmalıdır.</li>
+          <li>Platform <strong>ALL</strong> iken linkler ayrıdır: CTA URL iOS ve CTA URL Android. Telefon <strong>X-Platform</strong> başlığına göre kendi linkini açar.</li>
+          <li>Saatler <strong>Asia/Baku</strong> olarak girilir. Kayıt UTC gider. Bitiş, başlangıçtan sonra olmalıdır. Bitiş anı dahil değildir.</li>
+          <li>Yayın ayrı adımdır. Kayıt taslak kalır. Silme yok; yayından alın.</li>
+        </ul>
+      </details>
+
+      <form id="editorForm">
+        <section class="ann-section">
+          <h3>Genel</h3>
+          <div class="form-row">
+            <div class="field">
+              <label for="fType">Tür</label>
+              <select id="fType" name="type" required>
+                <option value="INFO">INFO</option>
+                <option value="UPDATE">UPDATE</option>
+                <option value="MAINTENANCE">MAINTENANCE</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fPlatform">Platform</label>
+              <select id="fPlatform" name="platform">
+                <option value="ALL">ALL</option>
+                <option value="IOS">IOS</option>
+                <option value="ANDROID">ANDROID</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fPriority">Öncelik</label>
+              <input id="fPriority" name="priority" type="number" value="0" step="1">
+            </div>
+            <div class="field">
+              <label for="fDismissible">Kapatılabilir</label>
+              <select id="fDismissible" name="dismissible">
+                <option value="true" selected>Evet</option>
+                <option value="false">Hayır, zorunlu</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="ann-section">
+          <h3>Sürüm aralığı</h3>
+          <div class="form-row">
+            <div class="field">
+              <label for="fMin">Min sürüm</label>
+              <input id="fMin" name="minAppVersion" placeholder="3.0.0" autocomplete="off">
+              <span class="hint">Boş = altsız. 3.1 ve 3.1.0 aynıdır.</span>
+            </div>
+            <div class="field">
+              <label for="fMax">Max sürüm</label>
+              <input id="fMax" name="maxAppVersion" placeholder="3.0.5" autocomplete="off">
+              <span class="hint" id="maxHint">UPDATE için zorunlu. 3.0.5 bu sürümü de kapsar.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="ann-section">
+          <h3>Mağaza linkleri (CTA)</h3>
+          <div class="form-row" id="ctaSingleRow">
+            <div class="field grow">
+              <label for="fCta" id="fCtaLabel">CTA URL</label>
+              <input id="fCta" name="ctaUrl" type="url" placeholder="https://play.google.com/..." autocomplete="off">
+              <span class="hint" id="fCtaHint">Boşsa UPDATE, platformun mağaza linkini kullanır. iOS linki env’de yoksa iOS UPDATE düşer.</span>
+            </div>
+          </div>
+          <div class="form-row" id="ctaSplitRow" hidden>
+            <div class="field grow">
+              <label for="fCtaIos">CTA URL iOS</label>
+              <input id="fCtaIos" name="ctaUrlIos" type="url" placeholder="https://apps.apple.com/..." autocomplete="off">
+              <span class="hint">App Store. Boşsa UPDATE, iOS mağaza linkini kullanır.</span>
+            </div>
+            <div class="field grow">
+              <label for="fCtaAndroid">CTA URL Android</label>
+              <input id="fCtaAndroid" name="ctaUrlAndroid" type="url" placeholder="https://play.google.com/..." autocomplete="off">
+              <span class="hint">Play Store. Boşsa UPDATE, Android mağaza linkini kullanır.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="ann-section">
+          <h3>Yayın zamanı (Asia/Baku)</h3>
+          <div class="form-row">
+            <div class="field">
+              <label for="fStartDate">Başlangıç (Bakü)</label>
+              <div class="dt24" data-dt24="fStart"></div>
+              <span class="hint time-slot-hint">Asia/Baku</span>
+            </div>
+            <div class="field">
+              <label for="fEndDate">Bitiş (Bakü)</label>
+              <div class="dt24" data-dt24="fEnd"></div>
+              <span class="hint time-slot-hint">Bitiş anı dahil değildir · Asia/Baku</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="ann-section">
+          <h3>İçerik</h3>
+          <div class="ann-lang-tabs" role="tablist" aria-label="Dil">
+            <button type="button" class="ann-lang-tab" role="tab" id="tab-az" data-lang="az" aria-selected="true" aria-controls="panel-az">
+              <span class="ann-lang-dot" id="dot-az"></span> az <span class="ann-req">zorunlu</span>
+            </button>
+            <button type="button" class="ann-lang-tab" role="tab" id="tab-en" data-lang="en" aria-selected="false" aria-controls="panel-en">
+              <span class="ann-lang-dot" id="dot-en"></span> en <span class="ann-opt">isteğe bağlı</span>
+            </button>
+            <button type="button" class="ann-lang-tab" role="tab" id="tab-ru" data-lang="ru" aria-selected="false" aria-controls="panel-ru">
+              <span class="ann-lang-dot" id="dot-ru"></span> ru <span class="ann-opt">isteğe bağlı</span>
+            </button>
+          </div>
+
+          <div class="ann-lang-panel" id="panel-az" role="tabpanel" aria-labelledby="tab-az">
+            <div class="field stack-field">
+              <label for="azTitle">Başlık</label>
+              <input id="azTitle" maxlength="60" autocomplete="off">
+              <span class="char-count" id="azTitleCount">0 / 60</span>
+            </div>
+            <div class="field stack-field">
+              <label for="azBody">Metin</label>
+              <textarea id="azBody" maxlength="500" rows="5"></textarea>
+              <span class="char-count" id="azBodyCount">0 / 500</span>
+            </div>
+            <div class="field stack-field">
+              <label for="azCta">Buton</label>
+              <input id="azCta" maxlength="30" autocomplete="off">
+              <span class="char-count" id="azCtaCount">0 / 30</span>
+            </div>
+          </div>
+          <div class="ann-lang-panel" id="panel-en" role="tabpanel" aria-labelledby="tab-en" hidden>
+            <div class="field stack-field">
+              <label for="enTitle">Title</label>
+              <input id="enTitle" maxlength="60" autocomplete="off">
+              <span class="char-count" id="enTitleCount">0 / 60</span>
+            </div>
+            <div class="field stack-field">
+              <label for="enBody">Body</label>
+              <textarea id="enBody" maxlength="500" rows="5"></textarea>
+              <span class="char-count" id="enBodyCount">0 / 500</span>
+            </div>
+            <div class="field stack-field">
+              <label for="enCta">Button</label>
+              <input id="enCta" maxlength="30" autocomplete="off">
+              <span class="char-count" id="enCtaCount">0 / 30</span>
+            </div>
+          </div>
+          <div class="ann-lang-panel" id="panel-ru" role="tabpanel" aria-labelledby="tab-ru" hidden>
+            <div class="field stack-field">
+              <label for="ruTitle">Заголовок</label>
+              <input id="ruTitle" maxlength="60" autocomplete="off">
+              <span class="char-count" id="ruTitleCount">0 / 60</span>
+            </div>
+            <div class="field stack-field">
+              <label for="ruBody">Текст</label>
+              <textarea id="ruBody" maxlength="500" rows="5"></textarea>
+              <span class="char-count" id="ruBodyCount">0 / 500</span>
+            </div>
+            <div class="field stack-field">
+              <label for="ruCta">Кнопка</label>
+              <input id="ruCta" maxlength="30" autocomplete="off">
+              <span class="char-count" id="ruCtaCount">0 / 30</span>
+            </div>
+          </div>
+          <p class="hint">en veya ru boşsa telefon az metnini görür. Yalnız başlık doluysa kayıt reddedilir; ikisini birden yazın ya da ikisini de boş bırakın.</p>
+        </section>
+      </form>
+
+      <section class="ann-section">
+        <h3>Telefonda ne görünür</h3>
+        <p class="muted">Aynı seçim kuralları. Saat boşsa şu an. Platform bilinmiyorsa yalnız ALL kayıtlar, sürüm bilinmiyorsa yalnız sürüm sınırı olmayanlar gelir. En fazla 5, sıra: kapatılamaz, MAINTENANCE, UPDATE, INFO, öncelik, yeni kayıt. ALL kaydında önizleme, seçilen platformun linkini gösterir.</p>
+        <form id="previewForm" class="filter-bar bare ann-preview-tools">
+          <div class="filter-field">
+            <label for="pVersion">X-App-Version</label>
+            <input id="pVersion" placeholder="3.0.5" autocomplete="off">
+          </div>
+          <div class="filter-field">
+            <label for="pPlatform">Platform</label>
+            <select id="pPlatform">
+              <option value="">Bilinmiyor</option>
+              <option value="IOS">IOS</option>
+              <option value="ANDROID">ANDROID</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="pLang">Dil</label>
+            <select id="pLang">
+              <option value="az">az</option>
+              <option value="en">en</option>
+              <option value="ru">ru</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="pAtDate">An (Bakü)</label>
+            <div class="dt24" data-dt24="pAt"></div>
+          </div>
+          <button class="btn btn-ghost" type="submit">Göster</button>
+        </form>
+        <div class="sheet-list" id="previewList"></div>
+      </section>
+    </div>
+    <footer class="ann-dialog-foot">
+      <button class="btn btn-ghost" type="button" id="cancelBtn">Vazgeç</button>
+      <button class="btn btn-ghost" type="button" id="publishBtn">Yayınla</button>
+      <button class="btn btn-primary" type="submit" form="editorForm" id="saveBtn">Taslak kaydet</button>
+    </footer>
+  </div>
+</div>
 
 <script src="/admin/admin.js?v=clock24"></script>
 <script>
@@ -341,6 +619,10 @@
   const LIMITS = { title: 60, body: 500, cta: 30 };
   let editingId = null;
   let editingActive = false;
+  let dialogOpen = false;
+  let dirty = false;
+  let baselineSnapshot = "";
+  let lastFocusEl = null;
 
   function showError(msg) {
     const box = document.getElementById("errorBox");
@@ -419,11 +701,6 @@
     return min + " … " + max;
   }
 
-  function windowText(row) {
-    if (!row.startsAt && !row.endsAt) return "Süresiz";
-    return formatBaku(row.startsAt) + " → " + formatBaku(row.endsAt);
-  }
-
   function badge(label, kind) {
     const span = document.createElement("span");
     span.className = "badge badge-" + kind;
@@ -431,53 +708,148 @@
     return span;
   }
 
+  function markDirty() {
+    dirty = true;
+  }
+
+  function captureBaseline() {
+    baselineSnapshot = formFingerprint();
+    dirty = false;
+  }
+
+  function formFingerprint() {
+    const fields = [
+      "fType", "fPlatform", "fPriority", "fDismissible", "fMin", "fMax",
+      "fCta", "fCtaIos", "fCtaAndroid",
+      "azTitle", "azBody", "azCta", "enTitle", "enBody", "enCta", "ruTitle", "ruBody", "ruCta"
+    ];
+    const parts = fields.map(function (id) {
+      const el = document.getElementById(id);
+      return el ? el.value : "";
+    });
+    parts.push(CarlandAdmin.readDateTime("fStart") || "");
+    parts.push(CarlandAdmin.readDateTime("fEnd") || "");
+    return parts.join("|");
+  }
+
+  function isDirtyNow() {
+    return dirty || formFingerprint() !== baselineSnapshot;
+  }
+
+  function setResultCount(n) {
+    const el = document.getElementById("resultCount");
+    if (!el) return;
+    el.textContent = n == null ? "" : (n + " sonuç");
+  }
+
+  function renderSkeletons() {
+    const grid = document.getElementById("annGrid");
+    grid.replaceChildren();
+    for (let i = 0; i < 6; i++) {
+      const sk = document.createElement("div");
+      sk.className = "ann-skel";
+      sk.setAttribute("aria-hidden", "true");
+      grid.appendChild(sk);
+    }
+    setResultCount(null);
+  }
+
   function renderList(rows) {
-    const body = document.getElementById("listBody");
-    body.replaceChildren();
+    const grid = document.getElementById("annGrid");
+    grid.replaceChildren();
     if (!rows || !rows.length) {
-      const tr = document.createElement("tr");
-      tr.className = "empty-row";
-      const td = document.createElement("td");
-      td.colSpan = 9;
-      td.textContent = "Kayıt yok";
-      tr.appendChild(td);
-      body.appendChild(tr);
+      const empty = document.createElement("div");
+      empty.className = "ann-empty";
+      empty.innerHTML = "<p>Kayıt yok</p>";
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "btn btn-ghost";
+      clear.textContent = "Filtreyi temizle";
+      clear.addEventListener("click", clearFilters);
+      empty.appendChild(clear);
+      grid.appendChild(empty);
+      setResultCount(0);
       return;
     }
+    setResultCount(rows.length);
     rows.forEach(function (row) {
-      const tr = document.createElement("tr");
-      const cells = [
-        String(row.id),
-        null,
-        row.type,
-        row.platform,
-        versionSpan(row),
-        windowText(row),
-        String(row.priority),
-        textOf(row, "az", "title") || "—"
-      ];
-      cells.forEach(function (value, index) {
-        const td = document.createElement("td");
-        if (index === 1) {
-          td.className = "ann-status";
-          td.appendChild(row.active ? badge("Yayında", "success") : badge("Taslak", "neutral"));
-          if (row.dismissible === false) td.appendChild(badge("Zorunlu", "danger"));
-          const publishWrap = document.createElement("span");
-          publishWrap.className = "ann-actions";
-          publishWrap.appendChild(publishListButton(row));
-          td.appendChild(publishWrap);
-        } else {
-          td.textContent = value;
-        }
-        tr.appendChild(td);
-      });
-      const actions = document.createElement("td");
-      actions.className = "ann-actions";
-      actions.appendChild(actionButton("Düzenle", function () { openEditor(row.id); }));
-      actions.appendChild(actionButton("Kopyala", function () { copyRow(row); }));
-      tr.appendChild(actions);
-      body.appendChild(tr);
+      grid.appendChild(buildCard(row));
     });
+  }
+
+  function buildCard(row) {
+    const card = document.createElement("article");
+    card.className = "ann-card";
+    card.dataset.id = String(row.id);
+
+    const body = document.createElement("div");
+    body.className = "ann-card-body";
+
+    const top = document.createElement("div");
+    top.className = "ann-card-top";
+    const idEl = document.createElement("span");
+    idEl.className = "ann-card-id";
+    idEl.textContent = "#" + row.id;
+    top.appendChild(idEl);
+    top.appendChild(row.active ? badge("Yayında", "success") : badge("Taslak", "neutral"));
+    body.appendChild(top);
+
+    const title = document.createElement("h3");
+    title.className = "ann-card-title";
+    const link = document.createElement("a");
+    link.href = "#";
+    link.textContent = textOf(row, "az", "title") || "Başlıksız duyuru";
+    link.addEventListener("click", function (event) {
+      event.preventDefault();
+      openEditor(row.id);
+    });
+    title.appendChild(link);
+    body.appendChild(title);
+
+    const chips = document.createElement("div");
+    chips.className = "ann-chip-row";
+    chips.appendChild(badge(row.type, row.type === "UPDATE" ? "warning" : row.type === "MAINTENANCE" ? "danger" : "info"));
+    chips.appendChild(badge(row.platform || "ALL", "neutral"));
+    if (row.dismissible === false) chips.appendChild(badge("Zorunlu", "danger"));
+    chips.appendChild(badge("Öncelik " + (row.priority == null ? 0 : row.priority), "neutral"));
+    body.appendChild(chips);
+
+    const meta = document.createElement("div");
+    meta.className = "ann-meta-block";
+    const ver = document.createElement("div");
+    ver.innerHTML = "<strong>Sürüm</strong> " + escapeHtml(versionSpan(row));
+    const start = document.createElement("div");
+    start.innerHTML = "<strong>Başlangıç (Bakü)</strong> " + escapeHtml(formatBaku(row.startsAt));
+    const end = document.createElement("div");
+    end.innerHTML = "<strong>Bitiş (Bakü)</strong> " + escapeHtml(row.endsAt ? formatBaku(row.endsAt) : "Süresiz");
+    meta.appendChild(ver);
+    meta.appendChild(start);
+    meta.appendChild(end);
+    body.appendChild(meta);
+
+    const foot = document.createElement("div");
+    foot.className = "ann-card-foot";
+    const left = document.createElement("div");
+    left.className = "ann-actions";
+    left.appendChild(publishListButton(row));
+    const right = document.createElement("div");
+    right.className = "ann-actions";
+    right.appendChild(actionButton("Düzenle", function () { openEditor(row.id); }));
+    right.appendChild(actionButton("Kopyala", function () { copyRow(row); }));
+    foot.appendChild(left);
+    foot.appendChild(right);
+
+    card.appendChild(body);
+    card.appendChild(foot);
+    return card;
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   function actionButton(label, onClick) {
@@ -485,7 +857,11 @@
     button.type = "button";
     button.className = "btn btn-ghost";
     button.textContent = label;
-    button.addEventListener("click", onClick);
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      onClick();
+    });
     return button;
   }
 
@@ -494,7 +870,11 @@
     button.type = "button";
     button.className = row.active ? "btn btn-ghost" : "btn btn-primary";
     button.textContent = row.active ? "Yayından al" : "Yayınla";
-    button.addEventListener("click", function () { setActive(row); });
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      setActive(row);
+    });
     return button;
   }
 
@@ -505,8 +885,15 @@
       button.className = "btn btn-ghost";
     } else {
       button.textContent = "Yayınla";
-      button.className = "btn btn-primary";
+      button.className = "btn btn-ghost";
     }
+  }
+
+  function syncEditorStatusBadge() {
+    const host = document.getElementById("editorStatusBadge");
+    host.replaceChildren();
+    if (editingId && editingActive) host.appendChild(badge("Yayında", "success"));
+    else host.appendChild(badge("Taslak", "neutral"));
   }
 
   function syncCtaFields() {
@@ -533,6 +920,7 @@
   }
 
   async function loadList() {
+    renderSkeletons();
     const params = new URLSearchParams();
     const active = document.getElementById("filterActive").value;
     const type = document.getElementById("filterType").value;
@@ -543,14 +931,41 @@
     const qs = params.toString();
     const data = await api("/admin/app-announcements" + (qs ? "?" + qs : ""));
     if (data) renderList(data);
+    else {
+      const grid = document.getElementById("annGrid");
+      grid.replaceChildren();
+      const err = document.createElement("div");
+      err.className = "ann-error-state";
+      const p = document.createElement("p");
+      p.textContent = "Liste yüklenemedi";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-primary";
+      retry.textContent = "Tekrar dene";
+      retry.addEventListener("click", loadList);
+      err.appendChild(p);
+      err.appendChild(retry);
+      grid.appendChild(err);
+      setResultCount(null);
+    }
+  }
+
+  function clearFilters() {
+    document.getElementById("filterActive").value = "";
+    document.getElementById("filterType").value = "";
+    document.getElementById("filterPlatform").value = "";
+    loadList();
   }
 
   function count(id, max) {
     const el = document.getElementById(id);
     const out = document.getElementById(id + "Count");
     const update = function () {
-      out.textContent = el.value.length + " / " + max;
-      out.classList.toggle("over", el.value.length > max);
+      const len = el.value.length;
+      out.textContent = len + " / " + max;
+      out.classList.toggle("near", len >= Math.floor(max * 0.85) && len <= max);
+      out.classList.toggle("over", len > max);
+      updateLangDots();
     };
     el.addEventListener("input", update);
     update();
@@ -565,12 +980,73 @@
     document.getElementById(lang + "Cta").dispatchEvent(new Event("input"));
   }
 
-  function openBlank() {
+  function langState(lang) {
+    const title = document.getElementById(lang + "Title").value.trim();
+    const body = document.getElementById(lang + "Body").value.trim();
+    const cta = document.getElementById(lang + "Cta").value.trim();
+    if (!title && !body && !cta) return "empty";
+    if ((title && !body) || (!title && body)) return "error";
+    if (lang === "az" && (!title || !body)) return "error";
+    return "filled";
+  }
+
+  function updateLangDots() {
+    LANGS.forEach(function (lang) {
+      const dot = document.getElementById("dot-" + lang);
+      if (!dot) return;
+      dot.classList.remove("filled", "error");
+      const state = langState(lang);
+      if (state === "filled") dot.classList.add("filled");
+      if (state === "error") dot.classList.add("error");
+    });
+  }
+
+  function selectLangTab(lang) {
+    LANGS.forEach(function (item) {
+      const tab = document.getElementById("tab-" + item);
+      const panel = document.getElementById("panel-" + item);
+      const on = item === lang;
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      panel.hidden = !on;
+    });
+  }
+
+  function openDialogShell() {
+    lastFocusEl = document.activeElement;
+    const dialog = document.getElementById("editorDialog");
+    dialog.hidden = false;
+    dialogOpen = true;
+    document.body.style.overflow = "hidden";
+    document.getElementById("previewList").replaceChildren();
+    selectLangTab("az");
+  }
+
+  function closeDialogShell() {
+    document.getElementById("editorDialog").hidden = true;
+    dialogOpen = false;
+    document.body.style.overflow = "";
     editingId = null;
     editingActive = false;
-    document.getElementById("editor").hidden = false;
-    document.getElementById("editorTitle").textContent = "Yeni taslak";
-    document.getElementById("editorMeta").replaceChildren();
+    dirty = false;
+    baselineSnapshot = "";
+    if (lastFocusEl && typeof lastFocusEl.focus === "function") {
+      try { lastFocusEl.focus(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function requestCloseDialog() {
+    if (isDirtyNow() && !window.confirm("Değişiklikler kaybolacak. Çıkılsın mı?")) return;
+    closeDialogShell();
+  }
+
+  function openBlank() {
+    showError("");
+    showOk("");
+    editingId = null;
+    editingActive = false;
+    openDialogShell();
+    document.getElementById("editorTitle").textContent = "Yeni duyuru";
+    document.getElementById("editorMeta").textContent = "";
     document.getElementById("editorForm").reset();
     CarlandAdmin.writeDateTime("fStart", "");
     CarlandAdmin.writeDateTime("fEnd", "");
@@ -581,25 +1057,23 @@
     LANGS.forEach(function (lang) { fillLang(lang, null); });
     syncCtaFields();
     syncPublishButton();
-    document.getElementById("editor").scrollIntoView({ behavior: "smooth", block: "start" });
+    syncEditorStatusBadge();
+    captureBaseline();
+    document.getElementById("fType").focus();
   }
 
   async function openEditor(id) {
     showError("");
+    showOk("");
     const row = await api("/admin/app-announcements/" + id);
     if (!row) return;
     editingId = row.id;
     editingActive = row.active === true;
-    document.getElementById("editor").hidden = false;
+    openDialogShell();
     document.getElementById("editorTitle").textContent = "Duyuru #" + row.id;
-    const meta = document.getElementById("editorMeta");
-    meta.replaceChildren();
-    meta.appendChild(row.active ? badge("Yayında", "success") : badge("Taslak", "neutral"));
-    const who = document.createElement("span");
-    who.className = "hint";
-    who.textContent = "Oluşturan " + (row.createdBy || "—") + " · " + formatBaku(row.createdAt)
+    document.getElementById("editorMeta").textContent =
+      "Oluşturan " + (row.createdBy || "—") + " · " + formatBaku(row.createdAt)
       + (row.updatedAt ? " · Güncelleyen " + (row.updatedBy || "—") + " · " + formatBaku(row.updatedAt) : "");
-    meta.appendChild(who);
     document.getElementById("fType").value = row.type;
     document.getElementById("fPlatform").value = row.platform || "ALL";
     document.getElementById("fPriority").value = String(row.priority || 0);
@@ -612,7 +1086,9 @@
     LANGS.forEach(function (lang) { fillLang(lang, row); });
     syncCtaFields();
     syncPublishButton();
-    document.getElementById("editor").scrollIntoView({ behavior: "smooth", block: "start" });
+    syncEditorStatusBadge();
+    captureBaseline();
+    document.getElementById("fType").focus();
   }
 
   function fillCtas(row) {
@@ -642,6 +1118,8 @@
     if (!title && !body && !cta) return null;
     if (!title || !body) {
       showError(lang + " için başlık ve metin birlikte dolu olmalı");
+      selectLangTab(lang);
+      document.getElementById(lang + (title ? "Body" : "Title")).focus();
       return false;
     }
     return { lang: lang, title: title, body: body, ctaLabel: cta || null };
@@ -656,6 +1134,8 @@
     }
     if (!translations.some(function (row) { return row.lang === "az"; })) {
       showError("az başlık ve metin zorunlu");
+      selectLangTab("az");
+      document.getElementById("azTitle").focus();
       return null;
     }
     const starts = bakuInputToUtc(CarlandAdmin.readDateTime("fStart"));
@@ -766,7 +1246,7 @@
     if (!saved) return;
     showOk(next ? "Yayında #" + saved.id : "Taslak #" + saved.id);
     await loadList();
-    if (editingId === row.id) await openEditor(row.id);
+    if (dialogOpen && editingId === row.id) await openEditor(row.id);
   }
 
   async function copyRow(row) {
@@ -840,13 +1320,54 @@
     if (data) renderPreview(data);
   }
 
+  function trapFocus(event) {
+    if (!dialogOpen || event.key !== "Tab") return;
+    const panel = document.getElementById("editorPanel");
+    const focusable = panel.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   LANGS.forEach(function (lang) {
     count(lang + "Title", LIMITS.title);
     count(lang + "Body", LIMITS.body);
     count(lang + "Cta", LIMITS.cta);
   });
+
   document.getElementById("newBtn").addEventListener("click", openBlank);
   document.getElementById("publishBtn").addEventListener("click", publishFromEditor);
+  document.getElementById("closeEditorBtn").addEventListener("click", requestCloseDialog);
+  document.getElementById("cancelBtn").addEventListener("click", requestCloseDialog);
+  document.getElementById("clearFiltersBtn").addEventListener("click", clearFilters);
+  document.getElementById("editorDialog").addEventListener("click", function (event) {
+    if (event.target === document.getElementById("editorDialog")) requestCloseDialog();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && dialogOpen) {
+      event.preventDefault();
+      requestCloseDialog();
+    }
+    trapFocus(event);
+  });
+  document.getElementById("editorForm").addEventListener("input", markDirty);
+  document.getElementById("editorForm").addEventListener("change", markDirty);
+
+  LANGS.forEach(function (lang) {
+    document.getElementById("tab-" + lang).addEventListener("click", function () {
+      selectLangTab(lang);
+    });
+  });
+
   document.getElementById("fPlatform").addEventListener("change", function () {
     const platform = this.value;
     const single = document.getElementById("fCta");
@@ -862,19 +1383,14 @@
     }
     syncCtaFields();
   });
-  document.getElementById("cancelBtn").addEventListener("click", function () {
-    document.getElementById("editor").hidden = true;
-    editingId = null;
-    editingActive = false;
-  });
   document.getElementById("filterForm").addEventListener("submit", function (event) {
     event.preventDefault();
     loadList();
   });
   document.getElementById("editorForm").addEventListener("submit", save);
+  document.getElementById("previewForm").addEventListener("submit", preview);
   syncCtaFields();
   syncPublishButton();
-  document.getElementById("previewForm").addEventListener("submit", preview);
   loadList();
 </script>
 </body>
