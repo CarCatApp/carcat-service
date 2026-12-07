@@ -501,13 +501,20 @@ public class CarServiceImpl implements CarService {
         log.info("serviceHistories {}", serviceHistories.stream().map(serviceHistory -> serviceHistory.getServiceName() + " , ").toList());
         log.info("[hist-debug] percentages tables | carId={} csrCount={} v1HistoryCount={} mileage={}",
                 car.getCarId(), customerServiceRecordList.size(), serviceHistories.size(), car.getMileage());
+        Map<Long, CustomerServiceRecord> csrByServiceId = customerServiceRecordList.stream()
+                .filter(r -> r.getServiceId() != null)
+                .collect(Collectors.toMap(CustomerServiceRecord::getServiceId, r -> r, (a, b) -> a));
+        Map<Long, Percentage> percentageByServiceId = percentageRepository.findAllByCarId(car.getCarId()).stream()
+                .filter(p -> p.getServiceId() != null)
+                .collect(Collectors.toMap(Percentage::getServiceId, p -> p, (a, b) -> a));
+        List<Visit> partnerVisits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car);
         for (ServiceEntity serviceEntity : serviceEntities) {
-            CustomerServiceRecord record = customerServiceRecordRepository.findByServiceIdAndCar(serviceEntity.getId(), car);
+            CustomerServiceRecord record = csrByServiceId.get(serviceEntity.getId());
 
             if (KiaPercentageProfileService.hiddenFromPercentageList(car, serviceEntity.getNameEn())) {
                 continue;
             }
-            Percentage percentage = percentageRepository.findByServiceIdAndCarId(serviceEntity.getId(), car.getCarId());
+            Percentage percentage = percentageByServiceId.get(serviceEntity.getId());
             if (KiaPercentageProfileService.isDeactivated(percentage)) {
                 continue;
             }
@@ -568,7 +575,8 @@ public class CarServiceImpl implements CarService {
                             car,
                             serviceEntity.getNameEn(),
                             serviceEntity.getIntervalKm(),
-                            serviceEntity.getIntervalMonth()
+                            serviceEntity.getIntervalMonth(),
+                            partnerVisits
                     );
 
             if (partnerLine.isPresent()) {
@@ -874,9 +882,20 @@ public class CarServiceImpl implements CarService {
                 .collect(Collectors.toSet());
         Map<Long, ServiceEntity> servicesById = serviceEntityRepository.findAllById(serviceIds).stream()
                 .collect(Collectors.toMap(ServiceEntity::getId, s -> s));
+        List<Visit> partnerVisits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car);
+        Map<Long, CustomerServiceRecord> csrByServiceId = customerServiceRecordRepository.findAllByCar(car).stream()
+                .filter(r -> r.getServiceId() != null)
+                .collect(Collectors.toMap(CustomerServiceRecord::getServiceId, r -> r, (a, b) -> a));
+        Map<String, ServiceHistory> latestHistoryByName = new HashMap<>();
+        for (ServiceHistory history : serviceHistoryRepository.findAllByCarOrderByDoneDateDescIdDesc(car)) {
+            if (history.getServiceName() == null) {
+                continue;
+            }
+            latestHistoryByName.putIfAbsent(history.getServiceName().trim().toLowerCase(Locale.ROOT), history);
+        }
+        List<Percentage> toSave = new ArrayList<>();
 
-        for (Percentage loaded : percentages) {
-            Percentage percentage = percentageRepository.findById(loaded.getId()).orElse(loaded);
+        for (Percentage percentage : percentages) {
             if (KiaPercentageProfileService.isDeactivated(percentage)) {
                 continue;
             }
@@ -967,7 +986,7 @@ public class CarServiceImpl implements CarService {
                                 .build()
                 );
 
-                percentageRepository.save(percentage);
+                toSave.add(percentage);
                 continue;
             }
 
@@ -982,7 +1001,8 @@ public class CarServiceImpl implements CarService {
                             car,
                             serviceNameEn,
                             percentage.getIntervalKm(),
-                            percentage.getIntervalMonth()
+                            percentage.getIntervalMonth(),
+                            partnerVisits
                     );
 
             if (partnerLine.isPresent()) {
@@ -1037,23 +1057,22 @@ public class CarServiceImpl implements CarService {
                 percentage.setStatus(PercentageStatus.EDITED_BY_PARTNER.name());
                 percentage.setLastPartnerSyncAt(LocalDateTime.now());
 
-                percentageRepository.save(percentage);
+                toSave.add(percentage);
                 recomputeSavedCount++;
                 log.info("[pct-status-debug] execute SAVED from partner visit line | carId={}, percentageId={}, serviceName={}, thread={}",
                         car.getCarId(), percentage.getId(), percentage.getServiceName(), Thread.currentThread().getName());
                 continue;
             }
 
-            CustomerServiceRecord customerRecord =
-                    customerServiceRecordRepository
-                            .findByServiceIdAndCar(percentage.getServiceId(), car);
+            CustomerServiceRecord customerRecord = percentage.getServiceId() == null
+                    ? null
+                    : csrByServiceId.get(percentage.getServiceId());
 
             // ServiceHistory Hyper kaynakli; serviceId yok, isimle eslesir
-            ServiceHistory serviceHistory =
-                    serviceHistoryRepository
-                            .findTopByServiceNameAndCarOrderByDoneDateDesc(
-                                    percentage.getServiceName(), car)
-                            .orElse(null);
+            String historyKey = percentage.getServiceName() == null
+                    ? null
+                    : percentage.getServiceName().trim().toLowerCase(Locale.ROOT);
+            ServiceHistory serviceHistory = historyKey == null ? null : latestHistoryByName.get(historyKey);
 
             /* ===== LAST SERVICE ===== */
             LocalDate lastServiceDate = car.getCreatedAt() != null ? car.getCreatedAt().toLocalDate() : today;
@@ -1137,15 +1156,6 @@ public class CarServiceImpl implements CarService {
             );
 
             /* ===== SAVE BACK TO PERCENTAGE ===== */
-            Optional<Percentage> freshBeforeSave = percentageRepository.findById(percentage.getId());
-            if (freshBeforeSave.isPresent()
-                    && PercentageStatus.fromStored(freshBeforeSave.get().getStatus()).isManuallySet()) {
-                log.warn("[pct-status-debug] execute SKIP template save — DB now has manual status | carId={}, percentageId={}, serviceName={}, dbStatus={}, statusAtSnapshot={}, thread={}",
-                        car.getCarId(), percentage.getId(), percentage.getServiceName(),
-                        freshBeforeSave.get().getStatus(), statusAtSnapshot, Thread.currentThread().getName());
-                continue;
-            }
-
             percentage.setLastServiceDate(lastServiceDate);
             percentage.setLastServiceKm(lastServiceKm);
             percentage.setNextServiceDate(nextServiceDate);
@@ -1156,10 +1166,14 @@ public class CarServiceImpl implements CarService {
             percentage.setMonthPercentage(remainingMonthPercentage);
             percentage.setStatus(PercentageStatus.CREATED.name());
 
-            percentageRepository.save(percentage);
+            toSave.add(percentage);
             recomputeSavedCount++;
             log.info("[pct-status-debug] execute SAVED recompute as CREATED | carId={}, percentageId={}, serviceName={}, thread={}",
                     car.getCarId(), percentage.getId(), percentage.getServiceName(), Thread.currentThread().getName());
+        }
+
+        if (!toSave.isEmpty()) {
+            percentageRepository.saveAll(toSave);
         }
 
         log.info("[pct-status-debug] executeServicePercentages END | carId={}, recomputeSaved={}, manualPreserved={}, thread={}",
@@ -1725,7 +1739,10 @@ public class CarServiceImpl implements CarService {
 
             backfillServicedBranchIds(carList);
 
-            List<CarResponse> responses = carList.stream().map(car -> convertCarEntityToResponse(car, acceptLanguage, "null")).collect(Collectors.toList());
+            Map<Long, Color> colorsById = loadColorsById(carList);
+            List<CarResponse> responses = carList.stream()
+                    .map(car -> convertCarEntityToResponse(car, acceptLanguage, "null", colorsById))
+                    .collect(Collectors.toList());
             Log log1 = new Log();
             List<Long> carIds = responses.stream().map(CarResponse::getCarId).toList();
             log1.setUserId(userIdHeader);
@@ -2131,9 +2148,22 @@ public class CarServiceImpl implements CarService {
      * en: Converts a Car entity into a CarResponse DTO, including color/engine/body type translations.
      */
     private CarResponse convertCarEntityToResponse(Car car, String acceptLanguage, String resource) {
+        return convertCarEntityToResponse(car, acceptLanguage, resource, null);
+    }
+
+    private CarResponse convertCarEntityToResponse(
+            Car car,
+            String acceptLanguage,
+            String resource,
+            Map<Long, Color> colorsById) {
         String iddaColor = car.getIddaColor();
         boolean showIddaColor = IddaProvidedFields.showsIddaColor(car.getIddaProvidedFields(), iddaColor);
-        Color color = showIddaColor ? null : colorRepository.findByColorId(car.getColorId());
+        Color color = null;
+        if (!showIddaColor && car.getColorId() != null) {
+            color = colorsById != null
+                    ? colorsById.get(car.getColorId())
+                    : colorRepository.findByColorId(car.getColorId());
+        }
         String colorResponse = IddaProvidedFields.listColor(
                 car.getIddaProvidedFields(),
                 iddaColor,
@@ -2190,6 +2220,24 @@ public class CarServiceImpl implements CarService {
                         && !car.getTimingBeltChoice().isBlank())
                 .hasTimingBelt(hasTimingBeltFlag(car.getTimingBeltChoice()))
                 .build();
+    }
+
+    private Map<Long, Color> loadColorsById(List<Car> cars) {
+        Set<Long> colorIds = new HashSet<>();
+        for (Car car : cars) {
+            if (car.getColorId() == null) {
+                continue;
+            }
+            if (IddaProvidedFields.showsIddaColor(car.getIddaProvidedFields(), car.getIddaColor())) {
+                continue;
+            }
+            colorIds.add(car.getColorId());
+        }
+        if (colorIds.isEmpty()) {
+            return Map.of();
+        }
+        return colorRepository.findByColorIdIn(colorIds).stream()
+                .collect(Collectors.toMap(Color::getColorId, c -> c, (a, b) -> a));
     }
 
     private static String blankToNull(String value) {

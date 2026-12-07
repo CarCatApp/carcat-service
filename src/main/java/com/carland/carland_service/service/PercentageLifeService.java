@@ -5,18 +5,23 @@ import com.carland.carland_service.entity.CustomerServiceRecord;
 import com.carland.carland_service.entity.Percentage;
 import com.carland.carland_service.entity.ServiceEntity;
 import com.carland.carland_service.entity.ServiceHistory;
+import com.carland.carland_service.entity.Visit;
 import com.carland.carland_service.enums.PercentageStatus;
 import com.carland.carland_service.repository.CustomerServiceRecordRepository;
 import com.carland.carland_service.repository.PercentageRepository;
 import com.carland.carland_service.repository.ServiceEntityRepository;
 import com.carland.carland_service.repository.ServiceHistoryRepository;
+import com.carland.carland_service.repository.VisitRepository;
 import com.carland.carland_service.service.HyperPercentageSyncService.PartnerLineSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * tr: GET /service/percentages ile aynı kalan km ve kalan gün.
@@ -34,6 +39,7 @@ public class PercentageLifeService {
     private final PercentageRepository percentageRepository;
     private final CustomerServiceRecordRepository customerServiceRecordRepository;
     private final ServiceHistoryRepository serviceHistoryRepository;
+    private final VisitRepository visitRepository;
     private final HyperPercentageSyncService hyperPercentageSyncService;
 
     /**
@@ -54,35 +60,50 @@ public class PercentageLifeService {
         }
     }
 
-    public java.util.Map<Long, Snapshot> byServiceId(Car car) {
+    public Map<Long, Snapshot> byServiceId(Car car) {
         if (car == null || car.getMaintenanceTemplate() == null || car.getCarId() == null) {
-            return java.util.Map.of();
+            return Map.of();
         }
         List<ServiceEntity> services = serviceEntityRepository.findAllByMaintenanceTemplate(car.getMaintenanceTemplate());
         if (services == null || services.isEmpty()) {
-            return java.util.Map.of();
+            return Map.of();
         }
         List<CustomerServiceRecord> records = customerServiceRecordRepository.findAllByCar(car);
         List<ServiceHistory> histories = serviceHistoryRepository.findAllByCar(car);
-        java.util.Map<Long, Snapshot> out = new java.util.LinkedHashMap<>();
+        Map<Long, Percentage> percentageByServiceId = percentageRepository.findAllByCarId(car.getCarId()).stream()
+                .filter(p -> p.getServiceId() != null)
+                .collect(Collectors.toMap(Percentage::getServiceId, p -> p, (a, b) -> a));
+        List<Visit> partnerVisits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car);
+        Map<Long, Snapshot> out = new HashMap<>();
+        List<CustomerServiceRecord> safeRecords = records == null ? List.of() : records;
+        List<ServiceHistory> safeHistories = histories == null ? List.of() : histories;
         for (ServiceEntity service : services) {
             if (service.getId() == null) {
                 continue;
             }
-            Percentage percentageRow = percentageRepository.findByServiceIdAndCarId(service.getId(), car.getCarId());
+            Percentage percentageRow = percentageByServiceId.get(service.getId());
             if (percentageRow != null
                     && PercentageStatus.fromStored(percentageRow.getStatus()) == PercentageStatus.DEACTIVATED) {
                 continue;
             }
-            out.put(service.getId(), of(car, service,
-                    records == null ? List.of() : records,
-                    histories == null ? List.of() : histories));
+            out.put(service.getId(), of(car, service, safeRecords, safeHistories, percentageRow, partnerVisits));
         }
         return out;
     }
 
     public Snapshot of(Car car, ServiceEntity service, List<CustomerServiceRecord> records, List<ServiceHistory> histories) {
         Percentage percentage = percentageRepository.findByServiceIdAndCarId(service.getId(), car.getCarId());
+        List<Visit> partnerVisits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car);
+        return of(car, service, records, histories, percentage, partnerVisits);
+    }
+
+    private Snapshot of(
+            Car car,
+            ServiceEntity service,
+            List<CustomerServiceRecord> records,
+            List<ServiceHistory> histories,
+            Percentage percentage,
+            List<Visit> partnerVisits) {
         PercentageStatus status = percentage != null
                 ? PercentageStatus.fromStored(percentage.getStatus())
                 : PercentageStatus.CREATED;
@@ -91,7 +112,7 @@ public class PercentageLifeService {
                     percentage.getNextServiceKm(), percentage.getNextServiceDate(), car.getMileage());
         }
         Optional<PartnerLineSnapshot> partner = hyperPercentageSyncService.findBestPartnerLineForService(
-                car, service.getNameEn(), service.getIntervalKm(), service.getIntervalMonth());
+                car, service.getNameEn(), service.getIntervalKm(), service.getIntervalMonth(), partnerVisits);
         if (partner.isPresent()) {
             PartnerLineSnapshot snap = partner.get();
             LocalDate lastDate = snap.lastServiceDate() != null

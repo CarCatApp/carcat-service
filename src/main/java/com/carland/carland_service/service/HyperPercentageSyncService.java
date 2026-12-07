@@ -99,15 +99,30 @@ public class HyperPercentageSyncService {
             Long intervalKm,
             Integer intervalMonth
     ) {
+        List<Visit> visits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car);
+        return findBestPartnerLineForService(car, serviceNameEn, intervalKm, intervalMonth, visits);
+    }
+
+    /**
+     * tr: Ziyaret listesi dışarıdan verilir — yüzde döngüsünde N+1 visit SELECT olmasın.
+     * en: Visits are supplied by the caller — avoids N+1 visit SELECTs in the percentage loop.
+     */
+    public Optional<PartnerLineSnapshot> findBestPartnerLineForService(
+            Car car,
+            String serviceNameEn,
+            Long intervalKm,
+            Integer intervalMonth,
+            List<Visit> visits
+    ) {
         if (!StringUtils.hasText(serviceNameEn)) {
             return Optional.empty();
         }
-        List<Visit> visits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car);
-        Optional<PartnerLineSnapshot> snapshot = findLatestMatch(serviceNameEn.trim(), visits)
+        List<Visit> safeVisits = visits == null ? List.of() : visits;
+        Optional<PartnerLineSnapshot> snapshot = findLatestMatch(serviceNameEn.trim(), safeVisits)
                 .filter(this::hasUsableData)
                 .map(match -> toSnapshot(match, intervalKm, intervalMonth));
         log.info("[hist-debug] partner line lookup | carId={} nameEn={} visitCount={} match={}",
-                car.getCarId(), serviceNameEn, visits.size(), snapshot.isPresent());
+                car.getCarId(), serviceNameEn, safeVisits.size(), snapshot.isPresent());
         return snapshot;
     }
 

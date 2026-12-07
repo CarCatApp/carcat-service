@@ -10,6 +10,7 @@ import com.carland.carland_service.repository.CustomerServiceRecordRepository;
 import com.carland.carland_service.repository.PercentageRepository;
 import com.carland.carland_service.repository.ServiceEntityRepository;
 import com.carland.carland_service.repository.ServiceHistoryRepository;
+import com.carland.carland_service.repository.VisitRepository;
 import com.carland.carland_service.service.HyperPercentageSyncService.PartnerLineSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -33,6 +36,7 @@ class PercentageLifeServiceTest {
     @Mock PercentageRepository percentageRepository;
     @Mock CustomerServiceRecordRepository customerServiceRecordRepository;
     @Mock ServiceHistoryRepository serviceHistoryRepository;
+    @Mock VisitRepository visitRepository;
     @Mock HyperPercentageSyncService hyperPercentageSyncService;
 
     PercentageLifeService service;
@@ -47,6 +51,7 @@ class PercentageLifeServiceTest {
                 percentageRepository,
                 customerServiceRecordRepository,
                 serviceHistoryRepository,
+                visitRepository,
                 hyperPercentageSyncService);
         template = MaintenanceTemplate.builder().id(4L).build();
         car = Car.builder().carId(1091L).mileage(15000L).maintenanceTemplate(template)
@@ -58,14 +63,16 @@ class PercentageLifeServiceTest {
     @Test
     void editedRowUsesStoredNextKmAndDate() {
         LocalDate next = LocalDate.now().plusDays(40);
-        when(serviceEntityRepository.findAllByMaintenanceTemplate(template)).thenReturn(List.of(oil));
-        when(customerServiceRecordRepository.findAllByCar(car)).thenReturn(List.of());
-        when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
-        when(percentageRepository.findByServiceIdAndCarId(152L, 1091L)).thenReturn(Percentage.builder()
+        Percentage edited = Percentage.builder()
                 .serviceId(152L).carId(1091L).status(PercentageStatus.EDITED_BY_CUSTOMER.name())
                 .lastServiceKm(10000).nextServiceKm(20000)
                 .lastServiceDate(LocalDate.now().minusDays(10)).nextServiceDate(next)
-                .build());
+                .build();
+        when(serviceEntityRepository.findAllByMaintenanceTemplate(template)).thenReturn(List.of(oil));
+        when(customerServiceRecordRepository.findAllByCar(car)).thenReturn(List.of());
+        when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
+        when(percentageRepository.findAllByCarId(1091L)).thenReturn(List.of(edited));
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenReturn(List.of());
 
         PercentageLifeService.Snapshot life = service.byServiceId(car).get(152L);
 
@@ -78,15 +85,18 @@ class PercentageLifeServiceTest {
 
     @Test
     void createdRowUsesThePartnerVisitInsteadOfTheStoredRow() {
-        when(serviceEntityRepository.findAllByMaintenanceTemplate(template)).thenReturn(List.of(oil));
-        when(customerServiceRecordRepository.findAllByCar(car)).thenReturn(List.of());
-        when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
-        when(percentageRepository.findByServiceIdAndCarId(152L, 1091L)).thenReturn(Percentage.builder()
+        Percentage created = Percentage.builder()
                 .serviceId(152L).carId(1091L).status(PercentageStatus.CREATED.name())
                 .lastServiceKm(1).nextServiceKm(2)
                 .lastServiceDate(LocalDate.now().minusDays(1)).nextServiceDate(LocalDate.now().plusDays(1))
-                .build());
-        when(hyperPercentageSyncService.findBestPartnerLineForService(car, "Engine oil", 10000L, 12))
+                .build();
+        when(serviceEntityRepository.findAllByMaintenanceTemplate(template)).thenReturn(List.of(oil));
+        when(customerServiceRecordRepository.findAllByCar(car)).thenReturn(List.of());
+        when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
+        when(percentageRepository.findAllByCarId(1091L)).thenReturn(List.of(created));
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenReturn(List.of());
+        when(hyperPercentageSyncService.findBestPartnerLineForService(
+                eq(car), eq("Engine oil"), eq(10000L), eq(12), anyList()))
                 .thenReturn(Optional.of(new PartnerLineSnapshot(
                         LocalDate.now().minusDays(5), 12000,
                         LocalDate.now().plusDays(15), 22000)));
@@ -101,16 +111,19 @@ class PercentageLifeServiceTest {
 
     @Test
     void createdRowWithoutAPartnerUsesLastServicePlusTheTemplateInterval() {
+        Percentage created = Percentage.builder()
+                .serviceId(152L).carId(1091L).status(PercentageStatus.CREATED.name())
+                .lastServiceKm(1).nextServiceKm(2).build();
         when(serviceEntityRepository.findAllByMaintenanceTemplate(template)).thenReturn(List.of(oil));
         when(customerServiceRecordRepository.findAllByCar(car)).thenReturn(List.of(
                 CustomerServiceRecord.builder().serviceId(152L).doneKm(10000)
                         .doneDate(LocalDate.now().minusMonths(1)).build()
         ));
         when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
-        when(percentageRepository.findByServiceIdAndCarId(152L, 1091L)).thenReturn(Percentage.builder()
-                .serviceId(152L).carId(1091L).status(PercentageStatus.CREATED.name())
-                .lastServiceKm(1).nextServiceKm(2).build());
-        when(hyperPercentageSyncService.findBestPartnerLineForService(car, "Engine oil", 10000L, 12))
+        when(percentageRepository.findAllByCarId(1091L)).thenReturn(List.of(created));
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenReturn(List.of());
+        when(hyperPercentageSyncService.findBestPartnerLineForService(
+                eq(car), eq("Engine oil"), eq(10000L), eq(12), anyList()))
                 .thenReturn(Optional.empty());
 
         PercentageLifeService.Snapshot life = service.byServiceId(car).get(152L);
@@ -134,8 +147,10 @@ class PercentageLifeServiceTest {
                         .doneDate(LocalDate.now().minusDays(14)).build()
         ));
         when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
-        when(percentageRepository.findByServiceIdAndCarId(152L, 1091L)).thenReturn(null);
-        when(hyperPercentageSyncService.findBestPartnerLineForService(car, "Engine oil", 10000L, 0))
+        when(percentageRepository.findAllByCarId(1091L)).thenReturn(List.of());
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenReturn(List.of());
+        when(hyperPercentageSyncService.findBestPartnerLineForService(
+                eq(car), eq("Engine oil"), eq(10000L), eq(0), anyList()))
                 .thenReturn(Optional.empty());
 
         PercentageLifeService.Snapshot life = service.byServiceId(car).get(152L);
@@ -172,8 +187,10 @@ class PercentageLifeServiceTest {
         when(serviceEntityRepository.findAllByMaintenanceTemplate(template)).thenReturn(List.of(oil));
         when(customerServiceRecordRepository.findAllByCar(car)).thenReturn(List.of());
         when(serviceHistoryRepository.findAllByCar(car)).thenReturn(List.of());
-        when(percentageRepository.findByServiceIdAndCarId(152L, 1091L)).thenReturn(null);
-        when(hyperPercentageSyncService.findBestPartnerLineForService(car, "Engine oil", 10000L, 12))
+        when(percentageRepository.findAllByCarId(1091L)).thenReturn(List.of());
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenReturn(List.of());
+        when(hyperPercentageSyncService.findBestPartnerLineForService(
+                eq(car), eq("Engine oil"), eq(10000L), eq(12), anyList()))
                 .thenReturn(Optional.empty());
 
         PercentageLifeService.Snapshot life = service.byServiceId(car).get(152L);
