@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -70,6 +71,9 @@ public interface CarRepository extends JpaRepository<Car, Long>, JpaSpecificatio
 
     /** tr: Araç id'sine göre aracı bulur. / en: Finds a car by car id. */
     Car findByCarId(Long carId);
+
+    /** tr: Bir neçə carId üçün toplu oxu (inbox N+1 əvəzi). / en: Batch load by car ids (inbox N+1 fix). */
+    List<Car> findByCarIdIn(Collection<Long> carIds);
 
     /** tr: Araç id'si ve müşteriye göre aracı bulur. / en: Finds a car by car id and customer. */
     Car findByCarIdAndCustomer(Long carId, Customer customer);

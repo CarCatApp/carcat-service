@@ -45,7 +45,9 @@ import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -212,19 +214,24 @@ public class StaffSlotGenerateService {
         ranges.sort(Comparator
                 .comparing((Range range) -> clock(range.getStart()), Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(range -> range.getRangeId() == null ? Long.MAX_VALUE : range.getRangeId()));
+        List<Long> rangeIds = ranges.stream()
+                .map(Range::getRangeId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        Map<Long, Long> bookedByRange = occupyingCounts(rangeIds);
+        Set<Long> rangesWithBookings = rangeIds.isEmpty()
+                ? Set.of()
+                : new HashSet<>(bookingRepository.findDistinctRangeIdsWithBookings(rangeIds));
         List<StaffSlotView> slots = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
         for (Range range : ranges) {
             if (range.getRangeId() != null && !seen.add(range.getRangeId())) {
                 continue;
             }
-            int booked = 0;
-            boolean hasBookings = false;
-            if (range.getRangeId() != null) {
-                hasBookings = bookingRepository.existsByRange_RangeIdIn(List.of(range.getRangeId()));
-                booked = (int) bookingRepository.countByRange_RangeIdAndStatusIn(
-                        range.getRangeId(), BookingStatus.occupyingCapacity());
-            }
+            Long rangeId = range.getRangeId();
+            int booked = rangeId == null ? 0 : bookedByRange.getOrDefault(rangeId, 0L).intValue();
+            boolean hasBookings = rangeId != null && rangesWithBookings.contains(rangeId);
             slots.add(StaffSlotView.builder()
                     .slotId(range.getRangeId())
                     .calendarId(range.getCalendar() == null ? null : range.getCalendar().getCalendarId())
@@ -247,6 +254,22 @@ public class StaffSlotGenerateService {
                 .day(day.toString())
                 .slots(slots)
                 .build();
+    }
+
+    /** tr: range başına occupying count — bir SQL. en: occupying count per range — one SQL. */
+    private Map<Long, Long> occupyingCounts(Collection<Long> rangeIds) {
+        if (rangeIds == null || rangeIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> out = new HashMap<>();
+        for (Object[] row : bookingRepository.countGroupedByRangeIdAndStatusIn(
+                rangeIds, BookingStatus.occupyingCapacity())) {
+            if (row == null || row[0] == null) {
+                continue;
+            }
+            out.put((Long) row[0], row[1] == null ? 0L : ((Number) row[1]).longValue());
+        }
+        return out;
     }
 
     /**

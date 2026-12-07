@@ -88,6 +88,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     Page<Booking> findByBranch_IdAndStatusOrderByCreatedAtDesc(
             @Param("branchId") Long branchId, @Param("status") String status, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"branch", "branch.partner", "range", "range.calendar"})
     @Query(
             value = """
                     select b from Booking b
@@ -124,6 +125,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     Page<Booking> findByBranch_Partner_IdAndStatusOrderByCreatedAtDesc(
             @Param("partnerId") Long partnerId, @Param("status") String status, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"branch", "branch.partner", "range", "range.calendar"})
     @Query(
             value = """
                     select b from Booking b
@@ -227,6 +229,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
               and b.staffHidden = true
             """ + HEAD_SCOPE;
 
+    @EntityGraph(attributePaths = {"branch", "branch.partner", "range", "range.calendar"})
     @Query(
             value = "select b from Booking b " + HEAD_WHERE
                     + " order by b.range.calendar.day asc, b.range.start asc, b.id asc",
@@ -243,6 +246,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
             @Param("phone") String phone,
             Pageable pageable);
 
+    @EntityGraph(attributePaths = {"branch", "branch.partner", "range", "range.calendar"})
     @Query(
             value = "select b from Booking b " + HEAD_WHERE
                     + " order by b.range.calendar.day desc, b.range.start asc, b.id asc",
@@ -259,6 +263,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
             @Param("phone") String phone,
             Pageable pageable);
 
+    @EntityGraph(attributePaths = {"branch", "branch.partner", "range", "range.calendar"})
     @Query(
             value = "select b from Booking b " + HEAD_HIDDEN_WHERE
                     + " order by b.range.calendar.day desc, b.range.start asc, b.id asc",
@@ -306,6 +311,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
      * tr: Şube siyahısından gizlədilmiş sətirlər. Status eyni qalır.
      * en: Rows hidden from the branch list. Status stays the same.
      */
+    @EntityGraph(attributePaths = {"branch", "branch.partner", "range", "range.calendar"})
     @Query(
             value = """
                     select b from Booking b
@@ -324,6 +330,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     Page<Booking> findHiddenByBranch_IdAndStatusIn(
             @Param("branchId") Long branchId, @Param("statuses") Collection<String> statuses, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"branch", "branch.partner", "range", "range.calendar"})
     @Query(
             value = """
                     select b from Booking b
@@ -564,6 +571,27 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     List<Object[]> countGroupByStatusAndCarId(@Param("userId") Long userId, @Param("carId") Long carId);
 
     boolean existsByRange_RangeIdIn(Collection<Long> rangeIds);
+
+    /**
+     * tr: Bir neçə range üçün tutulan booking sayı (group by). N+1 count əvəzinə.
+     * en: Occupying booking counts for many ranges (group by). Replaces N+1 counts.
+     */
+    @Query("""
+            select b.range.rangeId, count(b) from Booking b
+            where b.range.rangeId in :rangeIds
+              and b.status in :statuses
+            group by b.range.rangeId
+            """)
+    List<Object[]> countGroupedByRangeIdAndStatusIn(
+            @Param("rangeIds") Collection<Long> rangeIds,
+            @Param("statuses") Collection<String> statuses);
+
+    /**
+     * tr: Bu range id-lərdən hansında ən az bir booking var.
+     * en: Which of these range ids have at least one booking.
+     */
+    @Query("select distinct b.range.rangeId from Booking b where b.range.rangeId in :rangeIds")
+    List<Long> findDistinctRangeIdsWithBookings(@Param("rangeIds") Collection<Long> rangeIds);
 
     /**
      * tr: Xatırlatma pəncərəsi. Status yalnız confirmed və auto_accepted gəlir; start yarım-açıq aralıqdadır.

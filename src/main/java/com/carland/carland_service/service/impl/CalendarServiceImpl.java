@@ -33,7 +33,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -173,11 +176,34 @@ public class CalendarServiceImpl implements CalendarService {
 
     private List<RangeResponse> mapToRangeResponseList(List<Range> rangeList, String timezone, String acceptLanguage,
                                                        @Nullable OffsetDateTime cutoffUtc) {
-        return rangeList.stream()
+        List<Range> visible = rangeList.stream()
                 .sorted(Comparator.comparing(Range::getStart))
                 .filter(range -> cutoffUtc == null || range.getStart().isAfter(cutoffUtc))
-                .map(range -> toRangeResponse(range, timezone, acceptLanguage))
                 .toList();
+        Map<Long, Long> bookedByRange = occupyingCounts(visible);
+        return visible.stream()
+                .map(range -> toRangeResponse(range, timezone, acceptLanguage, bookedByRange))
+                .toList();
+    }
+
+    private Map<Long, Long> occupyingCounts(List<Range> ranges) {
+        List<Long> ids = ranges.stream()
+                .map(Range::getRangeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> out = new HashMap<>();
+        for (Object[] row : bookingRepository.countGroupedByRangeIdAndStatusIn(
+                ids, BookingStatus.occupyingCapacity())) {
+            if (row == null || row[0] == null) {
+                continue;
+            }
+            out.put((Long) row[0], row[1] == null ? 0L : ((Number) row[1]).longValue());
+        }
+        return out;
     }
 
     private List<Range> createRangeList(LocalDate day, LocalTime start, LocalTime end, Integer rangeMinutes,
@@ -207,14 +233,12 @@ public class CalendarServiceImpl implements CalendarService {
         return ranges;
     }
 
-    private RangeResponse toRangeResponse(Range range, String timezone, String acceptLanguage) {
+    private RangeResponse toRangeResponse(Range range, String timezone, String acceptLanguage,
+                                          Map<Long, Long> bookedByRange) {
         int appointmentCount = range.getAppointments() == null ? 0 : range.getAppointments().size();
-        long bookingCount = 0;
-        if (range.getRangeId() != null) {
-            bookingCount = bookingRepository.countByRange_RangeIdAndStatusIn(
-                    range.getRangeId(),
-                    BookingStatus.occupyingCapacity());
-        }
+        long bookingCount = range.getRangeId() == null
+                ? 0
+                : bookedByRange.getOrDefault(range.getRangeId(), 0L);
         int workerCount = range.getWorkerCount() == null ? 0 : range.getWorkerCount();
         int remaining = Math.max(0, workerCount - appointmentCount - (int) bookingCount);
         boolean available = RangeStatus.AVAILABLE.name().equals(range.getStatus());

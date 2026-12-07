@@ -61,9 +61,11 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -310,6 +312,8 @@ public class StaffBookingService {
         Map<Long, List<BookingIndividualLine>> lines = linesByBooking(rows);
         Map<Long, BookingInspection> inspections = inspectionsByBooking(rows);
         Map<String, String> customerStatuses = customerStatusByVin(rows);
+        Map<Long, Customer> customers = customersByUserId(rows);
+        Map<Long, Car> cars = carsById(rows);
         String tz = timezone == null || timezone.isBlank() ? DEFAULT_TZ : timezone.trim();
         String lang = BookingMineService.langOf(acceptLanguage);
         Map<String, Long> brandIds = new HashMap<>();
@@ -317,7 +321,7 @@ public class StaffBookingService {
         for (Booking booking : rows) {
             items.add(toView(booking, keys.getOrDefault(booking.getId(), List.of()), tz, lang,
                     lines.getOrDefault(booking.getId(), List.of()), inspections.get(booking.getId()), brandIds,
-                    customerStatuses));
+                    customerStatuses, customers, cars));
         }
         items.sort((left, right) -> byAppointment(left, right, newestDay));
         long total = pending + confirmed + completed + rejected;
@@ -489,8 +493,9 @@ public class StaffBookingService {
         List<BookingIndividualLine> lines = individualLineRepository.findByBooking_IdOrderByIdAsc(bookingId);
         java.util.Optional<BookingInspection> found = inspectionRepository.findByBooking_Id(bookingId);
         BookingInspection inspection = found == null ? null : found.orElse(null);
+        List<Booking> one = List.of(booking);
         return toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
-                customerStatusByVin(List.of(booking)));
+                customerStatusByVin(one), customersByUserId(one), carsById(one));
     }
 
     /**
@@ -661,8 +666,9 @@ public class StaffBookingService {
         List<BookingIndividualLine> lines = individualLineRepository.findByBooking_IdOrderByIdAsc(bookingId);
         java.util.Optional<BookingInspection> found = inspectionRepository.findByBooking_Id(bookingId);
         BookingInspection inspection = found == null ? null : found.orElse(null);
+        List<Booking> one = List.of(booking);
         return toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
-                customerStatusByVin(List.of(booking)));
+                customerStatusByVin(one), customersByUserId(one), carsById(one));
     }
 
     /**
@@ -777,9 +783,44 @@ public class StaffBookingService {
         return grouped;
     }
 
+    private Map<Long, Customer> customersByUserId(List<Booking> rows) {
+        Set<Long> ids = new HashSet<>();
+        for (Booking booking : rows) {
+            if (booking.getCustomerUserId() != null) {
+                ids.add(booking.getCustomerUserId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Customer> out = new HashMap<>();
+        for (Customer customer : customerRepository.findAllById(ids)) {
+            out.put(customer.getUserId(), customer);
+        }
+        return out;
+    }
+
+    private Map<Long, Car> carsById(List<Booking> rows) {
+        Set<Long> ids = new HashSet<>();
+        for (Booking booking : rows) {
+            if (booking.getCarId() != null) {
+                ids.add(booking.getCarId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Car> out = new HashMap<>();
+        for (Car car : carRepository.findByCarIdIn(ids)) {
+            out.put(car.getCarId(), car);
+        }
+        return out;
+    }
+
     private BookingView toView(Booking booking, List<String> keys, String timezone, String lang,
                                List<BookingIndividualLine> lines, BookingInspection inspection,
-                               Map<String, Long> brandIds, Map<String, String> customerStatuses) {
+                               Map<String, Long> brandIds, Map<String, String> customerStatuses,
+                               Map<Long, Customer> customers, Map<Long, Car> cars) {
         Range range = booking.getRange();
         Calendar calendar = range == null ? null : range.getCalendar();
         String mode = range == null || range.getBookingMode() == null || range.getBookingMode().isBlank()
@@ -791,8 +832,8 @@ public class StaffBookingService {
             }
         }
         Customer customer = booking.getCustomerUserId() == null
-                ? null : customerRepository.findByUserId(booking.getCustomerUserId());
-        Car car = booking.getCarId() == null ? null : carRepository.findByCarId(booking.getCarId());
+                ? null : customers.get(booking.getCustomerUserId());
+        Car car = booking.getCarId() == null ? null : cars.get(booking.getCarId());
         String customerName = customer == null ? null : joinName(customer.getName(), customer.getSurname());
         return BookingView.builder()
                 .bookingId(booking.getId())

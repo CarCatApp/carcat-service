@@ -85,6 +85,8 @@ public class BookingCalendarService {
         boolean single = selection.single();
         Map<LocalDate, List<Range>> byDay = rangesByDay(
                 calendarRepository.findByBranchIdAndDayBetween(branch.getId(), today, end));
+        List<Range> allRanges = byDay.values().stream().flatMap(List::stream).toList();
+        Map<Long, Long> bookedByRange = occupyingCounts(allRanges);
 
         List<BookingCalendarDayView> days = new ArrayList<>();
         for (LocalDate day = today; !day.isAfter(end); day = day.plusDays(1)) {
@@ -92,7 +94,8 @@ public class BookingCalendarService {
             Set<LocalTime> blocked = single ? heldMatchingStarts(held, dayRanges, selection) : Set.of();
             boolean open = false;
             for (Range range : dayRanges) {
-                if (bookable(range, now) && matches(range, selection) && !taken(range, held, blocked, single)) {
+                if (bookable(range, now, bookedByRange) && matches(range, selection)
+                        && !taken(range, held, blocked, single)) {
                     open = true;
                     break;
                 }
@@ -134,15 +137,16 @@ public class BookingCalendarService {
                 .getOrDefault(day, List.of());
         Set<LocalTime> blocked = single ? heldMatchingStarts(held, ranges, selection) : Set.of();
 
+        Map<Long, Long> bookedByRange = occupyingCounts(ranges);
         Map<LocalTime, Range> winners = new HashMap<>();
         Map<LocalTime, Integer> seats = new HashMap<>();
         for (Range range : ranges) {
-            if (range.getEnd() == null || !bookable(range, now) || !matches(range, selection)
+            if (range.getEnd() == null || !bookable(range, now, bookedByRange) || !matches(range, selection)
                     || taken(range, held, blocked, single)) {
                 continue;
             }
             LocalTime start = clock(range.getStart());
-            int left = remaining(range);
+            int left = remaining(range, bookedByRange);
             Range current = winners.get(start);
             if (current == null || better(range, left, current, seats.get(start))) {
                 winners.put(start, range);
@@ -309,23 +313,43 @@ public class BookingCalendarService {
         return heldMatchingStarts(held, ranges, selection).contains(clock(wanted.getStart()));
     }
 
-    private boolean bookable(Range range, OffsetDateTime now) {
+    private boolean bookable(Range range, OffsetDateTime now, Map<Long, Long> bookedByRange) {
         if (range == null || range.getStart() == null || range.getEnd() == null || !range.getStart().isAfter(now)) {
             return false;
         }
         if (SlotOffer.hidden(range) || !RangeStatus.AVAILABLE.name().equals(range.getStatus())) {
             return false;
         }
-        return remaining(range) > 0;
+        return remaining(range, bookedByRange) > 0;
     }
 
-    private int remaining(Range range) {
+    private int remaining(Range range, Map<Long, Long> bookedByRange) {
         int capacity = range.getWorkerCount() == null ? 0 : range.getWorkerCount();
         int appointments = range.getAppointments() == null ? 0 : range.getAppointments().size();
-        long booked = range.getRangeId() == null ? 0
-                : bookingRepository.countByRange_RangeIdAndStatusIn(
-                range.getRangeId(), BookingStatus.occupyingCapacity());
+        long booked = range.getRangeId() == null
+                ? 0
+                : bookedByRange.getOrDefault(range.getRangeId(), 0L);
         return capacity - appointments - (int) booked;
+    }
+
+    private Map<Long, Long> occupyingCounts(List<Range> ranges) {
+        List<Long> ids = ranges.stream()
+                .map(Range::getRangeId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> out = new HashMap<>();
+        for (Object[] row : bookingRepository.countGroupedByRangeIdAndStatusIn(
+                ids, BookingStatus.occupyingCapacity())) {
+            if (row == null || row[0] == null) {
+                continue;
+            }
+            out.put((Long) row[0], row[1] == null ? 0L : ((Number) row[1]).longValue());
+        }
+        return out;
     }
 
     private static LocalTime clock(OffsetDateTime time) {
