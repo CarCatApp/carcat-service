@@ -14,6 +14,7 @@ import com.carland.carland_service.repository.BookingStaffRepository;
 import com.carland.carland_service.repository.BranchRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -32,6 +33,7 @@ public class BookingStaffAccess {
      * tr: Staff token, şifre değişim kilidi ve aktif üyelik. StaffBookingService.requireStaff ile aynı kural.
      * en: Staff token, password-change lock, and active membership. Same rule as StaffBookingService.requireStaff.
      */
+    @Transactional(readOnly = true)
     public BookingStaff requireStaff(Long userId, boolean mustChangePassword, String acceptLanguage) {
         if (userId == null) {
             throw new ForbiddenException("Staff token required");
@@ -43,6 +45,7 @@ public class BookingStaffAccess {
         return requireActive(userId, lang);
     }
 
+    @Transactional(readOnly = true)
     public BookingStaff requireActive(Long userId, String acceptLanguage) {
         String lang = acceptLanguage == null ? "az" : acceptLanguage;
         List<BookingStaff> rows = staffRepository.findByUserId(userId);
@@ -69,6 +72,7 @@ public class BookingStaffAccess {
                         && StaffCooperation.placeOpen(row));
     }
 
+    @Transactional(readOnly = true)
     public Branch requireWritableBranch(BookingStaff staff, Long branchId, String acceptLanguage) {
         if (branchId == null) {
             throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));

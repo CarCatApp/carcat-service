@@ -35,7 +35,7 @@ spring:
       pool-name: carland-hikari
       # Connection checkout > this many ms → WARN + borrow stack (no behavior change).
       leak-detection-threshold: ${HIKARI_LEAK_DETECTION_THRESHOLD_MS:20000}
-      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:35}
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:80}
 
   data:
     redis:
@@ -48,6 +48,9 @@ spring:
         enabled: false
 
   jpa:
+    # OSIV via JpaOsivConfig filter (not Boot interceptor). SSE /live paths are excluded
+    # so partner/chat streams do not hold a Hikari connection for the whole emitter lifetime.
+    open-in-view: false
     hibernate:
       ddl-auto: update
     properties:

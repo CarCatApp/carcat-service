@@ -41,6 +41,7 @@ class BookingChatServiceTest {
     @Mock StaffBookingLiveService staffBookingLiveService;
     @Mock com.carland.carland_service.repository.BranchRepository branchRepository;
     @Mock BookingPushService bookingPushService;
+    @Mock org.springframework.transaction.PlatformTransactionManager transactionManager;
     @InjectMocks BookingChatService service;
 
     @Test

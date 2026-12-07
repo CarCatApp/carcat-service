@@ -25,7 +25,6 @@ import com.carland.carland_service.repository.BookingChatUploadRepository;
 import com.carland.carland_service.repository.BookingMessageRepository;
 import com.carland.carland_service.repository.BookingRepository;
 import com.carland.carland_service.repository.BranchRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
@@ -33,7 +32,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -59,7 +60,6 @@ import java.util.UUID;
  * en: Booking chat — text/media + SSE + delivered/seen/typing (CRCT-286).
  */
 @Service
-@RequiredArgsConstructor
 public class BookingChatService {
 
     private static final int DEFAULT_LIMIT = 40;
@@ -79,6 +79,29 @@ public class BookingChatService {
     private final BookingChatLiveService chatLiveService;
     private final StaffBookingLiveService staffBookingLiveService;
     private final BookingPushService bookingPushService;
+    private final TransactionTemplate transactionTemplate;
+
+    public BookingChatService(
+            BookingRepository bookingRepository,
+            BookingMessageRepository messageRepository,
+            BookingChatUploadRepository uploadRepository,
+            BranchRepository branchRepository,
+            BookingStaffAccess bookingStaffAccess,
+            BookingChatLiveService chatLiveService,
+            StaffBookingLiveService staffBookingLiveService,
+            BookingPushService bookingPushService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.bookingRepository = bookingRepository;
+        this.messageRepository = messageRepository;
+        this.uploadRepository = uploadRepository;
+        this.branchRepository = branchRepository;
+        this.bookingStaffAccess = bookingStaffAccess;
+        this.chatLiveService = chatLiveService;
+        this.staffBookingLiveService = staffBookingLiveService;
+        this.bookingPushService = bookingPushService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
 
     @Value("${chat.audio.ffprobe:ffprobe}")
     String ffprobeCommand;
@@ -98,12 +121,17 @@ public class BookingChatService {
         return send(booking, "customer", customerUserId, request);
     }
 
-    @Transactional
+    /**
+     * tr: Auth + delivered kısa TX; SseEmitter TX dışında — stream Hikari tutmaz.
+     * en: Auth + delivered in a short TX; SseEmitter outside TX — stream does not hold Hikari.
+     */
     public SseEmitter ownerLive(Long customerUserId, String bookingKey) {
-        Booking booking = loadOwned(customerUserId, bookingKey);
-        SseEmitter emitter = chatLiveService.listen(booking.getId(), "customer");
-        markPeerDelivered(booking, "customer");
-        return emitter;
+        Long bookingId = transactionTemplate.execute(status -> {
+            Booking booking = loadOwned(customerUserId, bookingKey);
+            markPeerDelivered(booking, "customer");
+            return booking.getId();
+        });
+        return chatLiveService.listen(bookingId, "customer");
     }
 
     @Transactional
@@ -169,12 +197,17 @@ public class BookingChatService {
         return send(booking, "branch", userId, request);
     }
 
-    @Transactional
+    /**
+     * tr: Auth + delivered kısa TX; SseEmitter TX dışında — stream Hikari tutmaz.
+     * en: Auth + delivered in a short TX; SseEmitter outside TX — stream does not hold Hikari.
+     */
     public SseEmitter staffLive(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
-        Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-        SseEmitter emitter = chatLiveService.listen(booking.getId(), "branch");
-        markPeerDelivered(booking, "branch");
-        return emitter;
+        Long id = transactionTemplate.execute(status -> {
+            Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
+            markPeerDelivered(booking, "branch");
+            return booking.getId();
+        });
+        return chatLiveService.listen(id, "branch");
     }
 
     @Transactional
