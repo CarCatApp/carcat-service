@@ -60,6 +60,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -185,11 +186,9 @@ public class StaffBookingService {
                             scopePartner, board ? BOARD_STATUSES : statusesOf(wanted), pageable);
         }
         boolean newestDay = hiddenList || (!board && newestDayFirst(wanted));
+        long[] badges = inboxBadgeCounts(scopeBranch, scopePartner);
         return respond(result.getContent(), safePage, safeSize, timezone, acceptLanguage, newestDay,
-                countBranch(scopeBranch, scopePartner, PENDING_STATUSES),
-                countBranch(scopeBranch, scopePartner, CONFIRMED_STATUSES),
-                countBranch(scopeBranch, scopePartner, COMPLETED_STATUSES),
-                countBranch(scopeBranch, scopePartner, REJECTED_STATUSES),
+                badges[0], badges[1], badges[2], badges[3],
                 1);
     }
 
@@ -297,11 +296,29 @@ public class StaffBookingService {
         return booking.getId() == null ? Long.MAX_VALUE : booking.getId();
     }
 
-    private long countBranch(Long branchId, Long partnerId, List<String> statuses) {
-        if (branchId != null) {
-            return bookingRepository.countBranch(branchId, statuses);
+    /** pending, confirmed, completed, rejected — same buckets as the four former COUNT calls. */
+    private long[] inboxBadgeCounts(Long branchId, Long partnerId) {
+        List<Object[]> rows = branchId != null
+                ? bookingRepository.countBranchGroupedByStatus(branchId, BOARD_STATUSES)
+                : bookingRepository.countPartnerGroupedByStatus(partnerId, BOARD_STATUSES);
+        long pending = 0;
+        long confirmed = 0;
+        long completed = 0;
+        long rejected = 0;
+        for (Object[] row : rows) {
+            String status = row[0] == null ? "" : row[0].toString().trim().toLowerCase(Locale.ROOT);
+            long count = row[1] instanceof Number n ? n.longValue() : 0L;
+            if (PENDING_STATUSES.contains(status)) {
+                pending += count;
+            } else if (CONFIRMED_STATUSES.contains(status)) {
+                confirmed += count;
+            } else if (COMPLETED_STATUSES.contains(status)) {
+                completed += count;
+            } else if (REJECTED_STATUSES.contains(status)) {
+                rejected += count;
+            }
         }
-        return bookingRepository.countPartner(partnerId, statuses);
+        return new long[]{pending, confirmed, completed, rejected};
     }
 
     private BookingInboxResponse respond(List<Booking> rows, int page, int pageSize, String timezone,
@@ -317,11 +334,12 @@ public class StaffBookingService {
         String tz = timezone == null || timezone.isBlank() ? DEFAULT_TZ : timezone.trim();
         String lang = BookingMineService.langOf(acceptLanguage);
         Map<String, Long> brandIds = new HashMap<>();
+        Map<Long, Color> colorsById = colorsById(cars.values());
         List<BookingView> items = new ArrayList<>();
         for (Booking booking : rows) {
             items.add(toView(booking, keys.getOrDefault(booking.getId(), List.of()), tz, lang,
                     lines.getOrDefault(booking.getId(), List.of()), inspections.get(booking.getId()), brandIds,
-                    customerStatuses, customers, cars));
+                    customerStatuses, customers, cars, colorsById));
         }
         items.sort((left, right) -> byAppointment(left, right, newestDay));
         long total = pending + confirmed + completed + rejected;
@@ -494,8 +512,9 @@ public class StaffBookingService {
         java.util.Optional<BookingInspection> found = inspectionRepository.findByBooking_Id(bookingId);
         BookingInspection inspection = found == null ? null : found.orElse(null);
         List<Booking> one = List.of(booking);
+        Map<Long, Car> cars = carsById(one);
         return toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
-                customerStatusByVin(one), customersByUserId(one), carsById(one));
+                customerStatusByVin(one), customersByUserId(one), cars, colorsById(cars.values()));
     }
 
     /**
@@ -667,8 +686,9 @@ public class StaffBookingService {
         java.util.Optional<BookingInspection> found = inspectionRepository.findByBooking_Id(bookingId);
         BookingInspection inspection = found == null ? null : found.orElse(null);
         List<Booking> one = List.of(booking);
+        Map<Long, Car> cars = carsById(one);
         return toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
-                customerStatusByVin(one), customersByUserId(one), carsById(one));
+                customerStatusByVin(one), customersByUserId(one), cars, colorsById(cars.values()));
     }
 
     /**
@@ -820,7 +840,8 @@ public class StaffBookingService {
     private BookingView toView(Booking booking, List<String> keys, String timezone, String lang,
                                List<BookingIndividualLine> lines, BookingInspection inspection,
                                Map<String, Long> brandIds, Map<String, String> customerStatuses,
-                               Map<Long, Customer> customers, Map<Long, Car> cars) {
+                               Map<Long, Customer> customers, Map<Long, Car> cars,
+                               Map<Long, Color> colorsById) {
         Range range = booking.getRange();
         Calendar calendar = range == null ? null : range.getCalendar();
         String mode = range == null || range.getBookingMode() == null || range.getBookingMode().isBlank()
@@ -854,7 +875,7 @@ public class StaffBookingService {
                 .plateNumber(car == null ? null : PlateNumbers.format(car.getPlateNumber()))
                 .carBrand(rowBrand(booking, car))
                 .carModel(rowModel(booking, car))
-                .car(carPanel(booking, car, brandIds, lang))
+                .car(carPanel(booking, car, brandIds, lang, colorsById))
                 .cancelReasonCode(booking.getCancelReasonCode())
                 .cancelNote(BookingSystemNotes.resolve(booking.getCancelReasonCode(), booking.getCancelNote(), lang))
                 .serviceKeys(keys)
@@ -948,7 +969,12 @@ public class StaffBookingService {
      * en: Hover and row brand/model are the booking-time copy. When snap is present, live cars is not read.
      *     Only legacy rows with an empty snap fall back to live cars. Plate still comes from cars.
      */
-    private CarResponseForSlotPanel carPanel(Booking booking, Car car, Map<String, Long> brandIds, String lang) {
+    private CarResponseForSlotPanel carPanel(
+            Booking booking,
+            Car car,
+            Map<String, Long> brandIds,
+            String lang,
+            Map<Long, Color> colorsById) {
         if (car == null && !hasVehicleSnap(booking)) {
             return null;
         }
@@ -969,7 +995,7 @@ public class StaffBookingService {
                 .modelYear(snap ? booking.getCarModelYear() : (car == null ? null : car.getModelYear()))
                 .engineVolume(snap ? booking.getCarEngineVolume() : (car == null ? null : car.getEngineVolume()))
                 .mileage(snap ? booking.getCarMileage() : (car == null ? null : car.getMileage()))
-                .color(snap ? textOrNull(booking.getCarColor()) : colorName(car, lang))
+                .color(snap ? textOrNull(booking.getCarColor()) : colorName(car, lang, colorsById))
                 .build();
     }
 
@@ -1009,7 +1035,7 @@ public class StaffBookingService {
         return value != null && !value.isBlank();
     }
 
-    private String colorName(Car car, String lang) {
+    private String colorName(Car car, String lang, Map<Long, Color> colorsById) {
         if (car == null) {
             return null;
         }
@@ -1017,7 +1043,9 @@ public class StaffBookingService {
             String text = car.getIddaColor();
             return text == null || text.isBlank() ? null : text;
         }
-        Color color = colorRepository.findByColorId(car.getColorId());
+        Color color = colorsById != null
+                ? colorsById.get(car.getColorId())
+                : colorRepository.findByColorId(car.getColorId());
         if (color == null) {
             return null;
         }
@@ -1026,6 +1054,23 @@ public class StaffBookingService {
             return null;
         }
         return name;
+    }
+
+    private Map<Long, Color> colorsById(Collection<Car> cars) {
+        if (cars == null || cars.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> colorIds = new HashSet<>();
+        for (Car car : cars) {
+            if (car != null && car.getColorId() != null) {
+                colorIds.add(car.getColorId());
+            }
+        }
+        if (colorIds.isEmpty()) {
+            return Map.of();
+        }
+        return colorRepository.findByColorIdIn(colorIds).stream()
+                .collect(Collectors.toMap(Color::getColorId, c -> c, (a, b) -> a));
     }
 
     private Long brandId(String brandName, Map<String, Long> brandIds) {

@@ -256,7 +256,7 @@ class StaffBookingServiceTest {
         when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
         stubInbox(List.of(booking));
         when(bookingItemRepository.findByBooking_IdIn(List.of(1L))).thenReturn(List.of());
-        when(carRepository.findByCarId(15L)).thenReturn(car);
+        when(carRepository.findByCarIdIn(any())).thenReturn(List.of(car));
         when(brandRepository.findAllByBrandNameIgnoreCase("Mercedes")).thenReturn(List.of(
                 Brand.builder().brandId(42L).brandName("Mercedes").status("ACTIVE").isnew(".").build()));
 
@@ -299,7 +299,7 @@ class StaffBookingServiceTest {
         when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
         stubInbox(List.of(booking));
         when(bookingItemRepository.findByBooking_IdIn(List.of(1L))).thenReturn(List.of());
-        when(carRepository.findByCarId(15L)).thenReturn(car);
+        when(carRepository.findByCarIdIn(any())).thenReturn(List.of(car));
         when(brandRepository.findAllByBrandNameIgnoreCase("Toyota")).thenReturn(List.of(
                 Brand.builder().brandId(7L).brandName("Toyota").status("ACTIVE").isnew(".").build()));
 
@@ -348,7 +348,7 @@ class StaffBookingServiceTest {
         when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
         stubInbox(List.of(booking));
         when(bookingItemRepository.findByBooking_IdIn(List.of(1L))).thenReturn(List.of());
-        when(carRepository.findByCarId(15L)).thenReturn(car);
+        when(carRepository.findByCarIdIn(any())).thenReturn(List.of(car));
         when(brandRepository.findAllByBrandNameIgnoreCase("Toyota")).thenReturn(List.of(
                 Brand.builder().brandId(7L).brandName("Toyota").status("ACTIVE").isnew(".").build()));
 
@@ -374,14 +374,14 @@ class StaffBookingServiceTest {
         when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
         stubInbox(List.of(booking));
         when(bookingItemRepository.findByBooking_IdIn(List.of(1L))).thenReturn(List.of());
-        when(carRepository.findByCarId(15L)).thenReturn(car);
+        when(carRepository.findByCarIdIn(any())).thenReturn(List.of(car));
         when(brandRepository.findAllByBrandNameIgnoreCase("Mercedes")).thenReturn(List.of());
-        when(colorRepository.findByColorId(3L)).thenReturn(Color.builder()
+        when(colorRepository.findByColorIdIn(any())).thenReturn(List.of(Color.builder()
                 .colorId(3L)
                 .color("Green")
                 .az("Yaşıl")
                 .ru("Зелёный")
-                .build());
+                .build()));
 
         BookingInboxResponse out = service.inbox(9L, false, "pending", 7L, 1, 20, "Asia/Baku", "az");
 

@@ -17,9 +17,12 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Applies Hyper (partner) service history onto a car's percentages.
@@ -136,8 +139,16 @@ public class HyperPercentageSyncService {
                 : visits;
 
         List<Percentage> percentages = percentageRepository.findAllByCarId(car.getCarId());
+        Map<Long, ServiceEntity> servicesById = serviceEntityRepository.findAllById(
+                        percentages.stream()
+                                .map(Percentage::getServiceId)
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(ServiceEntity::getId, s -> s, (a, b) -> a));
+        List<Percentage> toSave = new ArrayList<>();
         for (Percentage percentage : percentages) {
-            String nameEn = resolveServiceNameEn(percentage);
+            String nameEn = resolveServiceNameEn(percentage, servicesById);
             if (!StringUtils.hasText(nameEn)) {
                 continue;
             }
@@ -206,24 +217,27 @@ public class HyperPercentageSyncService {
             if (!applyPartnerData(car, percentage, match, matchedRecordId)) {
                 continue;
             }
-            percentageRepository.save(percentage);
+            toSave.add(percentage);
             log.info("Synced percentage from Hyper | carId={}, nameEn={}, percentageId={}, recordId={}, forced={}",
                     car.getCarId(), nameEn, percentage.getId(), matchedRecordId, forceReapply);
         }
+        if (!toSave.isEmpty()) {
+            percentageRepository.saveAll(toSave);
+        }
     }
 
-    private String resolveServiceNameEn(Percentage percentage) {
+    private String resolveServiceNameEn(Percentage percentage, Map<Long, ServiceEntity> servicesById) {
         if (StringUtils.hasText(percentage.getServiceNameEn())) {
             return percentage.getServiceNameEn().trim();
         }
         if (percentage.getServiceId() == null) {
             return null;
         }
-        return serviceEntityRepository.findById(percentage.getServiceId())
-                .map(ServiceEntity::getNameEn)
-                .filter(StringUtils::hasText)
-                .map(String::trim)
-                .orElse(null);
+        ServiceEntity service = servicesById.get(percentage.getServiceId());
+        if (service == null || !StringUtils.hasText(service.getNameEn())) {
+            return null;
+        }
+        return service.getNameEn().trim();
     }
 
     private PartnerLineSnapshot toSnapshot(HyperServiceMatch match, Long intervalKm, Integer intervalMonth) {

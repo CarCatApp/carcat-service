@@ -30,6 +30,17 @@ public interface VisitRepository extends JpaRepository<Visit, Long> {
      */
     List<Visit> findByCar_CarIdOrderByLastServiceDateDescIdDesc(Long carId);
 
+    /**
+     * tr: carlist backfill — birden fazla araç ziyareti tek SELECT (car join-fetch; OSIV kapalı).
+     * en: carlist backfill — visits for many cars in one SELECT (join-fetch car; OSIV off).
+     */
+    @Query("""
+            SELECT v FROM Visit v JOIN FETCH v.car c
+            WHERE c.carId IN :carIds
+            ORDER BY c.carId ASC, v.lastServiceDate DESC, v.id DESC
+            """)
+    List<Visit> findByCar_CarIdInOrderByLastServiceDateDescIdDesc(@Param("carIds") Collection<Long> carIds);
+
     /** tr: Aracın ziyaretlerini servis satırlarıyla birlikte tarihe göre azalan sırada listeler. / en: Lists a car's visits with service lines, ordered by last service date descending. */
     /** Eager-fetch services; parts loaded via {@link org.hibernate.annotations.BatchSize} (Hibernate cannot join-fetch two List bags). */
     @EntityGraph(attributePaths = {"services"})

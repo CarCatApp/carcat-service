@@ -1543,6 +1543,8 @@ public class CarServiceImpl implements CarService {
             }
             log.info("[addCar] car saved | carId={}, vin={}", newCar.getCarId(), newCar.getVin());
 
+            List<Percentage> percentagesToCreate = new ArrayList<>(templateServices.size());
+            List<CustomerServiceRecord> csrToCreate = new ArrayList<>(templateServices.size());
             for (ServiceEntity serviceEntity : templateServices) {
                 if (serviceEntity == null) {
                     throwAddCarFailure(logUserId,
@@ -1556,7 +1558,7 @@ public class CarServiceImpl implements CarService {
                             new ResourceNotFoundException(MessagesLangValues.TEMPLATE_NOT_FOUND.getMessageByLang(acceptLanguage)));
                 }
 
-                Percentage percentage = Percentage.builder()
+                percentagesToCreate.add(Percentage.builder()
                         .intervalKm(serviceEntity.getIntervalKm())
                         .intervalMonth(serviceEntity.getIntervalMonth())
                         .serviceName(serviceEntity.getServiceName())
@@ -1568,10 +1570,9 @@ public class CarServiceImpl implements CarService {
                         .important(serviceEntity.isImportant())
                         .status(PercentageStatus.CREATED.name())
                         .carId(newCar.getCarId())
-                        .build();
-                percentageRepository.save(percentage);
+                        .build());
 
-                CustomerServiceRecord customerServiceRecord = CustomerServiceRecord.builder()
+                csrToCreate.add(CustomerServiceRecord.builder()
                         .serviceName(serviceEntity.getServiceName())
                         .serviceNameAz(serviceEntity.getNameAz())
                         .serviceNameEn(serviceEntity.getNameEn())
@@ -1579,9 +1580,10 @@ public class CarServiceImpl implements CarService {
                         .actionType(serviceEntity.getActionType())
                         .serviceId(serviceEntity.getId())
                         .car(newCar)
-                        .build();
-                customerServiceRecordRepository.save(customerServiceRecord);
+                        .build());
             }
+            percentageRepository.saveAll(percentagesToCreate);
+            customerServiceRecordRepository.saveAll(csrToCreate);
             log.info("[addCar] PASS all service records created | count={}", templateServices.size());
             kiaPercentageProfileService.bootstrapAfterAdd(newCar);
 
@@ -2226,14 +2228,32 @@ public class CarServiceImpl implements CarService {
      *     This loader puts the fresh JSON; it does not evict.
      */
     private void backfillServicedBranchIds(List<Car> cars) {
-        for (Car car : cars) {
-            if (car.getServicedBranchIds() != null || !visitRepository.existsByCar(car)) {
+        List<Car> needs = cars.stream()
+                .filter(car -> car.getServicedBranchIds() == null && car.getCarId() != null)
+                .toList();
+        if (needs.isEmpty()) {
+            return;
+        }
+        Set<Long> carIds = needs.stream().map(Car::getCarId).collect(Collectors.toSet());
+        Map<Long, List<Visit>> visitsByCarId = new HashMap<>();
+        for (Visit visit : visitRepository.findByCar_CarIdInOrderByLastServiceDateDescIdDesc(carIds)) {
+            if (visit.getCar() == null || visit.getCar().getCarId() == null) {
                 continue;
             }
-            List<Visit> visits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car);
-            if (ServicedBadgeIds.applyIfChanged(car, visits)) {
-                carRepository.save(car);
+            visitsByCarId.computeIfAbsent(visit.getCar().getCarId(), id -> new ArrayList<>()).add(visit);
+        }
+        List<Car> toSave = new ArrayList<>();
+        for (Car car : needs) {
+            List<Visit> visits = visitsByCarId.get(car.getCarId());
+            if (visits == null || visits.isEmpty()) {
+                continue;
             }
+            if (ServicedBadgeIds.applyIfChanged(car, visits)) {
+                toSave.add(car);
+            }
+        }
+        if (!toSave.isEmpty()) {
+            carRepository.saveAll(toSave);
         }
     }
 

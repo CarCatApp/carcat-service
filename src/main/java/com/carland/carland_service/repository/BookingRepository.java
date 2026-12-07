@@ -307,6 +307,29 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
             """)
     long countPartner(@Param("partnerId") Long partnerId, @Param("statuses") Collection<String> statuses);
 
+    /** tr: Inbox badge sayaçları — 4 COUNT yerine tek GROUP BY. / en: Inbox badge counts — one GROUP BY instead of 4 COUNTs. */
+    @Query("""
+            select b.status, count(b) from Booking b
+            where b.branch.id = :branchId
+              and b.status in :statuses
+              and (b.staffHidden is null or b.staffHidden = false)
+            group by b.status
+            """)
+    List<Object[]> countBranchGroupedByStatus(
+            @Param("branchId") Long branchId,
+            @Param("statuses") Collection<String> statuses);
+
+    @Query("""
+            select b.status, count(b) from Booking b
+            where b.branch.partner.id = :partnerId
+              and b.status in :statuses
+              and (b.staffHidden is null or b.staffHidden = false)
+            group by b.status
+            """)
+    List<Object[]> countPartnerGroupedByStatus(
+            @Param("partnerId") Long partnerId,
+            @Param("statuses") Collection<String> statuses);
+
     /**
      * tr: Şube siyahısından gizlədilmiş sətirlər. Status eyni qalır.
      * en: Rows hidden from the branch list. Status stays the same.
