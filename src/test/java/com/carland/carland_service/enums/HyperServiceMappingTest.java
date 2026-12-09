@@ -4,6 +4,7 @@ import com.carland.carland_service.service.technicalprofile.MaintenanceItemNames
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HyperServiceMappingTest {
 
@@ -25,5 +26,13 @@ class HyperServiceMappingTest {
         assertEquals("Transmission fluid", HyperServiceMapping.toNameEn("TRANSMISSION_FLUID").orElseThrow());
         assertEquals("Automatic transmission fluid & filter (AT4)",
                 HyperServiceMapping.toNameEn("TRANSMISSION_AT4").orElseThrow());
+    }
+
+    @Test
+    void wheelBalancingHyperCodeMatchesBothTemplateNameSpellings() {
+        assertTrue(HyperServiceMapping.matches("WHEEL_BALANCING", "Wheel balancing & rotation"));
+        assertTrue(HyperServiceMapping.matches("WHEEL_BALANCING", "Wheel balancing&rotation"));
+        assertTrue(HyperServiceMapping.matches("WHEEL_BALANCING_COMPACT", "Wheel balancing & rotation"));
+        assertTrue(HyperServiceMapping.matches("WHEEL_BALANCING_COMPACT", "Wheel balancing&rotation"));
     }
 }

@@ -42,8 +42,9 @@ public enum HyperServiceMapping {
     TYRES("Tyres", "Tires", "TYRES", "TIRES"),
     VAPORISER_SERVICE("Vaporiser service", "VAPORISER_SERVICE"),
     WHEEL_ALIGNMENT("Wheel alignment", "WHEEL_ALIGNMENT"),
-    WHEEL_BALANCING("Wheel balancing & rotation", "WHEEL_BALANCING"),
-    WHEEL_BALANCING_COMPACT("Wheel balancing&rotation", "Wheel balancing & rotation", "WHEEL_BALANCING_COMPACT");
+    WHEEL_BALANCING("Wheel balancing & rotation", "WHEEL_BALANCING", "WHEEL_BALANCING_COMPACT"),
+    /** DB template {@code name_en} without spaces around {@code &}; same Hyper codes as {@link #WHEEL_BALANCING}. */
+    WHEEL_BALANCING_COMPACT("Wheel balancing&rotation", "WHEEL_BALANCING", "WHEEL_BALANCING_COMPACT", "Wheel balancing & rotation");
 
     /** Canonical {@code services.name_en} (exact DB value). */
     private final String nameEn;
