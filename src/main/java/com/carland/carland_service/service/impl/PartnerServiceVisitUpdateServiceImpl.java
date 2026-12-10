@@ -37,8 +37,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * tr: Partner webhook'undan gelen MEVCUT servis ziyareti güncellemelerini işleyen servistir; ziyareti
@@ -131,7 +134,10 @@ public class PartnerServiceVisitUpdateServiceImpl implements PartnerServiceVisit
         if (changed) {
             visitWebhookSupport.recalculateAllTimeCost(car);
             visitRepository.findWithDetailsByCarIdAndHyperRecordId(car.getCarId(), recordId)
-                    .ifPresent(freshVisit -> hyperPercentageSyncService.syncFromVisit(car, freshVisit));
+                    .ifPresent(freshVisit -> {
+                        hyperPercentageSyncService.syncFromVisit(car, freshVisit);
+                        hyperPercentageSyncService.reconcileRemovedServices(car, freshVisit);
+                    });
             commissionLedgerService.refreshVin(car.getVin());
             result.setMessage("Visit and service lines updated");
         } else {
@@ -242,7 +248,35 @@ public class PartnerServiceVisitUpdateServiceImpl implements PartnerServiceVisit
                     .updated(lineChanged)
                     .build());
         }
+        updated += removeLinesMissingFromPayload(visit, item);
         return updated;
+    }
+
+    /**
+     * tr: Bu PUT'ta gelmeyen servis kodlarını ziyaretten düşürür. Gelen kod hâlâ duruyorsa
+     *     satır kalır; Hyper aynı hizmeti yeni kodla yolladıysa eski kod silinir, yeni kod eklenmiş olur.
+     * en: Drops service codes absent from this PUT. A code still present is kept; when Hyper
+     *     resends the same service under a new code, the old code is removed and the new one was added.
+     */
+    static int removeLinesMissingFromPayload(Visit visit, VisitHistoryItemResponse item) {
+        if (visit.getServices() == null || item.getServices() == null) {
+            return 0;
+        }
+        Set<Integer> incomingCodes = new HashSet<>();
+        for (VisitServiceLineResponse lineRequest : item.getServices()) {
+            incomingCodes.add(lineRequest.getServiceCode());
+        }
+        int removed = 0;
+        Iterator<VisitServiceLine> lines = visit.getServices().iterator();
+        while (lines.hasNext()) {
+            VisitServiceLine line = lines.next();
+            if (incomingCodes.contains(line.getServiceCode())) {
+                continue;
+            }
+            lines.remove();
+            removed++;
+        }
+        return removed;
     }
 
     /**

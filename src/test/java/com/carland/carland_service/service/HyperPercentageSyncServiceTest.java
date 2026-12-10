@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -196,6 +197,92 @@ class HyperPercentageSyncServiceTest {
         assertEquals(95_048, percentage.getLastServiceKm());
         assertEquals(105_048, percentage.getNextServiceKm());
         assertEquals(LocalDate.of(2027, 5, 16), percentage.getNextServiceDate());
+    }
+
+    @Test
+    void removedServiceFallsBackToTheOlderVisit() {
+        Percentage percentage = panelPercentage(LocalDate.of(2026, 8, 27), 18_200);
+        percentage.setPartnerRecordId("22825");
+        when(percentageRepository.findAllByCarId(5L)).thenReturn(List.of(percentage));
+        Visit current = hyperVisit(2L, 22825L, LocalDate.of(2026, 8, 27), 18_200);
+        current.getServices().clear();
+        Visit older = hyperVisit(1L, 100L, LocalDate.of(2026, 1, 1), 8_000);
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenReturn(List.of(current, older));
+
+        service.reconcileRemovedServices(car, current);
+
+        verify(percentageRepository).saveAll(List.of(percentage));
+        assertEquals(8_000, percentage.getLastServiceKm());
+        assertEquals(LocalDate.of(2026, 1, 1), percentage.getLastServiceDate());
+        assertEquals("100", percentage.getPartnerRecordId());
+        assertEquals(PercentageStatus.EDITED_BY_PARTNER.name(), percentage.getStatus());
+    }
+
+    @Test
+    void removedServiceClearsTheCardWhenThisVisitWasTheOnlyOne() {
+        Percentage percentage = panelPercentage(LocalDate.of(2026, 8, 27), 18_200);
+        percentage.setPartnerRecordId("22825");
+        percentage.setNextServiceKm(28_200);
+        percentage.setKmPercentage(40);
+        when(percentageRepository.findAllByCarId(5L)).thenReturn(List.of(percentage));
+        Visit current = hyperVisit(2L, 22825L, LocalDate.of(2026, 8, 27), 18_200);
+        current.getServices().clear();
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car)).thenReturn(List.of(current));
+
+        service.reconcileRemovedServices(car, current);
+
+        verify(percentageRepository).saveAll(List.of(percentage));
+        assertEquals(PercentageStatus.CREATED.name(), percentage.getStatus());
+        assertNull(percentage.getLastServiceKm());
+        assertNull(percentage.getNextServiceKm());
+        assertNull(percentage.getPartnerRecordId());
+        assertNull(percentage.getKmPercentage());
+    }
+
+    @Test
+    void removedServiceLeavesACardWrittenByANewerVisit() {
+        Percentage percentage = panelPercentage(LocalDate.of(2026, 11, 1), 20_000);
+        percentage.setPartnerRecordId("30000");
+        when(percentageRepository.findAllByCarId(5L)).thenReturn(List.of(percentage));
+        Visit current = hyperVisit(2L, 22825L, LocalDate.of(2026, 8, 27), 18_200);
+        current.getServices().clear();
+
+        service.reconcileRemovedServices(car, current);
+
+        verify(percentageRepository, never()).saveAll(any());
+        assertEquals(20_000, percentage.getLastServiceKm());
+        assertEquals("30000", percentage.getPartnerRecordId());
+    }
+
+    @Test
+    void removedServiceLeavesACustomerEdit() {
+        Percentage percentage = customerEditedPercentage(
+                LocalDate.of(2026, 8, 27), 18_200, 30_000, LocalDate.of(2027, 1, 1));
+        percentage.setPartnerRecordId("22825");
+        when(percentageRepository.findAllByCarId(5L)).thenReturn(List.of(percentage));
+        Visit current = hyperVisit(2L, 22825L, LocalDate.of(2026, 8, 27), 18_200);
+        current.getServices().clear();
+
+        service.reconcileRemovedServices(car, current);
+
+        verify(percentageRepository, never()).saveAll(any());
+        assertEquals(PercentageStatus.EDITED_BY_CUSTOMER.name(), percentage.getStatus());
+        assertEquals(18_200, percentage.getLastServiceKm());
+    }
+
+    @Test
+    void serviceStillListedUnderANewCodeIsNotCleared() {
+        Percentage percentage = panelPercentage(LocalDate.of(2026, 8, 27), 18_200);
+        percentage.setPartnerRecordId("22825");
+        when(percentageRepository.findAllByCarId(5L)).thenReturn(List.of(percentage));
+        Visit current = hyperVisit(2L, 22825L, LocalDate.of(2026, 8, 27), 18_200);
+        current.getServices().get(0).setServiceCode(99);
+
+        service.reconcileRemovedServices(car, current);
+
+        verify(percentageRepository, never()).saveAll(any());
+        assertEquals(18_200, percentage.getLastServiceKm());
+        assertEquals("22825", percentage.getPartnerRecordId());
     }
 
     private Percentage customerEditedPercentage(LocalDate lastDate, int lastKm, int nextKm, LocalDate nextDate) {

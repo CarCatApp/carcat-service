@@ -31,4 +31,8 @@ public class StaffChatThreadView {
     /** Önizleme metni; boş olabilir (medya). */
     String lastMessageText;
     long unreadCount;
+    /** Aktif rezervasyon yoksa null. */
+    StaffChatBookingContext booking;
+    /** Gösterilenin dışında, aynı müşterinin bu şubedeki aktif rezervasyon sayısı. */
+    int otherActiveBookings;
 }

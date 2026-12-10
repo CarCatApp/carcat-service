@@ -85,12 +85,12 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
      * Hyper GET/webhook {@code branchId} doluysa {@code visits.branch_id} o değerdir.
      * Eski satırda kolon boşsa dealer yedeği: Xəqani Express 13, Babək Ekspress 10, diğer Hyper yazısı 10.
      * Detailed panel ziyareti tamamlamada yazılan {@code branch_id} ile döner.
-     * history:v2 TTL geçici olarak 2 dakika ({@code RedisCacheService#HISTORY_V2_TEMPORARY_TTL}).
+     * history:v2 7 gün ({@code RedisCacheService}). Webhook PUT gelmezse Hyper'a bu süreden önce gidilmez.
      * A Hyper GET/webhook {@code branchId} is stored on {@code visits.branch_id}.
      * An old row with an empty column still uses the dealer fallback:
      * Xəqani Express 13, Babək Ekspress 10, any other Hyper text 10.
      * A detailed panel visit returns the {@code branch_id} stored at completion.
-     * history:v2 TTL is temporarily 2 minutes.
+     * history:v2 lives 7 days. Hyper is not called again before that unless a webhook PUT arrives.
      */
     private static final long HYPER_TEMPORARY_BRANCH_ID = ServicedBadgeIds.HYPER_TEMPORARY_BRANCH_ID;
 

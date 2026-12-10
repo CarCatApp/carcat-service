@@ -79,6 +79,7 @@ public class BookingChatService {
     private final BookingChatLiveService chatLiveService;
     private final StaffBookingLiveService staffBookingLiveService;
     private final BookingPushService bookingPushService;
+    private final StaffChatBookingContextLoader chatBookingContextLoader;
     private final TransactionTemplate transactionTemplate;
 
     public BookingChatService(
@@ -90,6 +91,7 @@ public class BookingChatService {
             BookingChatLiveService chatLiveService,
             StaffBookingLiveService staffBookingLiveService,
             BookingPushService bookingPushService,
+            StaffChatBookingContextLoader chatBookingContextLoader,
             PlatformTransactionManager transactionManager
     ) {
         this.bookingRepository = bookingRepository;
@@ -100,6 +102,7 @@ public class BookingChatService {
         this.chatLiveService = chatLiveService;
         this.staffBookingLiveService = staffBookingLiveService;
         this.bookingPushService = bookingPushService;
+        this.chatBookingContextLoader = chatBookingContextLoader;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -177,6 +180,7 @@ public class BookingChatService {
                 .map(this::toThreadView)
                 .sorted(this::compareThreads)
                 .toList();
+        chatBookingContextLoader.attach(resolved, threads);
         return StaffChatInboxResponse.builder()
                 .threads(threads)
                 .branches(branches)
@@ -492,7 +496,7 @@ public class BookingChatService {
         ChatMessageView view = toView(row);
         chatLiveService.publishNewMessageAfterCommit(booking.getId(), view);
         Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
-        staffBookingLiveService.publishChatAfterCommit(branchId, booking.getId(), fromRole);
+        notifyDock(booking, branchId, fromRole);
         if (peerOnline) {
             chatLiveService.publishDelivery(
                     booking.getId(), row.getClientMessageId(), String.valueOf(row.getId()), "delivered");
@@ -552,6 +556,17 @@ public class BookingChatService {
             Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
             staffBookingLiveService.publishChatAfterCommit(branchId, booking.getId(), "seen");
         }
+    }
+
+    private void notifyDock(Booking booking, Long branchId, String fromRole) {
+        StaffChatBookingContextLoader.Snapshot snapshot = chatBookingContextLoader.snapshot(
+                branchId, booking.getCustomerUserId(), booking.getId());
+        staffBookingLiveService.publishChatAfterCommit(
+                branchId,
+                booking.getId(),
+                fromRole,
+                snapshot.booking(),
+                snapshot.otherActiveBookings());
     }
 
     private Long resolveChatBranch(BookingStaff staff, Long branchId, String acceptLanguage) {

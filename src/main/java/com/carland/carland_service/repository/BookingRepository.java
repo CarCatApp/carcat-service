@@ -1,5 +1,6 @@
 package com.carland.carland_service.repository;
 
+import com.carland.carland_service.dto.booking.ChatActiveBooking;
 import com.carland.carland_service.entity.Booking;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -632,4 +633,23 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
             @Param("statuses") Collection<String> statuses,
             @Param("from") OffsetDateTime from,
             @Param("to") OffsetDateTime to);
+
+    /**
+     * tr: Sohbet bağlamı. Yalnız bu şubenin, bu müşterilerin, verilen durumlardaki rezervasyonları.
+     * en: Chat context. Only this branch, these customers, and the given statuses.
+     */
+    @Query("""
+            select new com.carland.carland_service.dto.booking.ChatActiveBooking(
+                b.id, b.ref, b.status, b.customerUserId, b.packageName,
+                b.carBrand, b.carModel, b.carId, r.start)
+            from Booking b
+            join b.range r
+            where b.branch.id = :branchId
+              and b.customerUserId in :customerIds
+              and lower(b.status) in :statuses
+            """)
+    List<ChatActiveBooking> findActiveForChat(
+            @Param("branchId") Long branchId,
+            @Param("customerIds") Collection<Long> customerIds,
+            @Param("statuses") Collection<String> statuses);
 }

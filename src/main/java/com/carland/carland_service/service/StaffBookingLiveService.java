@@ -1,6 +1,7 @@
 package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.StaffBookingArrival;
+import com.carland.carland_service.dto.booking.StaffChatBookingContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -92,6 +93,19 @@ public class StaffBookingLiveService {
      * en: Notifies the branch chat dock. fromRole=customer plays the sound; branch and seen only refresh the list.
      */
     public void publishChatAfterCommit(Long branchId, Long bookingId, String fromRole) {
+        publishChatAfterCommit(branchId, bookingId, fromRole, null, 0);
+    }
+
+    /**
+     * tr: Şube sohbet kutusuna haber. booking null ise aktif rezervasyon yok.
+     * en: Notifies the branch chat dock. booking is null when no active booking exists.
+     */
+    public void publishChatAfterCommit(
+            Long branchId,
+            Long bookingId,
+            String fromRole,
+            StaffChatBookingContext booking,
+            int otherActiveBookings) {
         if (branchId == null || bookingId == null) {
             return;
         }
@@ -99,6 +113,8 @@ public class StaffBookingLiveService {
         payload.put("branchId", branchId);
         payload.put("bookingId", bookingId);
         payload.put("fromRole", fromRole == null ? "" : fromRole);
+        payload.put("booking", booking);
+        payload.put("otherActiveBookings", otherActiveBookings);
         afterCommit(() -> deliverEvent(branchId, "chat", payload));
     }
 

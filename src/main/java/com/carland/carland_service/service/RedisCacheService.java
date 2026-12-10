@@ -41,18 +41,16 @@ public class RedisCacheService {
     private static final Duration CATALOG_TTL = Duration.ofDays(30);
 
     /**
-     * GEÇİCİ. history:v2 normalde süresiz ({@code putJson} ttl = null).
-     * Eski JSON'da branch alanları yok. Yazım 2 dakika; süresiz veya daha uzun anahtar
-     * ilk okumada 2 dakikaya kesilir, sonraki okuma pencereyi uzatmaz.
-     * Süre bitince miss, yeni gövde yine 2 dakika yazılır. Branch alanları prod'da görününce
-     * bunu sil, {@code putJson} ttl'ini null yap, {@link #capHistoryV2Ttl} çağrısını kaldır.
-     * TEMPORARY. history:v2 is normally persistent. Writes live 2 minutes. A persistent key
-     * or one with a longer TTL is cut to 2 minutes on the first read. Later reads do not
-     * extend that window. After it dies the miss stores the new body for 2 minutes.
-     * When the branch fields show in prod, delete this, pass null to {@code putJson}, and remove
-     * the {@link #capHistoryV2Ttl} call.
+     * history:v2 7 gün yaşar. Webhook POST/PUT anahtarı commit sonrası siler; o zaman bir sonraki
+     * geçmiş isteği Hyper'a gider. PUT gelmezse ekran en fazla 7 gün eski kalır. Süre bitince
+     * miss yeni gövdeyi yine 7 gün yazar. Süresiz veya 7 günden uzun anahtar ilk okumada 7 güne
+     * kesilir. Pencere içindeki okuma süreyi uzatmaz.
+     * history:v2 lives 7 days. Webhook POST/PUT drops the key after commit, so the next history
+     * read goes to Hyper. Without a PUT the screen can stay stale for up to 7 days. After expiry
+     * the miss stores the new body for another 7 days. A persistent key, or one living longer
+     * than 7 days, is cut to 7 days on the first read. Reads inside the window do not extend it.
      */
-    private static final Duration HISTORY_V2_TEMPORARY_TTL = Duration.ofMinutes(2);
+    private static final Duration HISTORY_V2_TTL = Duration.ofDays(7);
 
     private final StringRedisTemplate stringRedisTemplate;
     @Qualifier("redisBytesTemplate")
@@ -296,23 +294,23 @@ public class RedisCacheService {
             return hit;
         }
         VisitHistoryResponse loaded = loader.get();
-        putJson(key, loaded, HISTORY_V2_TEMPORARY_TTL);
+        putJson(key, loaded, HISTORY_V2_TTL);
         return loaded;
     }
 
     /**
-     * GEÇİCİ. Süresiz veya 2 dakikadan uzun history:v2 anahtarı kod TTL'ini kendiliğinden almaz.
-     * İlk okumada 2 dakika EXPIRE konur; kalan süre zaten 2 dakika veya kısaysa dokunulmaz.
-     * TEMPORARY. A persistent history:v2 key, or one living longer than 2 minutes, does not
-     * pick up the shorter TTL by itself. The first read sets a 2 minute EXPIRE.
-     * A remaining TTL already at or under 2 minutes is left alone.
+     * Süresiz veya 7 günden uzun history:v2 anahtarı kod TTL'ini kendiliğinden almaz.
+     * İlk okumada 7 gün EXPIRE konur; kalan süre zaten 7 gün veya kısaysa dokunulmaz.
+     * A persistent history:v2 key, or one living longer than 7 days, does not pick up
+     * the cap by itself. The first read sets a 7 day EXPIRE.
+     * A remaining TTL already at or under 7 days is left alone.
      */
     private void capHistoryV2Ttl(String key) {
         try {
             Long ttlSeconds = stringRedisTemplate.getExpire(key);
-            long capSeconds = HISTORY_V2_TEMPORARY_TTL.toSeconds();
+            long capSeconds = HISTORY_V2_TTL.toSeconds();
             if (ttlSeconds == null || ttlSeconds < 0 || ttlSeconds > capSeconds) {
-                stringRedisTemplate.expire(key, HISTORY_V2_TEMPORARY_TTL);
+                stringRedisTemplate.expire(key, HISTORY_V2_TTL);
             }
         } catch (Exception ex) {
             log.warn("REDIS_EXPIRE_FAIL {} | {}", key, ex.getMessage());

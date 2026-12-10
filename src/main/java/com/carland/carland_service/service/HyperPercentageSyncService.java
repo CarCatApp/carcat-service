@@ -87,6 +87,93 @@ public class HyperPercentageSyncService {
     }
 
     /**
+     * tr: Bu ziyaret bir hizmeti artık taşımıyorsa ve kartı en son bu ziyaret yazdıysa kartı düzeltir.
+     *     Arabada daha eski bir ziyaret aynı hizmeti tutuyorsa kart oraya iner. Tek kayıt buysa kart
+     *     CREATED olur. Müşterinin elle düzeltmesi ve başka ziyaretin yazdığı kart durur.
+     *     Hizmet yeni servis koduyla hâlâ listedeyse bu bir silme sayılmaz.
+     * en: When this visit no longer carries a service and it was the visit that last wrote the card,
+     *     the card is corrected. An older visit that still has the service takes the card. If this was
+     *     the only record, the card returns to CREATED. A customer edit and a card written by another
+     *     visit stay. A service still listed under a new service code is not a removal.
+     */
+    public void reconcileRemovedServices(Car car, Visit visit) {
+        if (car == null || visit == null || visit.getHyperRecordId() == null) {
+            return;
+        }
+        String recordId = String.valueOf(visit.getHyperRecordId());
+        List<Percentage> percentages = percentageRepository.findAllByCarId(car.getCarId());
+        if (percentages.isEmpty()) {
+            return;
+        }
+        Map<Long, ServiceEntity> servicesById = serviceEntityRepository.findAllById(
+                        percentages.stream()
+                                .map(Percentage::getServiceId)
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(ServiceEntity::getId, s -> s, (a, b) -> a));
+        List<Visit> otherVisits = visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car).stream()
+                .filter(candidate -> !recordId.equals(recordIdOf(candidate)))
+                .toList();
+        List<Percentage> toSave = new ArrayList<>();
+        for (Percentage percentage : percentages) {
+            String nameEn = resolveServiceNameEn(percentage, servicesById);
+            if (!StringUtils.hasText(nameEn)) {
+                continue;
+            }
+            if (visitHasService(visit, nameEn)) {
+                continue;
+            }
+            if (!recordId.equals(percentage.getPartnerRecordId())) {
+                continue;
+            }
+            PercentageStatus current = PercentageStatus.fromStored(percentage.getStatus());
+            if (current == PercentageStatus.EDITED_BY_CUSTOMER || current == PercentageStatus.DEACTIVATED) {
+                continue;
+            }
+            Optional<HyperServiceMatch> older = findLatestMatch(nameEn, otherVisits).filter(this::hasUsableData);
+            if (older.isPresent()) {
+                HyperServiceMatch match = older.get();
+                if (applyPartnerData(car, percentage, match, recordIdOf(match.visit()))) {
+                    toSave.add(percentage);
+                }
+                continue;
+            }
+            clearPartnerWrite(percentage);
+            toSave.add(percentage);
+        }
+        if (!toSave.isEmpty()) {
+            percentageRepository.saveAll(toSave);
+        }
+    }
+
+    private boolean visitHasService(Visit visit, String nameEn) {
+        if (visit.getServices() == null) {
+            return false;
+        }
+        for (VisitServiceLine line : visit.getServices()) {
+            if (HyperServiceMapping.matches(line.getUniversalServiceId(), nameEn)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void clearPartnerWrite(Percentage percentage) {
+        percentage.setLastServiceDate(null);
+        percentage.setLastServiceKm(null);
+        percentage.setNextServiceDate(null);
+        percentage.setNextServiceKm(null);
+        percentage.setRemainingKm(null);
+        percentage.setRemainingMonths(null);
+        percentage.setKmPercentage(null);
+        percentage.setMonthPercentage(null);
+        percentage.setPartnerRecordId(null);
+        percentage.setLastPartnerSyncAt(null);
+        percentage.setStatus(PercentageStatus.CREATED.name());
+    }
+
+    /**
      * Read-only: best matching partner visit line for list display (CREATED percentages).
      *
      * tr: Salt-okunur: liste görünümü için (CREATED durumundaki yüzdeler) servise en iyi eşleşen

@@ -15,7 +15,7 @@ Admin HTML **Redis kullanmaz** (DB). Mobil liste ve servis geçmişi **kullanır
 |---|---|---|---|
 | `carlist:{userId}:{lang}` | `GET /get/list/by/user` | **yok** | Bütün arabalar: model, km, plaka, `allTimeCost`, … |
 | `history:v1:{VIN}:{lang}` | eski history | **yok** | Hyper/DB geçmiş |
-| `history:v2:{VIN}:{lang}` | `.../service-history/v2` | **yok** | Visit listesi |
+| `history:v2:{VIN}:{lang}` | `.../service-history/v2` | **7 gün** | Visit listesi |
 | `photo:car:{carId}` + `:bytes`/`:type` | araç foto | 1s | |
 | `photo:user:{userId}` + aynı | profil foto | 1s | |
 | `catalog:*` | marka/model/renk/… | 30g | Kullanıcı arabası **değil** |
@@ -52,7 +52,7 @@ Ekranda değişen her alan hangi GET’ten geliyorsa onu sil.
 
 Bugün `editCarDetails` zaten `evictCarListAfterCommit(userIdHeader)` çağırır. App update + hâlâ eski model = log’da `REDIS_HIT carlist` (evict kaçtı) veya HIT yok = telefon. SQL update = Spring evict yok, sen `DEL`.
 
-Hyper geçmişi: `history:*` TTL yok. Miss olmayınca Hyper’a gidilmez. Visit değişti / ilk snapshot dondu → `evictHistory(vin)` veya webhook’un `evictCarAndHistory`. Yeni `history` key’i koyuyorsan TTL veya zorunlu evict olmadan koyma.
+Hyper geçmişi: `history:v1` TTL yok. `history:v2` 7 gün (`HISTORY_V2_TTL`). Webhook POST/PUT `evictCarAndHistory` ile anahtarı hemen siler. PUT yoksa süre dolunca bir sonraki geçmiş isteği Hyper’dan bir kez yeniler. Süresiz veya 7 günden uzun anahtar ilk okumada 7 güne kesilir. Yeni `history` key’i koyuyorsan TTL veya zorunlu evict olmadan koyma.
 
 ## Elle müdahale (prod)
 
