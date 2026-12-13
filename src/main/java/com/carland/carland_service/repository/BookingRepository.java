@@ -635,6 +635,26 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
             @Param("to") OffsetDateTime to);
 
     /**
+     * tr: Hyper şöbəsində pəncərədə tamamlanmış bronlar.
+     * en: Bookings completed at a Hyper branch inside the window.
+     */
+    @Query("""
+            select b from Booking b
+            join fetch b.branch br
+            join fetch br.partner p
+            where b.status = :status
+              and b.completedTime >= :from
+              and b.completedTime < :to
+              and p.id = :partnerId
+            order by b.completedTime asc, b.id asc
+            """)
+    List<Booking> findCompletedForPartnerBetween(
+            @Param("status") String status,
+            @Param("from") OffsetDateTime from,
+            @Param("to") OffsetDateTime to,
+            @Param("partnerId") Long partnerId);
+
+    /**
      * tr: Sohbet bağlamı. Yalnız bu şubenin, bu müşterilerin, verilen durumlardaki rezervasyonları.
      * en: Chat context. Only this branch, these customers, and the given statuses.
      */

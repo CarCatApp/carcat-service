@@ -88,7 +88,7 @@ public class PartnerServiceVisitIngestServiceImpl implements PartnerServiceVisit
         }
 
         hyperWebhookCarMetadataApplier.apply(car, request);
-        return ingestVisits(car, HyperWebhookIngestMapper.toIngestRequest(request, partner), partner);
+        return ingestVisits(car, HyperWebhookIngestMapper.toIngestRequest(request, partner), partner, request.getPlate());
     }
 
     /**
@@ -98,7 +98,7 @@ public class PartnerServiceVisitIngestServiceImpl implements PartnerServiceVisit
      * en: Processes the visit list one by one: asserts each visit is new via the guard (throws on
      *     duplicates), maps and persists them; then triggers total-cost, partner-list and percentage sync.
      */
-    private PartnerNewServiceVisitResult ingestVisits(Car car, VisitHistoryResponse request, Partner partner) {
+    private PartnerNewServiceVisitResult ingestVisits(Car car, VisitHistoryResponse request, Partner partner, String plate) {
         String vin = request.getVin().trim();
 
         PartnerNewServiceVisitResult result = PartnerNewServiceVisitResult.builder()
@@ -112,6 +112,9 @@ public class PartnerServiceVisitIngestServiceImpl implements PartnerServiceVisit
             partnerVisitIngestGuard.assertNewVisit(car.getCarId(), item);
 
             Visit created = mapItemToVisit(car, item);
+            if (plate != null && !plate.isBlank()) {
+                created.setWebhookPlate(plate.trim());
+            }
             created.setCreatedAt(LocalDateTime.now());
             visitWebhookSupport.fillPartnerIfMissing(created, partner);
             visitWebhookSupport.appendEditEvent(created, "CREATE", null, partner);

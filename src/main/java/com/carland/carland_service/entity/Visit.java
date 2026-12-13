@@ -48,6 +48,13 @@ public class Visit {
     @Column(name = "source", length = 16)
     private String source;
 
+    /**
+     * tr: Webhook POST-un gətirdiyi nömrə. Köhnə sətirdə boşdur, o zaman arabanın nömrəsi işlənir.
+     * en: Plate on the webhook POST. Blank on older rows, which then use the car's plate.
+     */
+    @Column(name = "webhook_plate", length = 40)
+    private String webhookPlate;
+
     /** Panel visits: the completed booking. */
     @Column(name = "booking_id")
     private Long bookingId;

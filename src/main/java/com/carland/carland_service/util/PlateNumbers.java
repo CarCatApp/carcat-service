@@ -17,6 +17,14 @@ public final class PlateNumbers {
     private PlateNumbers() {
     }
 
+    /** tr: Eşleşme açarı. Boşluq və tire düşür, qalan böyük hərfdir. / en: Match key. Spaces and dashes drop, the rest is upper case. */
+    public static String key(String plate) {
+        if (plate == null) {
+            return "";
+        }
+        return lettersAndDigitsUpper(plate);
+    }
+
     public static String format(String plate) {
         if (plate == null) {
             return null;

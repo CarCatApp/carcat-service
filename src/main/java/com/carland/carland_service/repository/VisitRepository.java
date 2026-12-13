@@ -143,6 +143,21 @@ public interface VisitRepository extends JpaRepository<Visit, Long> {
             """)
     List<Visit> findUnlinkedHyperByVinAndDay(@Param("vin") String vin, @Param("day") LocalDate day);
 
+    /**
+     * tr: Pəncərədə yazılmış, panel olmayan ziyarətlər. Webhook süzgəci Java tərəfdədir.
+     * en: Visits written in the window, except panel rows. The webhook filter is in Java.
+     */
+    @Query("""
+            select v from Visit v join fetch v.car c
+            where v.createdAt >= :from
+              and v.createdAt < :to
+              and (v.source is null or lower(v.source) <> 'panel')
+            order by v.createdAt asc, v.id asc
+            """)
+    List<Visit> findArrivedOutsidePanel(
+            @Param("from") java.time.LocalDateTime from,
+            @Param("to") java.time.LocalDateTime to);
+
     @Query("SELECT MIN(v.createdAt) FROM Visit v WHERE v.car.customer.userId = :userId")
     java.time.LocalDateTime findEarliestCreatedAtByCustomer(@Param("userId") Long userId);
 }
