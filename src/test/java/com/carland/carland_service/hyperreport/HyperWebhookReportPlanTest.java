@@ -66,10 +66,10 @@ class HyperWebhookReportPlanTest {
                 ZonedDateTime.of(2026, 12, 13, 22, 2, 0, 0, baku));
 
         assertEquals(LocalDate.of(2026, 12, 13), window.reportDay());
-        assertEquals(ZonedDateTime.of(2026, 12, 12, 22, 0, 0, 0, baku), window.start());
-        assertEquals(ZonedDateTime.of(2026, 12, 13, 22, 0, 0, 0, baku), window.end());
-        assertTrue(time(21, 58).atZone(baku).toInstant().isBefore(window.end().toInstant()));
-        assertTrue(!time(22, 2).atZone(baku).toInstant().isBefore(window.end().toInstant()));
+        assertEquals(ZonedDateTime.of(2026, 12, 12, 21, 58, 0, 0, baku), window.start());
+        assertEquals(ZonedDateTime.of(2026, 12, 13, 21, 58, 0, 0, baku), window.end());
+        assertTrue(time(21, 57).atZone(baku).toInstant().isBefore(window.end().toInstant()));
+        assertTrue(!time(21, 58).atZone(baku).toInstant().isBefore(window.end().toInstant()));
     }
 
     private static HyperWebhookReportPlan.BookingIn booking(long id, String plate, LocalDateTime at, LocalDate day) {

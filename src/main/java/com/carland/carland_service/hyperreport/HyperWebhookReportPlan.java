@@ -69,10 +69,10 @@ public final class HyperWebhookReportPlan {
     private HyperWebhookReportPlan() {
     }
 
-    /** tr: Hesabat günü D-dirsə pəncərə dünən 22:00-dan bu gün 22:00-a qədərdir. / en: Report day D runs from yesterday 22:00 until today 22:00. */
+    /** tr: Hesabat günü D-dirsə pəncərə dünən 21:58-dən bu gün 21:58-ə qədərdir. / en: Report day D runs from yesterday 21:58 until today 21:58. */
     public static Window window(ZonedDateTime now) {
         LocalDate day = now.toLocalDate();
-        ZonedDateTime end = day.atTime(22, 0).atZone(now.getZone());
+        ZonedDateTime end = day.atTime(21, 58).atZone(now.getZone());
         return new Window(end.minusDays(1), end, day);
     }
 

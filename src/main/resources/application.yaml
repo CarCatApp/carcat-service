@@ -73,8 +73,8 @@ carland:
     # true sends only to user ids 53, 54 and 93.
     mock-only: ${REMINDER_NOTICE_MOCK_ONLY:true}
   hyper-webhook-report:
-    # Test every 2 minutes. Production 22:00 Baku: 0 0 22 * * *
-    cron: ${HYPER_WEBHOOK_REPORT_CRON:0 */2 * * * *}
+    # Every day 21:58 Asia/Baku.
+    cron: ${HYPER_WEBHOOK_REPORT_CRON:0 58 21 * * *}
     recipients: ${HYPER_WEBHOOK_REPORT_RECIPIENTS:jeyhun.abdullayev@carcat.app,nemat.mirzayev@carcat.app,niftalizade.aziz@gmail.com,azad.isali@carcat.app}
   pool-monitor:
     # Periodic Hikari + thread pressure lines for later CEO/ops grep: [pool-monitor]
