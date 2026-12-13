@@ -2,6 +2,8 @@ package com.carland.carland_service.reminder;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,6 +26,19 @@ class ReminderNoticePlanTest {
     void aboveTheBandSendsNothing() {
         assertEquals(ReminderNoticePlan.Action.NONE,
                 ReminderNoticePlan.maintenance(40, 10, 0, true, true));
+    }
+
+    @Test
+    void mileageSendsOncePerPeriodUntilTheDriverWritesAgain() {
+        LocalDateTime wrote = LocalDateTime.of(2026, 1, 1, 10, 0);
+        int days = 34;
+        assertEquals(0, ReminderNoticePlan.mileagePeriod(wrote, wrote.plusDays(33), days));
+        assertEquals(1, ReminderNoticePlan.mileagePeriod(wrote, wrote.plusDays(34), days));
+        assertEquals(1, ReminderNoticePlan.mileagePeriod(wrote, wrote.plusDays(67), days));
+        assertEquals(2, ReminderNoticePlan.mileagePeriod(wrote, wrote.plusDays(68), days));
+        LocalDateTime wroteAgain = wrote.plusDays(40);
+        assertEquals(0, ReminderNoticePlan.mileagePeriod(wroteAgain, wroteAgain.plusDays(10), days));
+        assertEquals(1, ReminderNoticePlan.mileagePeriod(wroteAgain, wroteAgain.plusDays(34), days));
     }
 
     @Test

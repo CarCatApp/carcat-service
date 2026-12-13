@@ -64,10 +64,13 @@ public class ReminderNoticeJobService {
             }
             int sent = 0;
             for (Car car : cars()) {
-                if (!mileageDue(car, settings.getMileageIntervalDays())) {
+                LocalDateTime anchor = mileageAnchor(car);
+                int period = ReminderNoticePlan.mileagePeriod(
+                        anchor, LocalDateTime.now(BAKU), settings.getMileageIntervalDays());
+                if (period < 1) {
                     continue;
                 }
-                String cycle = mileageCycle(car);
+                String cycle = mileageCycle(anchor, period);
                 if (already(car.getCarId(), MILEAGE_ROW, ReminderNoticeSend.KIND_MILEAGE, cycle)) {
                     continue;
                 }
@@ -254,17 +257,13 @@ public class ReminderNoticeJobService {
         return carRepository.findWithCustomerByUserIds(userIds);
     }
 
-    private boolean mileageDue(Car car, int days) {
+    private static LocalDateTime mileageAnchor(Car car) {
         LocalDateTime updated = car.getLastMileageUpdateAt();
-        if (updated == null) {
-            return true;
-        }
-        return updated.isBefore(LocalDateTime.now(BAKU).minusDays(days));
+        return updated != null ? updated : car.getCreatedAt();
     }
 
-    private static String mileageCycle(Car car) {
-        LocalDateTime updated = car.getLastMileageUpdateAt();
-        return updated == null ? "none" : updated.toString();
+    private static String mileageCycle(LocalDateTime anchor, int period) {
+        return anchor + "|" + period;
     }
 
     private static Integer shown(Percentage percentage, Car car) {
