@@ -11,7 +11,6 @@ import com.carland.carland_service.entity.ReminderNoticeSettings;
 import com.carland.carland_service.reminder.ReminderNoticeAudience;
 import com.carland.carland_service.reminder.ReminderNoticePlan;
 import com.carland.carland_service.repository.CarRepository;
-import com.carland.carland_service.repository.CustomerRepository;
 import com.carland.carland_service.repository.DeviceTokenRepository;
 import com.carland.carland_service.repository.NotificationRepository;
 import com.carland.carland_service.repository.PercentageRepository;
@@ -31,8 +30,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * tr: Üç xatırlatma işi. Testdə yalnız üç nəfər. Düymə bağlıdırsa həmin iş susur.
- * en: Three reminder jobs. The test run reaches only three people. A closed switch stays silent.
+ * tr: Üç xatırlatma işi. Testdə yalnız user 53, 54, 93. Düymə bağlıdırsa həmin iş susur.
+ * en: Three reminder jobs. The test run reaches only users 53, 54 and 93. A closed switch stays silent.
  */
 @Slf4j
 @Service
@@ -46,7 +45,6 @@ public class ReminderNoticeJobService {
 
     private final ReminderNoticeService reminderNoticeService;
     private final ReminderNoticeSendRepository sendRepository;
-    private final CustomerRepository customerRepository;
     private final CarRepository carRepository;
     private final PercentageRepository percentageRepository;
     private final DeviceTokenRepository deviceTokenRepository;
@@ -242,18 +240,8 @@ public class ReminderNoticeJobService {
             log.warn("reminder audience is everyone; mock-only is off");
             return carRepository.findAllWithCustomer();
         }
-        List<Long> userIds = new ArrayList<>();
-        for (Customer customer : customerRepository.findReminderMockCandidates()) {
-            if (ReminderNoticeAudience.allowed(customer.getName(), customer.getSurname())
-                    && customer.getUserId() != null) {
-                userIds.add(customer.getUserId());
-            }
-        }
-        if (userIds.isEmpty()) {
-            log.warn("reminder mock audience matched nobody");
-            return List.of();
-        }
-        log.info("reminder mock audience users={}", userIds.size());
+        List<Long> userIds = ReminderNoticeAudience.USER_IDS;
+        log.info("reminder mock audience users={}", userIds);
         return carRepository.findWithCustomerByUserIds(userIds);
     }
 

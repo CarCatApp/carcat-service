@@ -2,7 +2,6 @@ package com.carland.carland_service.repository;
 
 import com.carland.carland_service.entity.Customer;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -33,22 +32,4 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     /** tr: E-posta adresine göre müşteriyi bulur. / en: Finds a customer by e-mail. */
     Customer findByMailIgnoreCase(String mail);
-
-    /**
-     * tr: Xatırlatma test alıcılarının soyad daralması. Son seçim Java tərəfdədir.
-     * en: Surname prefilter for reminder test recipients. The final match is in Java.
-     */
-    @Query("""
-            SELECT c FROM Customer c
-            WHERE lower(c.surname) LIKE '%abdullayev%'
-               OR lower(c.surname) LIKE '%niftaliz%'
-               OR lower(c.surname) LIKE '%besirov%'
-               OR lower(c.surname) LIKE '%bashirov%'
-               OR lower(c.surname) LIKE '%bəşirov%'
-               OR lower(c.name) LIKE '%ismay%'
-               OR lower(c.name) LIKE '%ceyhun%'
-               OR lower(c.name) LIKE '%jeyhun%'
-               OR lower(c.name) LIKE 'aziz%'
-            """)
-    List<Customer> findReminderMockCandidates();
 }

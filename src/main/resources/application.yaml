@@ -70,7 +70,7 @@ carland:
   reminder-notices:
     # Test every 3 minutes. Production noon: 0 0 12 * * *
     cron: ${REMINDER_NOTICE_CRON:0 */3 * * * *}
-    # true sends only to Ceyhun Abdullayev, Aziz Niftalizade and İsmayıl Bəşirov.
+    # true sends only to user ids 53, 54 and 93.
     mock-only: ${REMINDER_NOTICE_MOCK_ONLY:true}
   pool-monitor:
     # Periodic Hikari + thread pressure lines for later CEO/ops grep: [pool-monitor]

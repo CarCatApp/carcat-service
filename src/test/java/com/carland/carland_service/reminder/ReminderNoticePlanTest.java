@@ -43,10 +43,11 @@ class ReminderNoticePlanTest {
 
     @Test
     void mockNamesMatchTheThreePeople() {
-        assertTrue(ReminderNoticeAudience.allowed("Ceyhun", "Abdullayev"));
-        assertTrue(ReminderNoticeAudience.allowed("Jeyhun", "Abdullayev"));
-        assertTrue(ReminderNoticeAudience.allowed("Aziz", "Niftalizade"));
-        assertTrue(ReminderNoticeAudience.allowed("İsmayıl", "Bəşirov"));
-        assertFalse(ReminderNoticeAudience.allowed("Nemat", "Mirzayev"));
+        assertTrue(ReminderNoticeAudience.allowed(53L));
+        assertTrue(ReminderNoticeAudience.allowed(54L));
+        assertTrue(ReminderNoticeAudience.allowed(93L));
+        assertFalse(ReminderNoticeAudience.allowed(110L));
+        assertFalse(ReminderNoticeAudience.allowed(194L));
+        assertFalse(ReminderNoticeAudience.allowed(null));
     }
 }
