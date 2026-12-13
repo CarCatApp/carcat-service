@@ -45,6 +45,8 @@ class ReminderNoticePlanTest {
     void mockNamesMatchTheThreePeople() {
         assertTrue(ReminderNoticeAudience.allowed(53L));
         assertTrue(ReminderNoticeAudience.allowed(54L));
+        assertTrue(ReminderNoticeAudience.allowed(55L));
+        assertTrue(ReminderNoticeAudience.allowed(92L));
         assertTrue(ReminderNoticeAudience.allowed(93L));
         assertFalse(ReminderNoticeAudience.allowed(110L));
         assertFalse(ReminderNoticeAudience.allowed(194L));

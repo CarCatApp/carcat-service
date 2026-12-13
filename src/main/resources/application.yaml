@@ -68,9 +68,9 @@ server:
 
 carland:
   reminder-notices:
-    # Test every 3 minutes. Production noon: 0 0 12 * * *
-    cron: ${REMINDER_NOTICE_CRON:0 */3 * * * *}
-    # true sends only to user ids 53, 54 and 93.
+    # Test every minute. Production noon: 0 0 12 * * *
+    cron: ${REMINDER_NOTICE_CRON:0 * * * * *}
+    # true sends only to user ids 53, 54, 55, 92 and 93.
     mock-only: ${REMINDER_NOTICE_MOCK_ONLY:true}
   hyper-webhook-report:
     # Every day 21:58 Asia/Baku.

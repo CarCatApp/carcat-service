@@ -30,8 +30,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * tr: Üç xatırlatma işi. Testdə yalnız user 53, 54, 93. Düymə bağlıdırsa həmin iş susur.
- * en: Three reminder jobs. The test run reaches only users 53, 54 and 93. A closed switch stays silent.
+ * tr: Üç xatırlatma işi. Testdə yalnız user 53, 54, 55, 92, 93. Düymə bağlıdırsa həmin iş susur.
+ * en: Three reminder jobs. The test run reaches only users 53, 54, 55, 92 and 93. A closed switch stays silent.
  */
 @Slf4j
 @Service
