@@ -82,6 +82,10 @@ public interface CarRepository extends JpaRepository<Car, Long>, JpaSpecificatio
     @Query("SELECT c FROM Car c JOIN FETCH c.customer")
     List<Car> findAllWithCustomer();
 
+    /** tr: Verilən istifadəçilərin arabaları, sahibi ilə. / en: Cars of the given users, with the owner. */
+    @Query("SELECT c FROM Car c JOIN FETCH c.customer WHERE c.customer.userId IN :userIds")
+    List<Car> findWithCustomerByUserIds(@Param("userIds") Collection<Long> userIds);
+
     /** tr: Müşterinin araçlarını oluşturulma tarihine göre azalan sırada listeler. / en: Lists a customer's cars ordered by creation date descending. */
     List<Car> findAllByCustomerOrderByCreatedAtDesc(Customer customer);
 

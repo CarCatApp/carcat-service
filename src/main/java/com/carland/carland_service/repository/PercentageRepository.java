@@ -3,8 +3,11 @@ package com.carland.carland_service.repository;
 import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.Percentage;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -17,6 +20,14 @@ public interface PercentageRepository extends JpaRepository<Percentage, Long> {
 
     /** tr: Araç id'sine göre yüzde kayıtlarını listeler. / en: Lists percentage records by car id. */
     List<Percentage> findAllByCarId(Long carId);
+
+    /** tr: Deaktiv olmayan faiz sətirləri. / en: Percentage rows that are not deactivated. */
+    @Query("""
+            SELECT p FROM Percentage p
+            WHERE p.carId IN :carIds
+              AND (p.status IS NULL OR p.status <> 'DEACTIVATED')
+            """)
+    List<Percentage> findActiveByCarIdIn(@Param("carIds") Collection<Long> carIds);
 
 
 
