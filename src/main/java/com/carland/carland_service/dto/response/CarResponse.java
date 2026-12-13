@@ -30,6 +30,8 @@ import java.util.Map;
 public class CarResponse {
     private Long carId;
     private Long customerId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long businessCustomerId;
     private String vin;
     @JsonSerialize(using = PlateNumberSerializer.class)
     private String plateNumber;

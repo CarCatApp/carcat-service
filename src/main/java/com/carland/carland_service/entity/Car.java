@@ -41,6 +41,11 @@ public class Car {
     @ToString.Exclude
     Customer customer;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "business_customer_id")
+    @ToString.Exclude
+    BusinessCustomer businessCustomer;
+
     @Column(nullable = false, unique = true)
     private String vin;
     private String plateNumber;

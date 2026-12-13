@@ -96,6 +96,16 @@ carland:
     dlq-routing-key: ${CUSTOMER_ENSURE_DLQ_ROUTING_KEY:ensure.dlq}
     retry-delay-ms: ${CUSTOMER_ENSURE_RETRY_DELAY_MS:15000}
     max-attempts: ${CUSTOMER_ENSURE_MAX_ATTEMPTS:40}
+  business-customer-ensure:
+    exchange: ${BUSINESS_CUSTOMER_ENSURE_EXCHANGE:business.customer.ensure}
+    queue: ${BUSINESS_CUSTOMER_ENSURE_QUEUE:business.customer.ensure.work}
+    routing-key: ${BUSINESS_CUSTOMER_ENSURE_ROUTING_KEY:ensure}
+    retry-queue: ${BUSINESS_CUSTOMER_ENSURE_RETRY_QUEUE:business.customer.ensure.retry}
+    retry-routing-key: ${BUSINESS_CUSTOMER_ENSURE_RETRY_ROUTING_KEY:ensure.retry}
+    dlq: ${BUSINESS_CUSTOMER_ENSURE_DLQ:business.customer.ensure.dlq}
+    dlq-routing-key: ${BUSINESS_CUSTOMER_ENSURE_DLQ_ROUTING_KEY:ensure.dlq}
+    retry-delay-ms: ${BUSINESS_CUSTOMER_ENSURE_RETRY_DELAY_MS:15000}
+    max-attempts: ${BUSINESS_CUSTOMER_ENSURE_MAX_ATTEMPTS:40}
   auth:
     base-url: ${AUTH_BASE_URL:http://auth-service:9090}
   admin:

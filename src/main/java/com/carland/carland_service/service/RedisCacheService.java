@@ -104,6 +104,17 @@ public class RedisCacheService {
         deleteByPattern("carlist:" + userId + ":*");
     }
 
+    public void evictBusinessCarList(String businessCustomerId) {
+        if (businessCustomerId == null || businessCustomerId.isBlank()) {
+            return;
+        }
+        deleteByPattern("carlist:b:" + businessCustomerId + ":*");
+    }
+
+    public void evictBusinessCarListAfterCommit(String businessCustomerId) {
+        runAfterCommit(() -> evictBusinessCarList(businessCustomerId));
+    }
+
     public ResponseEntity<byte[]> getCarPhoto(Long carId) {
         return getPhoto("photo:car:" + carId, "car-photo carId=" + carId);
     }
