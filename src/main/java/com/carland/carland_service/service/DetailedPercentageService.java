@@ -59,6 +59,7 @@ public class DetailedPercentageService {
     private final OfferedServiceRepository offeredServiceRepository;
     private final PercentageRepository percentageRepository;
     private final ServiceEntityRepository serviceEntityRepository;
+    private final ReminderNoticeLedger reminderNoticeLedger;
 
     /**
      * tr: Ziyaretteki her dövri satır için, bu arabaya bağlanabilen yüzdeyi günceller.
@@ -257,6 +258,7 @@ public class DetailedPercentageService {
         percentage.setLastPartnerSyncAt(LocalDateTime.now());
         stampHyperId(line, percentage.getServiceNameEn());
         percentageRepository.save(percentage);
+        reminderNoticeLedger.forgetMaintenance(percentage.getId());
         log.info("panel percentage applied | carId={} serviceId={} lastKm={} nextKm={} lastDate={} nextDate={}",
                 car.getCarId(), serviceId, percentage.getLastServiceKm(), percentage.getNextServiceKm(),
                 percentage.getLastServiceDate(), percentage.getNextServiceDate());

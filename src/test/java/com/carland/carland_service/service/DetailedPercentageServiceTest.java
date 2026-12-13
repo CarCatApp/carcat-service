@@ -45,6 +45,7 @@ class DetailedPercentageServiceTest {
     @Mock OfferedServiceRepository offeredServiceRepository;
     @Mock PercentageRepository percentageRepository;
     @Mock ServiceEntityRepository serviceEntityRepository;
+    @Mock ReminderNoticeLedger reminderNoticeLedger;
 
     DetailedPercentageService service;
     MaintenanceTemplate template;
@@ -55,7 +56,7 @@ class DetailedPercentageServiceTest {
     void setUp() {
         service = new DetailedPercentageService(snapshot, individualLineRepository, packageLineRepository,
                 selectedServiceRepository, individualServiceRepository, offeredServiceRepository,
-                percentageRepository, serviceEntityRepository);
+                percentageRepository, serviceEntityRepository, reminderNoticeLedger);
         template = MaintenanceTemplate.builder().id(3L).name("benzin").build();
         car = Car.builder().carId(5L).mileage(42580L).maintenanceTemplate(template).build();
         booking = Booking.builder().id(50L).carId(5L).build();

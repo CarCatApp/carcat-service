@@ -28,6 +28,7 @@ import com.carland.carland_service.idda.IddaCarWriteService;
 import com.carland.carland_service.idda.IddaPlateKey;
 import com.carland.carland_service.service.CustomerEnsureService;
 import com.carland.carland_service.service.RedisCacheService;
+import com.carland.carland_service.service.ReminderNoticeLedger;
 import com.carland.carland_service.service.VinBrandCatalog;
 import com.carland.carland_service.service.ServicedBadgeIds;
 import com.carland.carland_service.service.technicalprofile.KiaBrand;
@@ -89,6 +90,7 @@ public class CarServiceImpl implements CarService {
     private final CustomerEnsureService customerEnsureService;
     private final CustomerEnsurePublisher customerEnsurePublisher;
     private final RedisCacheService redisCacheService;
+    private final ReminderNoticeLedger reminderNoticeLedger;
     private final IddaCarWriteService iddaCarWriteService;
     private final KiaPercentageProfileService kiaPercentageProfileService;
     private final PlatformTransactionManager transactionManager;
@@ -798,6 +800,7 @@ public class CarServiceImpl implements CarService {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMM, yyyy", Locale.forLanguageTag(acceptLanguage));
 
         percentageRepository.save(percentage);
+        reminderNoticeLedger.forgetMaintenance(percentage.getId());
         redisCacheService.evictCarListAfterCommit(userIdHeader);
         log.info("[pct-status-debug] editPercentage SAVED | carId={}, percentageId={}, serviceName={}, statusAfter={}, thread={}",
                 car.getCarId(), percentage.getId(), percentage.getServiceName(),

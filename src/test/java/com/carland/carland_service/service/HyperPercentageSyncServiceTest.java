@@ -30,13 +30,15 @@ class HyperPercentageSyncServiceTest {
     @Mock PercentageRepository percentageRepository;
     @Mock VisitRepository visitRepository;
     @Mock ServiceEntityRepository serviceEntityRepository;
+    @Mock ReminderNoticeLedger reminderNoticeLedger;
 
     HyperPercentageSyncService service;
     Car car;
 
     @BeforeEach
     void setUp() {
-        service = new HyperPercentageSyncService(percentageRepository, visitRepository, serviceEntityRepository);
+        service = new HyperPercentageSyncService(
+                percentageRepository, visitRepository, serviceEntityRepository, reminderNoticeLedger);
         car = Car.builder().carId(5L).mileage(42_580L).build();
     }
 

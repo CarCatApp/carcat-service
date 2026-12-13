@@ -42,6 +42,7 @@ public class HyperPercentageSyncService {
     private final PercentageRepository percentageRepository;
     private final VisitRepository visitRepository;
     private final ServiceEntityRepository serviceEntityRepository;
+    private final ReminderNoticeLedger reminderNoticeLedger;
 
     public record PartnerLineSnapshot(
             LocalDate lastServiceDate,
@@ -160,6 +161,7 @@ public class HyperPercentageSyncService {
     }
 
     private void clearPartnerWrite(Percentage percentage) {
+        reminderNoticeLedger.forgetMaintenance(percentage.getId());
         percentage.setLastServiceDate(null);
         percentage.setLastServiceKm(null);
         percentage.setNextServiceDate(null);
@@ -438,6 +440,10 @@ public class HyperPercentageSyncService {
     private boolean applyPartnerData(Car car, Percentage percentage, HyperServiceMatch match, String matchedRecordId) {
         Visit visit = match.visit();
         VisitServiceLine line = match.line();
+        LocalDate previousLastDate = percentage.getLastServiceDate();
+        Integer previousLastKm = percentage.getLastServiceKm();
+        LocalDate previousNextDate = percentage.getNextServiceDate();
+        Integer previousNextKm = percentage.getNextServiceKm();
 
         LocalDate lastServiceDate = doneDate(match);
         Integer lastServiceKm = doneKm(match);
@@ -514,6 +520,12 @@ public class HyperPercentageSyncService {
         percentage.setStatus(PercentageStatus.EDITED_BY_PARTNER.name());
         percentage.setPartnerRecordId(matchedRecordId);
         percentage.setLastPartnerSyncAt(LocalDateTime.now());
+        if (!Objects.equals(previousLastDate, percentage.getLastServiceDate())
+                || !Objects.equals(previousLastKm, percentage.getLastServiceKm())
+                || !Objects.equals(previousNextDate, percentage.getNextServiceDate())
+                || !Objects.equals(previousNextKm, percentage.getNextServiceKm())) {
+            reminderNoticeLedger.forgetMaintenance(percentage.getId());
+        }
 
         log.info("Applied Hyper partner data | carId={}, serviceName={}, lastKm={}, lastDate={}, nextKm={} (hyper={}), nextDate={} (hyper={}), intervalKm={}, intervalMonth={}",
                 car.getCarId(), percentage.getServiceNameEn(), lastServiceKm, lastServiceDate,
