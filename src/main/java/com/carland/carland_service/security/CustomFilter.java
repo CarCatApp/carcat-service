@@ -26,6 +26,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CustomFilter extends OncePerRequestFilter {
 
+    private final BusinessAccessClaims businessAccessClaims;
+
     /**
      * tr: İstek path'ine bakar: webhook ve public path'leri doğrudan geçirir, korumalı path'lerde Bearer token
      *     yoksa 401 JSON hatası yazar, varsa SecurityContext'e basit bir authentication koyup zinciri devam ettirir.
@@ -113,7 +115,23 @@ public class CustomFilter extends OncePerRequestFilter {
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
+        if (isBusinessApi(path)) {
+            String businessUserId = businessAccessClaims.businessUserId(request);
+            if (businessUserId == null) {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"JWT token required\"}");
+                return;
+            }
+            filterChain.doFilter(new BusinessUserIdRequest(request, businessUserId), response);
+            return;
+        }
+
         filterChain.doFilter(request, response);
+    }
+
+    private static boolean isBusinessApi(String path) {
+        return path != null && (path.startsWith("/api/v1/business/") || path.contains("/api/v1/business/"));
     }
 
     /**

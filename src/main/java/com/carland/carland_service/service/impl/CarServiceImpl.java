@@ -1445,14 +1445,18 @@ public class CarServiceImpl implements CarService {
 
             log.info("[addCar] carRepository.findByVin | vin={}", vin);
             Car existingCar = carRepository.findByVin(vin);
-            log.info("[addCar] existing car lookup result | carId={}, hasCustomer={}, customerUserId={}",
+            boolean ownedByApp = existingCar != null && existingCar.getCustomer() != null;
+            boolean ownedByBusiness = existingCar != null && existingCar.getBusinessCustomer() != null;
+            log.info("[addCar] existing car lookup result | carId={}, hasCustomer={}, customerUserId={}, hasBusinessCustomer={}, businessCustomerId={}",
                     existingCar != null ? existingCar.getCarId() : null,
-                    existingCar != null && existingCar.getCustomer() != null,
-                    existingCar != null && existingCar.getCustomer() != null ? existingCar.getCustomer().getUserId() : null);
+                    ownedByApp,
+                    ownedByApp ? existingCar.getCustomer().getUserId() : null,
+                    ownedByBusiness,
+                    ownedByBusiness ? existingCar.getBusinessCustomer().getId() : null);
 
-            if (existingCar != null && existingCar.getCustomer() != null) {
+            if (ownedByApp) {
                 throwAddCarFailure(logUserId,
-                        "car already linked to another customer | carId=" + existingCar.getCarId()
+                        "car already linked | carId=" + existingCar.getCarId()
                                 + ", ownerUserId=" + existingCar.getCustomer().getUserId()
                                 + ", requestUserId=" + customer.getUserId()
                                 + ", vin=" + vin,
@@ -1474,6 +1478,10 @@ public class CarServiceImpl implements CarService {
                 customerRepository.save(customer);
                 CarResponse response = convertCarEntityToResponse(existingCar, acceptLanguage, "fromDb");
                 redisCacheService.evictCarListAfterCommit(userIdHeader);
+                if (existingCar.getBusinessCustomer() != null && existingCar.getBusinessCustomer().getId() != null) {
+                    redisCacheService.evictBusinessCarListAfterCommit(
+                            String.valueOf(existingCar.getBusinessCustomer().getId()));
+                }
                 log.info("[addCar] END success (existing car linked) | carId={}, vin={}, colorId={}",
                         response.getCarId(), response.getVin(), existingCar.getColorId());
                 return response;

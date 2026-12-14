@@ -95,6 +95,12 @@ public interface CarRepository extends JpaRepository<Car, Long>, JpaSpecificatio
     /** tr: Müşteri kullanıcı id'sine göre araçları listeler. / en: Lists cars by customer user id. */
     List<Car> findByCustomer_UserId(Long userId);
 
+    List<Car> findByBusinessCustomerIdOrderByCreatedAtDesc(Long businessCustomerId);
+
+    Car findByCarIdAndBusinessCustomerId(Long carId, Long businessCustomerId);
+
+    Car findByVinAndBusinessCustomerId(String vin, Long businessCustomerId);
+
     /** tr: Müşteri kullanıcı id'sine göre araçları sayfalı listeler. / en: Lists cars by customer user id with pagination. */
     Page<Car> findByCustomer_UserId(Long userId, Pageable pageable);
 
