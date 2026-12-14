@@ -10,8 +10,8 @@ import java.util.Collection;
 
 public interface ReminderNoticeSendRepository extends JpaRepository<ReminderNoticeSend, Long> {
 
-    boolean existsByCarIdAndPercentageIdAndKindAndCycleKey(
-            Long carId, Long percentageId, String kind, String cycleKey);
+    boolean existsByCarIdAndPercentageIdAndKindAndCycleKeyAndStatus(
+            Long carId, Long percentageId, String kind, String cycleKey, String status);
 
     @Modifying
     @Query("""

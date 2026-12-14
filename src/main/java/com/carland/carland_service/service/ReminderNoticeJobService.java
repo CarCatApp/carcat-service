@@ -93,18 +93,10 @@ public class ReminderNoticeJobService {
                 return;
             }
             int sent = 0;
-            int skipped = 0;
             for (Hit hit : hits()) {
                 ReminderNoticePlan.Action action = ReminderNoticePlan.maintenance(
                         hit.shown(), settings.getSoonPercent(), settings.getDuePercent(), true, settings.isDueEnabled());
                 if (action != ReminderNoticePlan.Action.SOON) {
-                    if (hit.shown() != null && hit.shown() <= settings.getDuePercent()
-                            && !already(hit.car().getCarId(), hit.percentage().getId(),
-                            ReminderNoticeSend.KIND_SOON, hit.cycle())) {
-                        mark(hit.car().getCarId(), hit.percentage().getId(), ReminderNoticeSend.KIND_SOON,
-                                hit.cycle(), ReminderNoticeSend.STATUS_SKIPPED);
-                        skipped++;
-                    }
                     continue;
                 }
                 if (already(hit.car().getCarId(), hit.percentage().getId(), ReminderNoticeSend.KIND_SOON, hit.cycle())) {
@@ -115,7 +107,7 @@ public class ReminderNoticeJobService {
                     sent++;
                 }
             }
-            log.info("reminder soon finished sent={} skippedBecauseDue={}", sent, skipped);
+            log.info("reminder soon finished sent={}", sent);
         }
     }
 
@@ -134,10 +126,6 @@ public class ReminderNoticeJobService {
                 }
                 if (already(hit.car().getCarId(), hit.percentage().getId(), ReminderNoticeSend.KIND_DUE, hit.cycle())) {
                     continue;
-                }
-                if (!already(hit.car().getCarId(), hit.percentage().getId(), ReminderNoticeSend.KIND_SOON, hit.cycle())) {
-                    mark(hit.car().getCarId(), hit.percentage().getId(), ReminderNoticeSend.KIND_SOON,
-                            hit.cycle(), ReminderNoticeSend.STATUS_SKIPPED);
                 }
                 if (sendMaintenance(hit, ReminderNoticeSend.KIND_DUE, settings, DeepLinkContract.TYPE_MAINTENANCE_DUE)) {
                     sent++;
@@ -255,17 +243,13 @@ public class ReminderNoticeJobService {
     }
 
     private static Integer shown(Percentage percentage, Car car) {
-        Integer km = com.carland.carland_service.service.PercentageLifeService.kmPercentage(
-                percentage.getLastServiceKm(), percentage.getNextServiceKm(), car.getMileage());
-        Integer month = com.carland.carland_service.service.PercentageLifeService.monthPercentage(
-                percentage.getLastServiceDate(), percentage.getNextServiceDate());
-        if (km == null) {
-            return month;
-        }
-        if (month == null) {
-            return km;
-        }
-        return Math.min(km, month);
+        return ReminderNoticePlan.shown(
+                percentage.getLastServiceKm(),
+                percentage.getNextServiceKm(),
+                car.getMileage(),
+                percentage.getLastServiceDate(),
+                percentage.getNextServiceDate(),
+                java.time.LocalDate.now(BAKU));
     }
 
     private static String cycle(Percentage percentage) {
@@ -276,7 +260,8 @@ public class ReminderNoticeJobService {
     }
 
     private boolean already(Long carId, Long percentageId, String kind, String cycle) {
-        return sendRepository.existsByCarIdAndPercentageIdAndKindAndCycleKey(carId, percentageId, kind, cycle);
+        return sendRepository.existsByCarIdAndPercentageIdAndKindAndCycleKeyAndStatus(
+                carId, percentageId, kind, cycle, ReminderNoticeSend.STATUS_SENT);
     }
 
     private void mark(Long carId, Long percentageId, String kind, String cycle, String status) {

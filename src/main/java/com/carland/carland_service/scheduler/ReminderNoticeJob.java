@@ -6,8 +6,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * tr: Üç xatırlatma. Test cron-u 1 dəqiqədir. Prod günorta: 0 0 12 * * *.
- * en: Three reminders. The test cron is every minute. Production noon: 0 0 12 * * *.
+ * tr: Test. Hər 90 saniyə. Əvvəl kilometr, 30 saniyə sonra faiz, 30 saniyə sonra vaxtı çatıb.
+ * en: Test. Every 90 seconds. Mileage first, the percent 30 seconds later, due 30 seconds after that.
  */
 @Component
 @RequiredArgsConstructor
@@ -15,17 +15,17 @@ public class ReminderNoticeJob {
 
     private final ReminderNoticeJobService reminderNoticeJobService;
 
-    @Scheduled(cron = "${carland.reminder-notices.cron:0 * * * * *}", zone = "Asia/Baku")
+    @Scheduled(fixedRate = 90_000, initialDelay = 0)
     public void mileage() {
         reminderNoticeJobService.mileage();
     }
 
-    @Scheduled(cron = "${carland.reminder-notices.cron:0 * * * * *}", zone = "Asia/Baku")
+    @Scheduled(fixedRate = 90_000, initialDelay = 30_000)
     public void soon() {
         reminderNoticeJobService.soon();
     }
 
-    @Scheduled(cron = "${carland.reminder-notices.cron:0 * * * * *}", zone = "Asia/Baku")
+    @Scheduled(fixedRate = 90_000, initialDelay = 60_000)
     public void due() {
         reminderNoticeJobService.due();
     }

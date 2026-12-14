@@ -2,6 +2,7 @@ package com.carland.carland_service.reminder;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,6 +15,28 @@ class ReminderNoticePlanTest {
     void tenPercentBandSendsSoon() {
         assertEquals(ReminderNoticePlan.Action.SOON,
                 ReminderNoticePlan.maintenance(8, 10, 0, true, true));
+    }
+
+    @Test
+    void zeroStaysQuietWhenDueIsOff() {
+        assertEquals(ReminderNoticePlan.Action.NONE,
+                ReminderNoticePlan.maintenance(0, 13, 0, true, false));
+    }
+
+    @Test
+    void emptyNextKmDoesNotTurnADateBarIntoZero() {
+        assertEquals(5, ReminderNoticePlan.shown(
+                250000, 0, 259020L,
+                LocalDate.of(2025, 1, 16), LocalDate.of(2027, 1, 16),
+                LocalDate.of(2026, 12, 14)));
+    }
+
+    @Test
+    void aRealZeroKmBeatsADateStillAroundTen() {
+        assertEquals(0, ReminderNoticePlan.shown(
+                30320, 90320, 259020L,
+                LocalDate.of(2026, 3, 14), LocalDate.of(2027, 1, 13),
+                LocalDate.of(2026, 12, 14)));
     }
 
     @Test

@@ -1,13 +1,14 @@
 package com.carland.carland_service.reminder;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
 /**
- * tr: Çubuq onda bir ilə sıfırın arasındadırsa «yaxınlaşır». Sıfıra enib keçibsə yalnız «vaxtı çatıb».
- * Kilometraj hər dolu dövrdə bir dəfə gedir. Adam yazmayınca dövr irəliləyir.
- * en: Between the two percents the notice is "coming due". At or under the due percent only "due" is sent.
- * Mileage goes once per full period. The period keeps advancing until the driver writes a new reading.
+ * tr: Yalnız real çubuq sayılır. Boş növbəti km 0 deyil. İkisi varsa kiçik olan.
+ *     1..eşik «yaxınlaşır». Gerçək 0 «vaxtı çatıb».
+ * en: Only a real bar counts. An empty next km is not zero. Two bars use the smaller.
+ *     1 through the threshold is "coming due". A real 0 is "due".
  */
 public final class ReminderNoticePlan {
 
@@ -24,13 +25,52 @@ public final class ReminderNoticePlan {
         if (shown == null) {
             return Action.NONE;
         }
-        if (shown <= duePercent) {
+        if (shown <= 0) {
             return dueOn ? Action.DUE : Action.NONE;
         }
         if (soonOn && shown <= soonPercent) {
             return Action.SOON;
         }
         return Action.NONE;
+    }
+
+    /**
+     * tr: Növbəti km son km-dən böyükdürsə km çubuğu var. Növbəti tarix son tarixdən sonradırsa tarix çubuğu var.
+     *     Biri yoxdursa o biri. İkisi varsa kiçik olan. Heç biri yoxdursa null.
+     * en: A km bar exists when next km is above last km. A date bar exists when next date is after last date.
+     *     One missing bar leaves the other. Two bars use the smaller. Neither means null.
+     */
+    public static Integer shown(Integer lastKm, Integer nextKm, Long mileage,
+                                LocalDate lastDate, LocalDate nextDate, LocalDate today) {
+        Integer km = kmPercent(lastKm, nextKm, mileage);
+        Integer date = datePercent(lastDate, nextDate, today);
+        if (km == null) {
+            return date;
+        }
+        if (date == null) {
+            return km;
+        }
+        return Math.min(km, date);
+    }
+
+    static Integer kmPercent(Integer lastKm, Integer nextKm, Long mileage) {
+        if (lastKm == null || nextKm == null || mileage == null || nextKm <= lastKm) {
+            return null;
+        }
+        long total = (long) nextKm - lastKm;
+        long remaining = (long) nextKm - mileage;
+        int pct = (int) Math.round((remaining * 100.0) / total);
+        return Math.max(0, Math.min(100, pct));
+    }
+
+    static Integer datePercent(LocalDate last, LocalDate next, LocalDate today) {
+        if (last == null || next == null || today == null || !next.isAfter(last)) {
+            return null;
+        }
+        long total = next.toEpochDay() - last.toEpochDay();
+        long remaining = Math.max(next.toEpochDay() - today.toEpochDay(), 0);
+        int pct = (int) Math.round((remaining * 100.0) / total);
+        return Math.max(0, Math.min(100, pct));
     }
 
     /**
