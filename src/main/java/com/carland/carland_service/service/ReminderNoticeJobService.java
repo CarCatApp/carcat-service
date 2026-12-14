@@ -63,8 +63,9 @@ public class ReminderNoticeJobService {
             int sent = 0;
             for (Car car : cars()) {
                 LocalDateTime anchor = mileageAnchor(car);
-                int period = ReminderNoticePlan.mileagePeriod(
-                        anchor, LocalDateTime.now(BAKU), settings.getMileageIntervalDays());
+                // TEST: prod'da panel günü. mileagePeriod(anchor, now, settings.getMileageIntervalDays())
+                int period = ReminderNoticePlan.mileagePeriodMinutes(
+                        anchor, LocalDateTime.now(BAKU), ReminderNoticePlan.TEST_MILEAGE_PERIOD_MINUTES);
                 if (period < 1) {
                     continue;
                 }

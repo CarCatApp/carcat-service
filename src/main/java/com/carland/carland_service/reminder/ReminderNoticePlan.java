@@ -74,6 +74,12 @@ public final class ReminderNoticePlan {
     }
 
     /**
+     * tr: TEST. Prod paneldeki gün sayısına dönecek. Şimdi dilim 5 dakikadır.
+     * en: TEST. Production will use the admin day count. The slice is 5 minutes for now.
+     */
+    public static final int TEST_MILEAGE_PERIOD_MINUTES = 5;
+
+    /**
      * tr: 0 = hələ vaxtı deyil. 1 = ilk 34 gün, 2 = sonrakı 34 gün. Hər rəqəm bir göndərişdir.
      * en: 0 means not due yet. 1 is the first window, 2 the next. Each number is one send.
      */
@@ -86,6 +92,19 @@ public final class ReminderNoticePlan {
             return 0;
         }
         long period = days / intervalDays;
+        return period > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) period;
+    }
+
+    /** tr: TEST. mileagePeriod ile aynı dilim, birim dakika. / en: TEST. Same slice as mileagePeriod, in minutes. */
+    public static int mileagePeriodMinutes(LocalDateTime anchor, LocalDateTime now, int intervalMinutes) {
+        if (anchor == null || now == null || intervalMinutes < 1) {
+            return 0;
+        }
+        long minutes = ChronoUnit.MINUTES.between(anchor, now);
+        if (minutes < intervalMinutes) {
+            return 0;
+        }
+        long period = minutes / intervalMinutes;
         return period > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) period;
     }
 }
