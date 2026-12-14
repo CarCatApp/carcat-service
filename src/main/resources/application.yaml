@@ -67,6 +67,8 @@ server:
   forward-headers-strategy: framework
 
 carland:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:https://lamiya2706.github.io,https://carcat.app,https://staging.carcat.app,https://digital-innovation.agency}
   reminder-notices:
     # Test every minute. Production noon: 0 0 12 * * *
     cron: ${REMINDER_NOTICE_CRON:0 * * * * *}
