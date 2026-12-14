@@ -30,8 +30,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * tr: Üç xatırlatma işi. Testdə yalnız user 53, 54, 55, 92, 93. Düymə bağlıdırsa həmin iş susur.
- * en: Three reminder jobs. The test run reaches only users 53, 54, 55, 92 and 93. A closed switch stays silent.
+ * tr: Üç xatırlatma. Testdə yalnız user 53, 54, 55, 92, 93. Düymə bağlıdırsa həmin iş susur.
+ *     Token yoxdursa push və siyahı yazılmır. Turun sonunda haqqı çatan, tokeni olan və tokensiz sayılır.
+ * en: Three reminders. The test run reaches only users 53, 54, 55, 92 and 93. A closed switch stays silent.
+ *     No token means no push and no list row. The run counts who qualified, who has a token, and who does not.
  */
 @Slf4j
 @Service
@@ -60,12 +62,11 @@ public class ReminderNoticeJobService {
             if (!settings.isMileageEnabled()) {
                 return;
             }
-            int sent = 0;
+            Tally tally = new Tally();
             for (Car car : cars()) {
                 LocalDateTime anchor = mileageAnchor(car);
-                // TEST: prod'da panel günü. mileagePeriod(anchor, now, settings.getMileageIntervalDays())
-                int period = ReminderNoticePlan.mileagePeriodMinutes(
-                        anchor, LocalDateTime.now(BAKU), ReminderNoticePlan.TEST_MILEAGE_PERIOD_MINUTES);
+                int period = ReminderNoticePlan.mileagePeriod(
+                        anchor, LocalDateTime.now(BAKU), settings.getMileageIntervalDays());
                 if (period < 1) {
                     continue;
                 }
@@ -76,14 +77,15 @@ public class ReminderNoticeJobService {
                 String lang = language(car.getCustomer());
                 String title = title(settings, ReminderNoticeSend.KIND_MILEAGE, lang);
                 String body = fill(body(settings, ReminderNoticeSend.KIND_MILEAGE, lang), "", carLabel(car));
-                if (deliver(car, title, body, DeepLinkContract.TYPE_MILEAGE_UPDATE,
-                        DeepLinkContract.SCREEN_MILEAGE_UPDATE, null)) {
+                Delivery delivery = deliver(car, title, body, DeepLinkContract.TYPE_MILEAGE_UPDATE,
+                        DeepLinkContract.SCREEN_MILEAGE_UPDATE, null);
+                if (delivery == Delivery.SENT) {
                     mark(car.getCarId(), MILEAGE_ROW, ReminderNoticeSend.KIND_MILEAGE, cycle,
                             ReminderNoticeSend.STATUS_SENT);
-                    sent++;
                 }
+                tally.add(delivery);
             }
-            log.info("reminder mileage finished sent={}", sent);
+            log.info("reminder mileage finished {}", tally);
         }
     }
 
@@ -93,7 +95,7 @@ public class ReminderNoticeJobService {
             if (!settings.isSoonEnabled()) {
                 return;
             }
-            int sent = 0;
+            Tally tally = new Tally();
             for (Hit hit : hits()) {
                 ReminderNoticePlan.Action action = ReminderNoticePlan.maintenance(
                         hit.shown(), settings.getSoonPercent(), settings.getDuePercent(), true, settings.isDueEnabled());
@@ -103,12 +105,10 @@ public class ReminderNoticeJobService {
                 if (already(hit.car().getCarId(), hit.percentage().getId(), ReminderNoticeSend.KIND_SOON, hit.cycle())) {
                     continue;
                 }
-                if (sendMaintenance(hit, ReminderNoticeSend.KIND_SOON, settings,
-                        DeepLinkContract.TYPE_MAINTENANCE_DUE_SOON)) {
-                    sent++;
-                }
+                tally.add(sendMaintenance(hit, ReminderNoticeSend.KIND_SOON, settings,
+                        DeepLinkContract.TYPE_MAINTENANCE_DUE_SOON));
             }
-            log.info("reminder soon finished sent={}", sent);
+            log.info("reminder soon finished {}", tally);
         }
     }
 
@@ -118,7 +118,7 @@ public class ReminderNoticeJobService {
             if (!settings.isDueEnabled()) {
                 return;
             }
-            int sent = 0;
+            Tally tally = new Tally();
             for (Hit hit : hits()) {
                 ReminderNoticePlan.Action action = ReminderNoticePlan.maintenance(
                         hit.shown(), settings.getSoonPercent(), settings.getDuePercent(), false, true);
@@ -128,37 +128,37 @@ public class ReminderNoticeJobService {
                 if (already(hit.car().getCarId(), hit.percentage().getId(), ReminderNoticeSend.KIND_DUE, hit.cycle())) {
                     continue;
                 }
-                if (sendMaintenance(hit, ReminderNoticeSend.KIND_DUE, settings, DeepLinkContract.TYPE_MAINTENANCE_DUE)) {
-                    sent++;
-                }
+                tally.add(sendMaintenance(hit, ReminderNoticeSend.KIND_DUE, settings,
+                        DeepLinkContract.TYPE_MAINTENANCE_DUE));
             }
-            log.info("reminder due finished sent={}", sent);
+            log.info("reminder due finished {}", tally);
         }
     }
 
-    private boolean sendMaintenance(Hit hit, String kind, ReminderNoticeSettings settings, String type) {
+    private Delivery sendMaintenance(Hit hit, String kind, ReminderNoticeSettings settings, String type) {
         String lang = language(hit.car().getCustomer());
         String part = partName(hit.percentage(), lang);
         String title = fill(title(settings, kind, lang), part, carLabel(hit.car()));
         String body = fill(body(settings, kind, lang), part, carLabel(hit.car()));
         String item = hit.percentage().getServiceId() == null ? part : Long.toString(hit.percentage().getServiceId());
-        if (!deliver(hit.car(), title, body, type, DeepLinkContract.SCREEN_CAR_SERVICES, item)) {
-            return false;
+        Delivery delivery = deliver(hit.car(), title, body, type, DeepLinkContract.SCREEN_CAR_SERVICES, item);
+        if (delivery == Delivery.SENT) {
+            mark(hit.car().getCarId(), hit.percentage().getId(), kind, hit.cycle(), ReminderNoticeSend.STATUS_SENT);
         }
-        mark(hit.car().getCarId(), hit.percentage().getId(), kind, hit.cycle(), ReminderNoticeSend.STATUS_SENT);
-        return true;
+        return delivery;
     }
 
-    private boolean deliver(Car car, String title, String body, String type, String screen, String itemCode) {
+    private Delivery deliver(Car car, String title, String body, String type, String screen, String itemCode) {
         Customer customer = car.getCustomer();
         if (customer == null || customer.getUserId() == null) {
-            return false;
+            log.info("reminder skipped, no device token carId={} type={}", car.getCarId(), type);
+            return Delivery.NO_TOKEN;
         }
         DeviceToken token = deviceTokenRepository.findByUserId(customer.getUserId());
         if (token == null || token.getDeviceToken() == null || token.getDeviceToken().isBlank()) {
             log.info("reminder skipped, no device token userId={} carId={} type={}",
                     customer.getUserId(), car.getCarId(), type);
-            return false;
+            return Delivery.NO_TOKEN;
         }
         Map<String, String> data = new LinkedHashMap<>();
         data.put("v", DeepLinkContract.V1);
@@ -173,7 +173,7 @@ public class ReminderNoticeJobService {
         } catch (RuntimeException ex) {
             log.warn("reminder push failed userId={} carId={} type={} error={}",
                     customer.getUserId(), car.getCarId(), type, ex.getClass().getSimpleName());
-            return false;
+            return Delivery.FAILED;
         }
         notificationRepository.save(Notification.builder()
                 .createdAt(Notification.nowLocal())
@@ -188,7 +188,7 @@ public class ReminderNoticeJobService {
                 .carId(Long.toString(car.getCarId()))
                 .itemCode(itemCode)
                 .build());
-        return true;
+        return Delivery.SENT;
     }
 
     private List<Hit> hits() {
@@ -358,5 +358,38 @@ public class ReminderNoticeJobService {
     }
 
     private record Hit(Car car, Percentage percentage, Integer shown, String cycle) {
+    }
+
+    private enum Delivery {
+        NO_TOKEN,
+        FAILED,
+        SENT
+    }
+
+    private static final class Tally {
+        private int eligible;
+        private int withToken;
+        private int withoutToken;
+        private int sent;
+
+        private void add(Delivery delivery) {
+            eligible++;
+            if (delivery == Delivery.NO_TOKEN) {
+                withoutToken++;
+                return;
+            }
+            withToken++;
+            if (delivery == Delivery.SENT) {
+                sent++;
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "eligible=" + eligible
+                    + " withToken=" + withToken
+                    + " withoutToken=" + withoutToken
+                    + " sent=" + sent;
+        }
     }
 }

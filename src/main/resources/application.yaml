@@ -70,8 +70,8 @@ carland:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:https://lamiya2706.github.io,https://carcat.app,https://staging.carcat.app,https://digital-innovation.agency}
   reminder-notices:
-    # Test schedule is fixed in ReminderNoticeJob: every 90s, mileage then +30s percent then +30s due.
-    # true sends only to user ids 53, 54, 55, 92 and 93.
+    # Daily 12:00 Asia/Baku is fixed on ReminderNoticeJob.
+    # true sends only to user ids 53, 54, 55, 92 and 93. Prod carry sets this false.
     mock-only: ${REMINDER_NOTICE_MOCK_ONLY:true}
   hyper-webhook-report:
     # Every day 21:58 Asia/Baku.

@@ -4,7 +4,9 @@ import java.util.List;
 
 /**
  * tr: Test alıcıları yalnız bu user id-lərdir: 53, 54, 55, 92, 93.
+ *     Prod keçidi bu siyahını götürür və bütün aktiv istifadəçiləri seçir.
  * en: Test recipients are only these user ids: 53, 54, 55, 92, 93.
+ *     The prod switch drops this list and selects every active user.
  */
 public final class ReminderNoticeAudience {
 

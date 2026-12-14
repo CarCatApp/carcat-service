@@ -2,31 +2,35 @@ package com.carland.carland_service.scheduler;
 
 import com.carland.carland_service.service.ReminderNoticeJobService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * tr: Test. Hər 90 saniyə. Əvvəl kilometr, 30 saniyə sonra faiz, 30 saniyə sonra vaxtı çatıb.
- * en: Test. Every 90 seconds. Mileage first, the percent 30 seconds later, due 30 seconds after that.
+ * tr: Gündə bir, Bakı 12:00. Əvvəl kilometr, sonra faiz, sonra vaxtı çatıb.
+ *     Test alıcıları job servisində qalır. Prod keçidi yalnız həmin filtrdir.
+ * en: Once a day, 12:00 Baku. Mileage, then the percent, then due.
+ *     Test recipients stay in the job service. The prod switch is only that filter.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ReminderNoticeJob {
 
     private final ReminderNoticeJobService reminderNoticeJobService;
 
-    @Scheduled(fixedRate = 90_000, initialDelay = 0)
-    public void mileage() {
-        reminderNoticeJobService.mileage();
+    @Scheduled(cron = "0 0 12 * * *", zone = "Asia/Baku")
+    public void daily() {
+        run("mileage", reminderNoticeJobService::mileage);
+        run("soon", reminderNoticeJobService::soon);
+        run("due", reminderNoticeJobService::due);
     }
 
-    @Scheduled(fixedRate = 90_000, initialDelay = 30_000)
-    public void soon() {
-        reminderNoticeJobService.soon();
-    }
-
-    @Scheduled(fixedRate = 90_000, initialDelay = 60_000)
-    public void due() {
-        reminderNoticeJobService.due();
+    private void run(String name, Runnable job) {
+        try {
+            job.run();
+        } catch (RuntimeException ex) {
+            log.error("reminder {} failed {}", name, ex.getClass().getSimpleName());
+        }
     }
 }
