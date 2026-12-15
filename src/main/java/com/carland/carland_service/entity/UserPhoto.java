@@ -24,6 +24,8 @@ public class UserPhoto {
     Long imageId;
     Long userId;
     String userPhoneNumber;
+    @Column(name = "owner_type", length = 16)
+    String ownerType;
     String fileName;
     String fileType;
 

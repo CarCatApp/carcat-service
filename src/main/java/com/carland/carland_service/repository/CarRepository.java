@@ -97,6 +97,8 @@ public interface CarRepository extends JpaRepository<Car, Long>, JpaSpecificatio
 
     List<Car> findByBusinessCustomerIdOrderByCreatedAtDesc(Long businessCustomerId);
 
+    Page<Car> findByBusinessCustomerIdOrderByCreatedAtDesc(Long businessCustomerId, Pageable pageable);
+
     Car findByCarIdAndBusinessCustomerId(Long carId, Long businessCustomerId);
 
     Car findByVinAndBusinessCustomerId(String vin, Long businessCustomerId);

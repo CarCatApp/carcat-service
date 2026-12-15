@@ -2,6 +2,7 @@ package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.response.GeneratePhotoResponse;
 import com.carland.carland_service.dto.response.PhotoResponse;
+import com.carland.carland_service.entity.Car;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -176,5 +177,18 @@ public interface PhotoService {
      * en: Uploads a brand logo. The old row is deleted and a new row is written. Redis is deleted after commit.
      */
     PhotoResponse uploadBrandLogo(MultipartFile file, Long brandId);
+
+    GeneratePhotoResponse startCarPhotoGeneration(Car car, String appUserId, String acceptLanguage);
+
+    ResponseEntity<byte[]> readCarPhoto(Long carId, String acceptLanguage);
+
+    PhotoResponse saveOwnerPhoto(MultipartFile file, Long userId, String phoneNumber, String ownerType,
+                                 String cacheKey, String acceptLanguage);
+
+    ResponseEntity<byte[]> readOwnerPhoto(Long userId, String phoneNumber, String ownerType,
+                                          String cacheKey, String acceptLanguage);
+
+    PhotoResponse deleteOwnerPhoto(Long userId, String phoneNumber, String ownerType,
+                                   String cacheKey, String acceptLanguage);
 
 }
