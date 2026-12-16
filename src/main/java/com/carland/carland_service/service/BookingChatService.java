@@ -5,6 +5,7 @@ import com.carland.carland_service.dto.booking.ChatConversationView;
 import com.carland.carland_service.dto.booking.ChatMessageView;
 import com.carland.carland_service.dto.booking.ChatMessagesPage;
 import com.carland.carland_service.dto.booking.ChatReadRequest;
+import com.carland.carland_service.dto.booking.ChatReplyView;
 import com.carland.carland_service.dto.booking.ChatSendRequest;
 import com.carland.carland_service.dto.booking.ChatTimeProposalView;
 import com.carland.carland_service.dto.booking.ChatTypingRequest;
@@ -50,8 +51,11 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -65,6 +69,7 @@ public class BookingChatService {
     private static final int DEFAULT_LIMIT = 40;
     private static final int MAX_LIMIT = 100;
     private static final int MAX_TEXT = 2000;
+    private static final int QUOTE_TEXT = 140;
     private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
     private static final Set<String> FILE_EXT = Set.of("pdf", "doc", "docx", "xls", "xlsx", "txt");
@@ -454,6 +459,7 @@ public class BookingChatService {
 
         boolean peerOnline = chatLiveService.hasPeerListener(booking.getId(), fromRole);
         String delivery = peerOnline ? "delivered" : "sent";
+        Long replyToMessageId = resolveReply(booking, request.getRepliedMessageId());
 
         BookingMessage.BookingMessageBuilder builder = BookingMessage.builder()
                 .booking(booking)
@@ -462,6 +468,7 @@ public class BookingChatService {
                 .authorUserId(authorUserId)
                 .kind(kind)
                 .body(text)
+                .replyToMessageId(replyToMessageId)
                 .delivery(delivery)
                 .rebook(false)
                 .createdAt(OffsetDateTime.now());
@@ -671,7 +678,7 @@ public class BookingChatService {
         }
         List<BookingMessage> ascending = new ArrayList<>(newestFirst);
         Collections.reverse(ascending);
-        List<ChatMessageView> messages = ascending.stream().map(this::toView).toList();
+        List<ChatMessageView> messages = views(booking.getId(), ascending);
         return ChatMessagesPage.builder()
                 .messages(messages)
                 .nextCursor(nextCursor)
@@ -747,6 +754,41 @@ public class BookingChatService {
     }
 
     ChatMessageView toView(BookingMessage row) {
+        return toView(row, replyTargets(row));
+    }
+
+    private Map<Long, BookingMessage> replyTargets(BookingMessage row) {
+        if (row == null || row.getReplyToMessageId() == null || row.getBooking() == null || row.getBooking().getId() == null) {
+            return Map.of();
+        }
+        return messageRepository.findByIdAndBooking_Id(row.getReplyToMessageId(), row.getBooking().getId())
+                .map(parent -> Map.of(parent.getId(), parent))
+                .orElse(Map.of());
+    }
+
+    private List<ChatMessageView> views(Long bookingId, List<BookingMessage> rows) {
+        Map<Long, BookingMessage> parents = new HashMap<>();
+        Set<Long> missing = new HashSet<>();
+        for (BookingMessage row : rows) {
+            if (row.getId() != null) {
+                parents.put(row.getId(), row);
+            }
+            if (row.getReplyToMessageId() != null) {
+                missing.add(row.getReplyToMessageId());
+            }
+        }
+        missing.removeAll(parents.keySet());
+        if (!missing.isEmpty()) {
+            for (BookingMessage parent : messageRepository.findByBooking_IdAndIdIn(bookingId, missing)) {
+                if (parent.getId() != null) {
+                    parents.put(parent.getId(), parent);
+                }
+            }
+        }
+        return rows.stream().map(row -> toView(row, parents)).toList();
+    }
+
+    private ChatMessageView toView(BookingMessage row, Map<Long, BookingMessage> parents) {
         String authorId = row.getAuthorUserId() == null
                 ? ("system".equals(row.getFromRole()) ? "system" : null)
                 : String.valueOf(row.getAuthorUserId());
@@ -767,6 +809,7 @@ public class BookingChatService {
             }
             attachment = attachmentBuilder.build();
         }
+        String repliedId = row.getReplyToMessageId() == null ? null : String.valueOf(row.getReplyToMessageId());
         return ChatMessageView.builder()
                 .clientMessageId(row.getClientMessageId())
                 .serverId(row.getId() == null ? null : String.valueOf(row.getId()))
@@ -775,10 +818,45 @@ public class BookingChatService {
                 .createdAt(stampUtc(row.getCreatedAt()))
                 .kind(row.getKind())
                 .text(row.getBody() == null || row.getBody().isBlank() ? null : row.getBody())
+                .repliedMessageId(repliedId)
+                .replyTo(replyOf(row, parents))
                 .delivery(row.getDelivery())
                 .rebook(Boolean.TRUE.equals(row.getRebook()))
                 .attachment(attachment)
                 .proposal(proposalOf(row))
+                .build();
+    }
+
+    private Long resolveReply(Booking booking, Long repliedMessageId) {
+        if (repliedMessageId == null) {
+            return null;
+        }
+        if (repliedMessageId <= 0 || booking.getId() == null) {
+            throw new ResourceNotFoundException("message not found");
+        }
+        return messageRepository.findByIdAndBooking_Id(repliedMessageId, booking.getId())
+                .map(BookingMessage::getId)
+                .orElseThrow(() -> new ResourceNotFoundException("message not found"));
+    }
+
+    private static ChatReplyView replyOf(BookingMessage row, Map<Long, BookingMessage> parents) {
+        if (row.getReplyToMessageId() == null) {
+            return null;
+        }
+        String serverId = String.valueOf(row.getReplyToMessageId());
+        BookingMessage parent = parents == null ? null : parents.get(row.getReplyToMessageId());
+        if (parent == null) {
+            return ChatReplyView.builder().serverId(serverId).build();
+        }
+        String body = parent.getBody() == null ? "" : parent.getBody().trim();
+        String text = body.isEmpty() ? null : (body.length() <= QUOTE_TEXT ? body : body.substring(0, QUOTE_TEXT));
+        String fileName = parent.getFileName() == null || parent.getFileName().isBlank() ? null : parent.getFileName();
+        return ChatReplyView.builder()
+                .serverId(serverId)
+                .fromRole(parent.getFromRole())
+                .kind(parent.getKind())
+                .text(text)
+                .fileName(fileName)
                 .build();
     }
 

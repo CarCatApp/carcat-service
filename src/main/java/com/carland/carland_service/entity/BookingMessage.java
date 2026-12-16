@@ -97,6 +97,13 @@ public class BookingMessage {
     @Column(name = "offer_day", length = 8)
     String offerDay;
 
+    /**
+     * tr: Cavab verilən mesaj. Boşdursa adi mesajdır. Başqa rezervasiyanın id-si yazılmır.
+     * en: The message this one answers. Empty means a normal message. Another booking's id is not stored.
+     */
+    @Column(name = "reply_to_message_id")
+    Long replyToMessageId;
+
     /** sent | delivered | seen */
     @Column(nullable = false, length = 16)
     @Builder.Default

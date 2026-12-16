@@ -19,6 +19,10 @@ public interface BookingMessageRepository extends JpaRepository<BookingMessage, 
 
     Optional<BookingMessage> findByBooking_IdAndClientMessageId(Long bookingId, String clientMessageId);
 
+    Optional<BookingMessage> findByIdAndBooking_Id(Long id, Long bookingId);
+
+    List<BookingMessage> findByBooking_IdAndIdIn(Long bookingId, Collection<Long> ids);
+
     List<BookingMessage> findByBooking_IdAndClientMessageIdIn(Long bookingId, Collection<String> clientMessageIds);
 
     List<BookingMessage> findByBooking_IdAndFromRoleNotAndDelivery(

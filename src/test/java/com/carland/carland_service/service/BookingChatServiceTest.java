@@ -9,9 +9,11 @@ import com.carland.carland_service.entity.BookingMessage;
 import com.carland.carland_service.entity.BookingStaff;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.exceptions.ConflictException;
+import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingChatUploadRepository;
 import com.carland.carland_service.repository.BookingMessageRepository;
 import com.carland.carland_service.repository.BookingRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -24,8 +26,11 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,8 +46,15 @@ class BookingChatServiceTest {
     @Mock StaffBookingLiveService staffBookingLiveService;
     @Mock com.carland.carland_service.repository.BranchRepository branchRepository;
     @Mock BookingPushService bookingPushService;
+    @Mock StaffChatBookingContextLoader chatBookingContextLoader;
     @Mock org.springframework.transaction.PlatformTransactionManager transactionManager;
     @InjectMocks BookingChatService service;
+
+    @BeforeEach
+    void stubDock() {
+        lenient().when(chatBookingContextLoader.snapshot(nullable(Long.class), nullable(Long.class), nullable(Long.class)))
+                .thenReturn(new StaffChatBookingContextLoader.Snapshot(null, 0));
+    }
 
     @Test
     void pendingIsOpen() {
@@ -288,6 +300,86 @@ class BookingChatServiceTest {
                 .kind("text")
                 .text(text)
                 .build();
+    }
+
+    @Test
+    void replyKeepsKindAndQuotesTheSameBookingMessage() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = Booking.builder()
+                .id(5L)
+                .status("pending")
+                .customerUserId(42L)
+                .branch(branch)
+                .build();
+        BookingMessage parent = BookingMessage.builder()
+                .id(9L)
+                .booking(booking)
+                .fromRole("branch")
+                .kind("text")
+                .body("əvvəlki mesaj")
+                .build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findByBooking_IdAndClientMessageId(5L, "c2")).thenReturn(Optional.empty());
+        when(messageRepository.findByIdAndBooking_Id(9L, 5L)).thenReturn(Optional.of(parent));
+        when(messageRepository.save(any(BookingMessage.class))).thenAnswer(inv -> {
+            BookingMessage m = inv.getArgument(0);
+            m.setId(101L);
+            return m;
+        });
+
+        var view = service.ownerSend(42L, "5", ChatSendRequest.builder()
+                .clientMessageId("c2")
+                .kind("text")
+                .text("cavab")
+                .repliedMessageId(9L)
+                .build());
+
+        ArgumentCaptor<BookingMessage> saved = ArgumentCaptor.forClass(BookingMessage.class);
+        verify(messageRepository).save(saved.capture());
+        assertEquals(9L, saved.getValue().getReplyToMessageId());
+        assertEquals("text", view.getKind());
+        assertEquals("9", view.getRepliedMessageId());
+        assertEquals("əvvəlki mesaj", view.getReplyTo().getText());
+        assertEquals("branch", view.getReplyTo().getFromRole());
+    }
+
+    @Test
+    void replyToAnotherBookingIsRejected() {
+        Booking booking = Booking.builder().id(5L).status("pending").customerUserId(42L).build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findByBooking_IdAndClientMessageId(5L, "c3")).thenReturn(Optional.empty());
+        when(messageRepository.findByIdAndBooking_Id(77L, 5L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.ownerSend(42L, "5", ChatSendRequest.builder()
+                .clientMessageId("c3")
+                .kind("text")
+                .text("cavab")
+                .repliedMessageId(77L)
+                .build()));
+        verify(messageRepository, never()).save(any());
+    }
+
+    @Test
+    void plainMessageHasNoReply() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = Booking.builder()
+                .id(5L)
+                .status("pending")
+                .customerUserId(42L)
+                .branch(branch)
+                .build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findByBooking_IdAndClientMessageId(5L, "c4")).thenReturn(Optional.empty());
+        when(messageRepository.save(any(BookingMessage.class))).thenAnswer(inv -> {
+            BookingMessage m = inv.getArgument(0);
+            m.setId(102L);
+            return m;
+        });
+
+        var view = service.ownerSend(42L, "5", text("c4", "salam"));
+
+        assertNull(view.getRepliedMessageId());
+        assertNull(view.getReplyTo());
     }
 
     @Test

@@ -23,6 +23,11 @@ public class ChatMessageView {
     String createdAt;
     String kind;
     String text;
+    /** Empty when this message is not a reply. Same value as {@code replyTo.serverId}. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    String repliedMessageId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    ChatReplyView replyTo;
     String delivery;
     Boolean rebook;
     Object attachment;

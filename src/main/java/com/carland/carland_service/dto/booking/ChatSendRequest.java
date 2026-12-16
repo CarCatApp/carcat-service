@@ -16,6 +16,8 @@ import static lombok.AccessLevel.PRIVATE;
 public class ChatSendRequest {
     String clientMessageId;
     String kind;
+    /** Same booking message id. Empty means this is not a reply. */
+    Long repliedMessageId;
     String text;
     /** Client hint only; server clock wins. */
     String createdAt;
