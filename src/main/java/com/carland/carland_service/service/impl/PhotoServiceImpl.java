@@ -12,6 +12,7 @@ import com.carland.carland_service.exceptions.*;
 import com.carland.carland_service.repository.*;
 import com.carland.carland_service.service.CarAiPhotoGenerateLock;
 import com.carland.carland_service.service.CarAiPhotoWorker;
+import com.carland.carland_service.service.PhotoOwner;
 import com.carland.carland_service.service.PhotoService;
 import com.carland.carland_service.service.RedisCacheService;
 
@@ -80,6 +81,11 @@ public class PhotoServiceImpl implements PhotoService {
                     MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         }
 
+        return readCarPhoto(carId, acceptLanguage);
+    }
+
+    @Override
+    public ResponseEntity<byte[]> readCarPhoto(Long carId, String acceptLanguage) {
         ResponseEntity<byte[]> cached = redisCacheService.getCarPhoto(carId);
         if (cached != null) {
             return cached;
@@ -172,6 +178,13 @@ public class PhotoServiceImpl implements PhotoService {
         }
 
         Car car = requireOwnedCar(carId, phoneNumber, userIdHeader, acceptLanguage);
+        return startCarPhotoGeneration(car, userIdHeader, acceptLanguage);
+    }
+
+    @Override
+    @Transactional
+    public GeneratePhotoResponse startCarPhotoGeneration(Car car, String appUserId, String acceptLanguage) {
+        Long carId = car.getCarId();
         CarPhoto photo = carPhotoRepository.findByCarId(carId);
         int storedBytes = photo == null || photo.getImageData() == null ? 0 : photo.getImageData().length;
         log.info("generate restart | carId={} previousStatus={} storedBytes={}",
@@ -197,8 +210,8 @@ public class PhotoServiceImpl implements PhotoService {
         car.setAiPhotoGenerateLockedUntil(CarAiPhotoGenerateLock.lockedUntilFrom(now));
         carRepository.save(car);
         redisCacheService.evictCarPhoto(carId);
-        redisCacheService.evictCarListAfterCommit(userIdHeader);
-        enqueueGenerateAfterCommit(carId, userIdHeader, attemptKey);
+        redisCacheService.evictCarListAfterCommit(appUserId);
+        enqueueGenerateAfterCommit(carId, appUserId, attemptKey);
         return pendingResponse(car, acceptLanguage, photo.getPhotoSource());
     }
 
@@ -676,6 +689,7 @@ public class PhotoServiceImpl implements PhotoService {
                     .imageData(file.getBytes())
                     .userId(Long.valueOf(userIdHeader))
                     .userPhoneNumber(phoneNumber)
+                    .ownerType(PhotoOwner.USER)
                     .build();
 
             userPhotoRepository.save(newPhoto);
@@ -713,6 +727,85 @@ public class PhotoServiceImpl implements PhotoService {
         return PhotoResponse.builder()
                 .message(MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage))
                 .build();
+    }
+
+    @Override
+    public ResponseEntity<byte[]> readOwnerPhoto(Long userId, String phoneNumber, String ownerType,
+                                                String cacheKey, String acceptLanguage) {
+        if (userId == null || phoneNumber == null || phoneNumber.isBlank() || ownerType == null || cacheKey == null) {
+            throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        }
+        ResponseEntity<byte[]> cached = redisCacheService.getUserPhoto(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        UserPhoto userPhoto = requireOwnerPhoto(userId, phoneNumber, ownerType, acceptLanguage);
+        MediaType mediaType = mediaTypeOf(userPhoto.getFileType());
+        redisCacheService.putUserPhoto(cacheKey, mediaType, userPhoto.getImageData());
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .body(userPhoto.getImageData());
+    }
+
+    @Override
+    @Transactional
+    public PhotoResponse saveOwnerPhoto(MultipartFile file, Long userId, String phoneNumber, String ownerType,
+                                        String cacheKey, String acceptLanguage) {
+        if (file == null || userId == null || phoneNumber == null || phoneNumber.isBlank() || ownerType == null) {
+            throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        }
+        try {
+            checkAttack(file, acceptLanguage);
+            UserPhoto existing = userPhotoRepository.findByUserIdAndUserPhoneNumberAndOwnerType(
+                    userId, phoneNumber.trim(), ownerType);
+            if (existing != null) {
+                userPhotoRepository.delete(existing);
+            }
+            Tika tika = new Tika();
+            String detectedType = tika.detect(file.getBytes());
+            if (!detectedType.startsWith("image/")) {
+                throw new InvalidStatusException(MessagesLangValues.INVALID_PHOTO_FORMAT.getMessageByLang(acceptLanguage));
+            }
+            UserPhoto created = UserPhoto.builder()
+                    .fileName("user " + userId + " image")
+                    .fileType(detectedType.substring("image/".length()))
+                    .imageData(file.getBytes())
+                    .userId(userId)
+                    .userPhoneNumber(phoneNumber.trim())
+                    .ownerType(ownerType)
+                    .build();
+            userPhotoRepository.save(created);
+            redisCacheService.evictUserPhoto(cacheKey);
+            return PhotoResponse.builder()
+                    .message(MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage))
+                    .build();
+        } catch (IOException e) {
+            throw new FileStorageException(MessagesLangValues.FILE_CANT_SET.getMessageByLang(acceptLanguage));
+        }
+    }
+
+    @Override
+    @Transactional
+    public PhotoResponse deleteOwnerPhoto(Long userId, String phoneNumber, String ownerType,
+                                          String cacheKey, String acceptLanguage) {
+        UserPhoto userPhoto = requireOwnerPhoto(userId, phoneNumber, ownerType, acceptLanguage);
+        userPhotoRepository.delete(userPhoto);
+        redisCacheService.evictUserPhoto(cacheKey);
+        return PhotoResponse.builder()
+                .message(MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage))
+                .build();
+    }
+
+    private UserPhoto requireOwnerPhoto(Long userId, String phoneNumber, String ownerType, String acceptLanguage) {
+        if (userId == null || phoneNumber == null || phoneNumber.isBlank() || ownerType == null) {
+            throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        }
+        UserPhoto userPhoto = userPhotoRepository.findByUserIdAndUserPhoneNumberAndOwnerType(
+                userId, phoneNumber.trim(), ownerType);
+        if (userPhoto == null || userPhoto.getImageData() == null) {
+            throw new ResourceNotFoundException(MessagesLangValues.PHOTO_NOT_FOUND.getMessageByLang(acceptLanguage));
+        }
+        return userPhoto;
     }
 
 

@@ -4,6 +4,7 @@ import com.carland.carland_service.dto.request.CarRequest;
 import com.carland.carland_service.dto.request.PercentageRequest;
 import com.carland.carland_service.dto.request.RecordRequest;
 import com.carland.carland_service.dto.response.*;
+import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.Color;
 import com.carland.carland_service.entity.CustomerServiceRecord;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -125,5 +126,11 @@ public interface CarService {
      * en: Scheduled task: recalculates all cars' percentages and sends the necessary push notifications.
      */
     void calculateAndPushNotification();
+
+    PercentageResponse listMaintenance(Car car, String acceptLanguage);
+
+    PercentageResponse calculateMaintenance(Car car, String appUserId, String acceptLanguage, boolean force);
+
+    CarServicePercentageResponse editMaintenance(Car car, PercentageRequest request, String appUserId, String acceptLanguage);
 
 }

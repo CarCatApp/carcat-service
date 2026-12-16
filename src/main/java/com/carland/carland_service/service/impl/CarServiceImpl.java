@@ -492,7 +492,11 @@ public class CarServiceImpl implements CarService {
 
         Customer customer = requireActiveCustomer(userIdHeader, phoneNumber, acceptLanguage);
         Car car = requireCustomerCar(carId, customer, acceptLanguage);
+        return listMaintenance(car, acceptLanguage);
+    }
 
+    @Override
+    public PercentageResponse listMaintenance(Car car, String acceptLanguage) {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMM, yyyy", Locale.forLanguageTag(acceptLanguage));
 
         List<CarServicePercentageResponse> responseList = new ArrayList<>();
@@ -759,7 +763,11 @@ public class CarServiceImpl implements CarService {
 
         Customer customer = requireActiveCustomer(userIdHeader, phoneNumber, acceptLanguage);
         Car car = requireCustomerCar(request.getCarId(), customer, acceptLanguage);
+        return editMaintenance(car, request, userIdHeader, acceptLanguage);
+    }
 
+    @Override
+    public CarServicePercentageResponse editMaintenance(Car car, PercentageRequest request, String appUserId, String acceptLanguage) {
         Percentage percentage = percentageRepository.findById(request.getPercentageId())
                 .orElseThrow(() -> {
                     log.error("Percentage tapılmadı. ID: {}", request.getPercentageId());
@@ -801,7 +809,7 @@ public class CarServiceImpl implements CarService {
 
         percentageRepository.save(percentage);
         reminderNoticeLedger.forgetMaintenance(percentage.getId());
-        redisCacheService.evictCarListAfterCommit(userIdHeader);
+        redisCacheService.evictCarListAfterCommit(appUserId);
         log.info("[pct-status-debug] editPercentage SAVED | carId={}, percentageId={}, serviceName={}, statusAfter={}, thread={}",
                 car.getCarId(), percentage.getId(), percentage.getServiceName(),
                 percentage.getStatus(), Thread.currentThread().getName());
@@ -876,12 +884,15 @@ public class CarServiceImpl implements CarService {
 
         Customer customer = requireActiveCustomer(userIdHeader, phoneNumber, acceptLanguage);
         Car car = requireCustomerCar(carId, customer, acceptLanguage);
+        return calculateMaintenance(car, userIdHeader, acceptLanguage, force);
+    }
 
+    @Override
+    public PercentageResponse calculateMaintenance(Car car, String appUserId, String acceptLanguage, boolean force) {
         Object lock = executeLocks.computeIfAbsent(car.getCarId(), id -> new Object());
         synchronized (lock) {
-            // Lock outside TX so a waiting caller does not hold a pool connection.
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
-            return tx.execute(status -> doExecuteServicePercentages(car, userIdHeader, acceptLanguage, force));
+            return tx.execute(status -> doExecuteServicePercentages(car, appUserId, acceptLanguage, force));
         }
     }
 
