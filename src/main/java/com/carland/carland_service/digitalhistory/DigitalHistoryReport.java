@@ -37,6 +37,7 @@ public record DigitalHistoryReport(
         String centerCities,
         String technicalNote,
         List<SpecLine> specs,
+        boolean includeAmounts,
         byte[] photo
 ) {
     public DigitalHistoryReport withIssue(String reportNo, String issuedAt) {
@@ -46,7 +47,7 @@ public record DigitalHistoryReport(
                 mileage, lastServiceDate, serviceCount, period, centerCount,
                 visits, grandTotal, centers,
                 reportNo, issuedAt, lang, mileageUpdatedOn, centerCities, technicalNote, specs,
-                photo);
+                includeAmounts, photo);
     }
 
     public DigitalHistoryReport withPhoto(byte[] photo) {
@@ -56,7 +57,33 @@ public record DigitalHistoryReport(
                 mileage, lastServiceDate, serviceCount, period, centerCount,
                 visits, grandTotal, centers,
                 reportNo, issuedAt, lang, mileageUpdatedOn, centerCities, technicalNote, specs,
-                photo);
+                includeAmounts, photo);
+    }
+
+    /**
+     * tr: Məbləğ, endirim və mərkəz xərci silinir. Xidmət, tarix və km qalır.
+     * en: Amounts, discounts and center spend are removed. Services, dates and km stay.
+     */
+    public DigitalHistoryReport withoutAmounts() {
+        List<VisitBlock> hiddenVisits = visits == null ? List.of() : visits.stream()
+                .map(visit -> new VisitBlock(
+                        visit.mileage(), visit.date(), visit.centerName(), visit.address(),
+                        visit.label(), visit.packageName(), visit.packageLines(), visit.individualLines(),
+                        visit.inspectionNote(), visit.inspectionLines(), visit.plainLines(),
+                        "", visit.repair()))
+                .toList();
+        List<CenterBlock> hiddenCenters = centers == null ? List.of() : centers.stream()
+                .map(center -> new CenterBlock(
+                        center.name(), center.address(), center.phone(), center.email(),
+                        center.visits(), ""))
+                .toList();
+        return new DigitalHistoryReport(
+                generatedOn, brand, model, brandModel, plate, vin, year, color,
+                engineVolume, engineNumber, bodyType, certificateNumber, certificateDate,
+                mileage, lastServiceDate, serviceCount, period, centerCount,
+                hiddenVisits, "", hiddenCenters,
+                reportNo, issuedAt, lang, mileageUpdatedOn, centerCities, technicalNote, specs,
+                false, photo);
     }
 
     public record VisitBlock(

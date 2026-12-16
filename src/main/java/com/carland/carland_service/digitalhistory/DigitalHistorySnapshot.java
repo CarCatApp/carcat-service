@@ -61,6 +61,7 @@ public record DigitalHistorySnapshot(
                 centers == null ? List.of() : centers,
                 reportNo, issuedAt, lang, mileageUpdatedOn, centerCities, technicalNote,
                 specs == null ? List.of() : specs,
+                true,
                 photo);
     }
 }

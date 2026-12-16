@@ -35,6 +35,23 @@ class DigitalHistoryTokensTest {
     }
 
     @Test
+    void hundredYearTokenStillOpensAfterFiftyYears() {
+        Instant start = Instant.parse("2026-12-16T07:00:00Z");
+        MutableClock clock = new MutableClock(start);
+        DigitalHistoryTokens tokens = new DigitalHistoryTokens(
+                SECRET, "carland", DigitalHistoryTokens.SHARE_SECONDS, clock);
+        String token = tokens.sign(7L);
+
+        clock.instant = start.plusSeconds(50L * 365 * 24 * 60 * 60);
+        assertEquals(7L, tokens.parseIssueId(token));
+
+        clock.instant = start.plusSeconds(DigitalHistoryTokens.SHARE_SECONDS + 1);
+        DigitalHistoryTokenException ex = assertThrows(
+                DigitalHistoryTokenException.class, () -> tokens.parseIssueId(token));
+        assertTrue(ex.isExpired());
+    }
+
+    @Test
     void expiredTokenIsRejected() {
         MutableClock clock = new MutableClock(Instant.parse("2026-11-05T09:00:00Z"));
         DigitalHistoryTokens tokens = new DigitalHistoryTokens(SECRET, "carland", 300, clock);

@@ -6,8 +6,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * tr: Mobilin logo QR'a çevirdiği adres. {@code expiresInSeconds} şu an 300.
- * en: The URL mobile turns into a logo QR. {@code expiresInSeconds} is 300 for now.
+ * tr: Mobilin logo QR'a çevirdiği adres. {@code expiresInSeconds} 100 yıldır.
+ * en: The URL mobile turns into a logo QR. {@code expiresInSeconds} is 100 years.
  */
 @Data
 @Builder

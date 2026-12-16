@@ -213,9 +213,9 @@ digital-finance:
   base-url: ${DIGITAL_FINANCE_BASE_URL:http://prod.asanfinance.gov.az}
   api-key: ${DIGITAL_FINANCE_API_KEY:}
 
-# Share link lifetime. 300 seconds = 5 minutes. Change the env value; no code change.
+# Share link lifetime. 3153600000 seconds = 100 × 365 days. Treated as permanent.
 digital-history:
-  share-seconds: ${DIGITAL_HISTORY_SHARE_SECONDS:300}
+  share-seconds: ${DIGITAL_HISTORY_SHARE_SECONDS:3153600000}
   public-base-url: ${DIGITAL_HISTORY_PUBLIC_BASE_URL:https://digital-innovation.agency/carland/server-carland}
 
 # Placeholder values are "test". Put the real key only in /root/carland.env (never git).

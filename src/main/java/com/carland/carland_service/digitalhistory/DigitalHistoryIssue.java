@@ -16,8 +16,10 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
- * tr: Bir buraxılmış hesabat. Mətn jsonb-də donur. Keş yoxdur.
- * en: One issued report. The text is frozen in jsonb. There is no cache.
+ * tr: Bir buraxılmış keçid. PDF jsonb-ni oxumur, maşını yenidən yükləyir.
+ *     {@code includeAmounts} null və ya true olanda məbləğ görünür. Keş yoxdur.
+ * en: One issued link. The PDF does not read the jsonb; it reloads the car.
+ *     Amounts show when {@code includeAmounts} is null or true. There is no cache.
  */
 @Entity
 @Getter
@@ -46,4 +48,15 @@ public class DigitalHistoryIssue {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> body;
+
+    /**
+     * tr: null köhnə keçiddir, məbləğ açıq sayılır.
+     * en: null is a link from before the flag and counts as amounts on.
+     */
+    @Column(name = "include_amounts")
+    private Boolean includeAmounts;
+
+    public boolean showsAmounts() {
+        return !Boolean.FALSE.equals(includeAmounts);
+    }
 }

@@ -36,9 +36,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * tr: Rəqəmsal tarixçəni şablon səhifəsinə basır. Nömrə və «Buraxılıb» snapshot-dandır.
+ * tr: Rəqəmsal tarixçəni şablon səhifəsinə basır. Nömrə keçiddəndir, mətn maşının son halıdır.
+ *     {@code includeAmounts} false olanda məbləğ, endirim və xərc sətri basılmır.
  *     QR və klik {@code digital-history.public-base-url}/verify/{nömrə} açır.
- * en: Prints the digital history onto the template pages. The number and "Issued" come from the snapshot.
+ * en: Prints the digital history onto the template pages. The number comes from the link; the text is the car's latest state.
+ *     When {@code includeAmounts} is false, amounts, discounts and spend lines are not printed.
  *     The QR and the click open {@code digital-history.public-base-url}/verify/{number}.
  */
 @Component
@@ -356,11 +358,13 @@ public class DigitalHistoryPdf {
             String head = head(visit);
             List<String> headLines = wrap(head, bold, 11f, 350f);
             float headerH = 14f + headLines.size() * 15f + 6f;
+            boolean amounts = report.includeAmounts();
+            float foot = amounts ? 30f : 12f;
             int index = 0;
             boolean first = true;
             while (first || index < rows.size()) {
                 float room = FLOW_LIMIT - top;
-                float need = headerH + 30f + (rows.isEmpty() ? 0 : 22f);
+                float need = headerH + foot + (rows.isEmpty() ? 0 : 22f);
                 if (room < need && top > FLOW_TOP + 8f) {
                     open(true);
                     room = FLOW_LIMIT - top;
@@ -369,22 +373,21 @@ public class DigitalHistoryPdf {
                 float used = headerH;
                 while (index + take < rows.size()) {
                     float rowH = rowHeight(rows.get(index + take));
-                    if (used + rowH + 30f > room && take > 0) {
+                    if (used + rowH + foot > room && take > 0) {
                         break;
                     }
                     used += rowH;
                     take++;
-                    if (used + 30f >= room) {
+                    if (used + foot >= room) {
                         break;
                     }
                 }
-                boolean last = index + take >= rows.size();
-                float height = headerH + 30f;
+                float height = headerH + foot;
                 for (int i = 0; i < take; i++) {
                     height += rowHeight(rows.get(index + i));
                 }
                 float cardTop = top;
-                cardShell(LEFT + 104.8f, cardTop, 394f, height);
+                cardShell(LEFT + 104.8f, cardTop, 394f, height, amounts);
                 float pdfHead = PAGE_H - cardTop - 22f;
                 if (first) {
                     dot(143f, pdfHead, repair(visit));
@@ -414,13 +417,15 @@ public class DigitalHistoryPdf {
                     }
                     lineTop += rowH;
                 }
-                String amount = blank(visit.total()) ? "—" : visit.total();
-                float amountSize = fitSize(amount, bold, 11f, 180f);
-                float barTop = cardTop + height - 30f;
-                text(copy.lineTotal(), regular, 8.5f, LEFT + 104.8f + 14f, barTop + 9f, MUTED_R, MUTED_G, MUTED_B);
-                text(amount, bold, amountSize,
-                        LEFT + 104.8f + 394f - 14f - width(amount, bold, amountSize),
-                        barTop + 8f, INK_R, INK_G, INK_B);
+                if (amounts) {
+                    String amount = blank(visit.total()) ? "—" : visit.total();
+                    float amountSize = fitSize(amount, bold, 11f, 180f);
+                    float barTop = cardTop + height - 30f;
+                    text(copy.lineTotal(), regular, 8.5f, LEFT + 104.8f + 14f, barTop + 9f, MUTED_R, MUTED_G, MUTED_B);
+                    text(amount, bold, amountSize,
+                            LEFT + 104.8f + 394f - 14f - width(amount, bold, amountSize),
+                            barTop + 8f, INK_R, INK_G, INK_B);
+                }
                 if (first) {
                     String km = blank(visit.mileage()) ? "" : visit.mileage();
                     String date = blank(visit.date()) ? "" : visit.date();
@@ -441,12 +446,14 @@ public class DigitalHistoryPdf {
             }
         }
 
-        private void cardShell(float x, float cardTop, float w, float h) throws IOException {
+        private void cardShell(float x, float cardTop, float w, float h, boolean amountBar) throws IOException {
             stream.saveGraphicsState();
             traceRound(x, PAGE_H - cardTop - h, w, h, 8f);
             stream.clip();
             fill(x, PAGE_H - cardTop - h, w, h, 1f, 1f, 1f);
-            fill(x, PAGE_H - cardTop - h, w, 30f, STRIP_R, STRIP_G, STRIP_B);
+            if (amountBar) {
+                fill(x, PAGE_H - cardTop - h, w, 30f, STRIP_R, STRIP_G, STRIP_B);
+            }
             stream.restoreGraphicsState();
             stream.setStrokingColor(LINE_R, LINE_G, LINE_B);
             stream.setLineWidth(0.9f);
@@ -455,6 +462,9 @@ public class DigitalHistoryPdf {
         }
 
         private void totalBar() throws IOException {
+            if (!report.includeAmounts()) {
+                return;
+            }
             if (top + 78f > FLOW_LIMIT) {
                 open(true);
             }
@@ -520,13 +530,15 @@ public class DigitalHistoryPdf {
             String visits = Integer.toString(center.visits());
             text(visits, bold, 9.5f, x + 14.8f, statsTop + 8f, INK_R, INK_G, INK_B);
             text(copy.visitWord(), regular, 7.5f, x + 14.8f, statsTop + 22f, MUTED_R, MUTED_G, MUTED_B);
-            String money = centerMoney(center.total());
-            float moneySize = fitSize(money, bold, 9.5f, w * 0.55f);
-            text(money, bold, moneySize, x + w - 14.8f - width(money, bold, moneySize), statsTop + 8f,
-                    INK_R, INK_G, INK_B);
-            String caption = copy.spent();
-            text(caption, regular, 7.5f, x + w - 14.8f - width(caption, regular, 7.5f), statsTop + 22f,
-                    MUTED_R, MUTED_G, MUTED_B);
+            if (report.includeAmounts()) {
+                String money = centerMoney(center.total());
+                float moneySize = fitSize(money, bold, 9.5f, w * 0.55f);
+                text(money, bold, moneySize, x + w - 14.8f - width(money, bold, moneySize), statsTop + 8f,
+                        INK_R, INK_G, INK_B);
+                String caption = copy.spent();
+                text(caption, regular, 7.5f, x + w - 14.8f - width(caption, regular, 7.5f), statsTop + 22f,
+                        MUTED_R, MUTED_G, MUTED_B);
+            }
         }
 
         private float centerHeight(DigitalHistoryReport.CenterBlock center, float w) throws IOException {

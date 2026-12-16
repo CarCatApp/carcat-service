@@ -1,5 +1,6 @@
 package com.carland.carland_service.controller;
 
+import com.carland.carland_service.digitalhistory.DigitalHistoryFiles;
 import com.carland.carland_service.digitalhistory.DigitalHistoryIssuer;
 import com.carland.carland_service.digitalhistory.DigitalHistoryLinkService;
 import com.carland.carland_service.digitalhistory.DigitalHistoryPdf;
@@ -23,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * tr: Sahip paylaşım adresi üretir. QR o adresi taşır. Tıklayan tarayıcı PDF'i açar.
+ * tr: Sahip paylaşım adresi üretir. QR o adresi taşır. Token 100 yıldır.
+ *     {@code includeAmounts} paylaşım anında yazılır. PDF isteği onu query ilə dəyişə bilməz.
  *     PDF isteğinde Authorization yoktur; sır query'deki {@code jwt} değeridir.
- * en: The owner mints a share URL. The QR carries that URL. A tap opens the PDF in the browser.
+ * en: The owner mints a share URL. The QR carries that URL. The token lasts 100 years.
+ *     {@code includeAmounts} is stored when the link is created. The PDF request cannot change it with a query.
  *     The PDF request has no Authorization header; the secret is the {@code jwt} query value.
  */
 @Slf4j
@@ -46,9 +49,10 @@ public class DigitalHistoryController {
             @RequestHeader("Authorization") String token,
             @RequestHeader("phoneNumber") String phoneNumber,
             @RequestHeader("X-User-Id") String userIdHeader,
-            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
-        log.info("POST /car/{}/digital-history/link | userId={}", carId, userIdHeader);
-        return linkService.create(carId, phoneNumber, userIdHeader, acceptLanguage);
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
+            @RequestParam(name = "includeAmounts", defaultValue = "true") boolean includeAmounts) {
+        log.info("POST /car/{}/digital-history/link | userId={} includeAmounts={}", carId, userIdHeader, includeAmounts);
+        return linkService.create(carId, phoneNumber, userIdHeader, acceptLanguage, includeAmounts);
     }
 
     @Operation(summary = "Digital history PDF opened from the share link")
@@ -79,7 +83,7 @@ public class DigitalHistoryController {
         byte[] body = pdf.render(report);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"digital-history.pdf\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, DigitalHistoryFiles.contentDisposition(report))
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(body);
     }

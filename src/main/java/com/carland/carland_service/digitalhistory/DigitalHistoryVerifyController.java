@@ -45,7 +45,7 @@ public class DigitalHistoryVerifyController {
         return issuer.findByCode(code)
                 .<ResponseEntity<?>>map(report -> ResponseEntity.ok()
                         .contentType(MediaType.APPLICATION_PDF)
-                        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"digital-history.pdf\"")
+                        .header(HttpHeaders.CONTENT_DISPOSITION, DigitalHistoryFiles.contentDisposition(report))
                         .header(HttpHeaders.CACHE_CONTROL, "no-store")
                         .body(pdf.render(report)))
                 .orElseGet(() -> ResponseEntity.status(404)

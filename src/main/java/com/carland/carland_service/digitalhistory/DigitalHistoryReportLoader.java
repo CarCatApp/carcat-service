@@ -183,6 +183,7 @@ public class DigitalHistoryReportLoader {
                 cities(centers),
                 DigitalHistorySpecs.note(spec, copy),
                 DigitalHistorySpecs.rows(spec, copy),
+                true,
                 photo(car.getCarId())
         );
     }
@@ -272,11 +273,6 @@ public class DigitalHistoryReportLoader {
         }
         String normalized = source.trim().toLowerCase(Locale.ROOT);
         return "hyper".equals(normalized) || "hyperservice".equals(normalized);
-    }
-
-    @Transactional(readOnly = true)
-    public byte[] readyPhoto(Long carId) {
-        return photo(carId);
     }
 
     private byte[] photo(Long carId) {

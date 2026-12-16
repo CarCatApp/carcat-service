@@ -16,14 +16,19 @@ import java.util.Date;
 
 /**
  * tr: Dijital geçmiş paylaşım JWT'si. Access token ile aynı sır ve aynı {@code iss}.
- *     İçinde {@code userId} ve {@code role} yoktur. Süre {@code digital-history.share-seconds}.
+ *     İçinde {@code userId} ve {@code role} yoktur.
+ *     Süre 100 yıldır ({@code digital-history.share-seconds}). Süresiz sayılır.
  * en: Digital history share JWT. Same secret and {@code iss} as the access token.
- *     It carries no {@code userId} and no {@code role}. Lifetime is {@code digital-history.share-seconds}.
+ *     It carries no {@code userId} and no {@code role}.
+ *     Lifetime is 100 years ({@code digital-history.share-seconds}). Treated as permanent.
  */
 @Component
 public class DigitalHistoryTokens {
 
     public static final String PURPOSE = "DIGITAL_HISTORY";
+
+    /** tr: 100 × 365 gün. Artık gün yok. / en: 100 × 365 days. Leap days are not added. */
+    public static final long SHARE_SECONDS = 100L * 365 * 24 * 60 * 60;
 
     private final SecretKey key;
     private final String issuer;
@@ -34,7 +39,7 @@ public class DigitalHistoryTokens {
     public DigitalHistoryTokens(
             @Value("${access.token.secret-key}") String secret,
             @Value("${carland.issuer.key}") String issuer,
-            @Value("${digital-history.share-seconds:300}") long shareSeconds) {
+            @Value("${digital-history.share-seconds:" + SHARE_SECONDS + "}") long shareSeconds) {
         this(secret, issuer, shareSeconds, Clock.systemUTC());
     }
 

@@ -14,8 +14,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * tr: Sahibin arabası için 5 dakikalık paylaşım adresi üretir. Adresin kendisi QR metnidir.
- * en: Builds a 5-minute share URL for the owner's car. That URL is the QR text.
+ * tr: Sahibin arabası için 100 yıllık paylaşım adresi üretir. Adresin kendisi QR metnidir.
+ *     {@code includeAmounts} yalnız burada yazılır. Açan kişi query ile çeviremez.
+ * en: Builds a 100-year share URL for the owner's car. That URL is the QR text.
+ *     {@code includeAmounts} is stored here only. The viewer cannot flip it with a query.
  */
 @Service
 public class DigitalHistoryLinkService {
@@ -39,7 +41,8 @@ public class DigitalHistoryLinkService {
         this.publicBaseUrl = publicBaseUrl;
     }
 
-    public DigitalHistoryLinkResponse create(Long carId, String phoneNumber, String userIdHeader, String acceptLanguage) {
+    public DigitalHistoryLinkResponse create(
+            Long carId, String phoneNumber, String userIdHeader, String acceptLanguage, boolean includeAmounts) {
         if (carId == null || phoneNumber == null || phoneNumber.isBlank()
                 || userIdHeader == null || userIdHeader.isBlank()) {
             throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
@@ -53,7 +56,7 @@ public class DigitalHistoryLinkService {
         if (car == null || car.getCarId() == null) {
             throw new ResourceNotFoundException(MessagesLangValues.CAR_NOT_FOUND.getMessageByLang(acceptLanguage));
         }
-        String token = tokens.sign(issuer.issue(car.getCarId(), customer.getNotificationLanguage()));
+        String token = tokens.sign(issuer.issue(car.getCarId(), customer.getNotificationLanguage(), includeAmounts));
         return DigitalHistoryLinkResponse.builder()
                 .url(base() + DigitalHistoryPaths.PDF + "?jwt=" + token)
                 .expiresInSeconds(tokens.shareSeconds())
