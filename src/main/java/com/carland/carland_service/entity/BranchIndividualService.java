@@ -20,6 +20,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.FieldDefaults;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * tr: Şubenin fərdi xidmət satırı. Fiyatlar deaktiv olunca da kalır.
@@ -62,6 +63,15 @@ public class BranchIndividualService {
     @Column(nullable = false)
     @Builder.Default
     Boolean active = false;
+
+    /**
+     * tr: Bu filialda «Ən çox seçilən». Başqa filialın eyni xidmətini dəyişmir.
+     * en: "Most selected" on this branch only. The same service at another branch stays as it is.
+     */
+    @Column(name = "most_selected", nullable = false)
+    @ColumnDefault("false")
+    @Builder.Default
+    Boolean mostSelected = false;
 
     /** Whole manat. Null means the branch has not set this tier. */
     @Column(name = "price_simple")

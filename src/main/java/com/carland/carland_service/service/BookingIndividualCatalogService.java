@@ -292,6 +292,7 @@ public class BookingIndividualCatalogService {
                 .id(catalog.getId())
                 .code(catalog.getCode())
                 .name(BookingMineService.catalogText(titles(catalog.getTitleJson()), lang))
+                .mostSelected(Boolean.TRUE.equals(row.getMostSelected()))
                 .priceMin(qepik == null ? null : qepik[0])
                 .priceMid(medium == null ? null : Math.multiplyExact(medium, 100))
                 .priceMax(qepik == null ? null : qepik[1])

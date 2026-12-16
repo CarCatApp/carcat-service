@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Most selected — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
+  <style>
+    .branch-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 20px; }
+    .branch-btn {
+      font: inherit; font-size: 13px; font-weight: 600;
+      background: var(--card); color: var(--text);
+      border: 1px solid var(--border); border-radius: var(--radius-pill);
+      padding: 8px 14px; cursor: pointer;
+    }
+    .branch-btn[aria-pressed="true"] {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+    .branch-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .svc-list { display: flex; flex-direction: column; gap: 8px; }
+    .svc-row {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--card); color: var(--text);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .ms-switch { position: relative; width: 44px; height: 26px; flex: 0 0 auto; }
+    .ms-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    .ms-switch .track {
+      display: block; width: 44px; height: 26px; border-radius: 999px;
+      background: var(--neutral-bg); border: 1px solid var(--border);
+    }
+    .ms-switch .knob {
+      position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+      background: var(--card); border: 1px solid var(--border);
+    }
+    .ms-switch input:checked + .track { background: var(--primary); border-color: var(--primary); }
+    .ms-switch input:checked + .track + .knob { left: 21px; background: #fff; border-color: #fff; }
+    .ms-switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .svc-name { font-weight: 600; color: var(--text); }
+    .svc-code { color: var(--text-muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='most-selected')}"></nav>
+  </div>
+  <div class="topbar-actions">
+    <a class="btn btn-logout" href="/admin/logout">Logout</a>
+  </div>
+</header>
+<main class="container wide" id="main">
+  <div class="page-head">
+    <div>
+      <h1>Most selected</h1>
+      <p class="muted">Filialı seç. Aşağıda o filialın aktiv individual xidmətləri gəlir. Switch yalnız həmin filiala yazılır.</p>
+    </div>
+  </div>
+  <div class="error-box" id="errBox" hidden></div>
+  <div class="branch-row" id="branches">
+    <button type="button" class="branch-btn" th:each="branch : ${branches}"
+            th:data-id="${branch.id}" th:text="${branch.label}" aria-pressed="false">Hyper · Babək</button>
+  </div>
+  <p class="muted" id="emptyBranches" th:if="${branches.isEmpty()}">Filial yoxdur.</p>
+  <p class="muted" id="hint">Filial seçilməyib.</p>
+  <div class="svc-list" id="services"></div>
+</main>
+<script src="/admin/admin.js?v=premium8"></script>
+<script>
+  const branches = document.getElementById("branches");
+  const services = document.getElementById("services");
+  const hint = document.getElementById("hint");
+  const err = document.getElementById("errBox");
+  let current = null;
+
+  function showErr(msg) {
+    err.hidden = false;
+    err.textContent = msg;
+  }
+
+  function clearErr() {
+    err.hidden = true;
+    err.textContent = "";
+  }
+
+  function row(item) {
+    const line = document.createElement("div");
+    line.className = "svc-row";
+    const label = document.createElement("label");
+    label.className = "ms-switch";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = item.mostSelected === true;
+    input.setAttribute("aria-label", item.name || item.code || "service");
+    const track = document.createElement("span");
+    track.className = "track";
+    const knob = document.createElement("span");
+    knob.className = "knob";
+    label.append(input, track, knob);
+    const text = document.createElement("div");
+    const name = document.createElement("div");
+    name.className = "svc-name";
+    name.textContent = item.name || item.code || "";
+    const code = document.createElement("div");
+    code.className = "svc-code";
+    code.textContent = item.code || "";
+    text.append(name, code);
+    line.append(label, text);
+    input.addEventListener("change", () => save(item.id, input));
+    return line;
+  }
+
+  async function save(serviceId, input) {
+    clearErr();
+    const next = input.checked;
+    const res = await fetch("/admin/most-selected/branches/" + current + "/services/" + serviceId, {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mostSelected: next })
+    });
+    if (res.status === 401 || res.status === 403) { window.location.href = "/admin/"; return; }
+    if (!res.ok) {
+      input.checked = !next;
+      showErr("Yazılmadı (" + res.status + ")");
+      return;
+    }
+    const saved = await res.json();
+    input.checked = saved.mostSelected === true;
+  }
+
+  async function load(branchId) {
+    clearErr();
+    current = branchId;
+    services.replaceChildren();
+    hint.hidden = false;
+    hint.textContent = "Yüklənir…";
+    const res = await fetch("/admin/most-selected/branches/" + branchId + "/services", { credentials: "same-origin" });
+    if (res.status === 401 || res.status === 403) { window.location.href = "/admin/"; return; }
+    if (!res.ok) {
+      hint.textContent = "Siyahı gəlmədi (" + res.status + ")";
+      return;
+    }
+    const list = await res.json();
+    if (!list.length) {
+      hint.textContent = "Bu filialda aktiv individual xidmət yoxdur.";
+      return;
+    }
+    hint.hidden = true;
+    list.forEach((item) => services.append(row(item)));
+  }
+
+  branches.addEventListener("click", (event) => {
+    const btn = event.target.closest(".branch-btn");
+    if (!btn) return;
+    branches.querySelectorAll(".branch-btn").forEach((one) => one.setAttribute("aria-pressed", "false"));
+    btn.setAttribute("aria-pressed", "true");
+    load(btn.dataset.id);
+  });
+</script>
+</body>
+</html>

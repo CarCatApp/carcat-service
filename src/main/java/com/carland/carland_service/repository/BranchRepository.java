@@ -21,6 +21,9 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
     @Query("select b from Branch b join fetch b.partner p where b.active = true and p.active = true order by p.id asc, b.id asc")
     List<Branch> findActiveWithActivePartner();
 
+    @Query("select b from Branch b join fetch b.partner p order by LOWER(p.name) asc, LOWER(b.name) asc, b.id asc")
+    List<Branch> findAllWithPartnerOrderByName();
+
     @Query("select b from Branch b join fetch b.partner p where b.id in (select distinct f.branchId from BookingFeedback f) order by b.name asc")
     List<Branch> findWithBookingFeedback();
 }

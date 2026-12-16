@@ -100,7 +100,7 @@ class BookingIndividualCatalogServiceTest {
         when(branchIndividualServiceRepository.findByBranch_Id(12L)).thenReturn(List.of(
                 BranchIndividualService.builder().branch(branch).individualService(hidden).active(false).build(),
                 BranchIndividualService.builder()
-                        .branch(branch).individualService(oil).active(true)
+                        .branch(branch).individualService(oil).active(true).mostSelected(true)
                         .priceSimple(35).priceMedium(45).priceComplex(75).build()
         ));
 
@@ -114,6 +114,7 @@ class BookingIndividualCatalogServiceTest {
         assertEquals(3500, out.getServices().get(0).getPriceMin());
         assertEquals(4500, out.getServices().get(0).getPriceMid());
         assertEquals(7500, out.getServices().get(0).getPriceMax());
+        assertEquals(Boolean.TRUE, out.getServices().get(0).getMostSelected());
         assertNull(out.getServices().get(0).getIndividualServiceMappedPercentage());
     }
 

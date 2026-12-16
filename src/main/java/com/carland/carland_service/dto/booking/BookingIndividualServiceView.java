@@ -14,6 +14,8 @@ public class BookingIndividualServiceView {
     Long id;
     String code;
     String name;
+    /** Bu filialın «Ən çox seçilən» bayrağı. Boş qalsa false. */
+    Boolean mostSelected;
     Integer priceMin;
     /** Nisbətən mürəkkəb (price_medium), qəpik. Səviyyə boşdursa null. */
     Integer priceMid;
