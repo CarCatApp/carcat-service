@@ -82,6 +82,35 @@
     }
     .phone-chip-draft::placeholder { color: var(--text-muted); }
     .push-hint { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+    .tpl-list { margin-top: 18px; }
+    #templateTable tbody td { height: auto; white-space: normal; }
+    #templateTable tbody td.tpl-actions-cell { overflow: visible; white-space: nowrap; }
+    .tpl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tpl-actions .btn { min-height: 36px; padding: 6px 14px; }
+    .tpl-edit {
+      background: #1d4ed8;
+      color: #fff;
+      border: 1px solid #1d4ed8;
+    }
+    .tpl-edit:hover { background: #1e40af; border-color: #1e40af; color: #fff; }
+    .tpl-delete {
+      background: #dc2626;
+      color: #fff;
+      border: 1px solid #dc2626;
+    }
+    .tpl-delete:hover { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+    .tpl-input {
+      width: 100%;
+      min-width: 88px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+    }
+    .tpl-actions-cell { overflow: visible; }
     @media (max-width: 980px) {
       .push-lang-grid { grid-template-columns: 1fr; }
     }
@@ -178,6 +207,23 @@
       </div>
       <button class="btn btn-ghost" type="submit">Add template</button>
     </form>
+    <div class="table-wrap compact tpl-list">
+      <table class="data-table" id="templateTable">
+        <thead>
+        <tr>
+          <th>Name</th>
+          <th>v</th>
+          <th>screen</th>
+          <th>type</th>
+          <th>link</th>
+          <th></th>
+        </tr>
+        </thead>
+        <tbody id="templateBody">
+        <tr class="empty-row"><td colspan="6">No templates yet</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <section class="create-card">
@@ -733,6 +779,143 @@
     }
   }
 
+  let templateRows = [];
+  let editingTemplateId = null;
+
+  function templateCell(value) {
+    const td = document.createElement("td");
+    td.textContent = value == null || value === "" ? "—" : String(value);
+    return td;
+  }
+
+  function templateButton(label, className, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn " + className;
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function templateActions(buttons) {
+    const td = document.createElement("td");
+    td.className = "tpl-actions-cell";
+    const wrap = document.createElement("div");
+    wrap.className = "tpl-actions";
+    buttons.forEach(function (button) { wrap.appendChild(button); });
+    td.appendChild(wrap);
+    return td;
+  }
+
+  function templateInput(value, max, label) {
+    const input = document.createElement("input");
+    input.className = "tpl-input";
+    input.maxLength = max;
+    input.value = value || "";
+    input.setAttribute("aria-label", label);
+    input.autocomplete = "off";
+    return input;
+  }
+
+  function confirmYesNo(title, message) {
+    const pending = window.CarlandAdmin.confirmModal(title, message);
+    const modal = document.getElementById("adminConfirmModal");
+    const okBtn = modal.querySelector("[data-ok]");
+    const cancelBtn = modal.querySelector("[data-cancel]");
+    const prevOk = okBtn.textContent;
+    const prevCancel = cancelBtn.textContent;
+    okBtn.textContent = "Yes";
+    cancelBtn.textContent = "No";
+    return pending.then(function (ok) {
+      okBtn.textContent = prevOk;
+      cancelBtn.textContent = prevCancel;
+      return ok;
+    }, function (err) {
+      okBtn.textContent = prevOk;
+      cancelBtn.textContent = prevCancel;
+      throw err;
+    });
+  }
+
+  function renderTemplates() {
+    const body = document.getElementById("templateBody");
+    body.replaceChildren();
+    if (!templateRows.length) {
+      const tr = document.createElement("tr");
+      tr.className = "empty-row";
+      const td = document.createElement("td");
+      td.colSpan = 6;
+      td.textContent = "No templates yet";
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    templateRows.forEach(function (row) {
+      const tr = document.createElement("tr");
+      if (editingTemplateId === row.id) {
+        const name = templateInput(row.name, 80, "Name");
+        const version = templateInput(row.v, 8, "v");
+        const screen = templateInput(row.screen, 64, "screen");
+        const type = templateInput(row.type, 64, "type");
+        const link = templateInput(row.link, 500, "link");
+        [name, version, screen, type, link].forEach(function (input) {
+          const td = document.createElement("td");
+          td.appendChild(input);
+          tr.appendChild(td);
+        });
+        tr.appendChild(templateActions([
+          templateButton("Save", "tpl-edit", function () { saveTemplate(row.id, name, version, screen, type, link); }),
+          templateButton("Cancel", "btn-ghost", function () {
+            editingTemplateId = null;
+            renderTemplates();
+          }),
+          templateButton("Delete", "tpl-delete", function () { deleteTemplate(row); })
+        ]));
+      } else {
+        tr.appendChild(templateCell(row.name));
+        tr.appendChild(templateCell(row.v));
+        tr.appendChild(templateCell(row.screen));
+        tr.appendChild(templateCell(row.type));
+        tr.appendChild(templateCell(row.link));
+        tr.appendChild(templateActions([
+          templateButton("Edit", "tpl-edit", function () {
+            editingTemplateId = row.id;
+            renderTemplates();
+          }),
+          templateButton("Delete", "tpl-delete", function () { deleteTemplate(row); })
+        ]));
+      }
+      body.appendChild(tr);
+    });
+  }
+
+  async function saveTemplate(id, name, version, screen, type, link) {
+    const saved = await api("/admin/push-notifications/payloads/" + id, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: name.value.trim(),
+        v: version.value.trim() || "1",
+        screen: screen.value.trim(),
+        type: type.value.trim(),
+        link: link.value.trim()
+      })
+    });
+    if (!saved) return;
+    editingTemplateId = null;
+    await loadPayloads(document.getElementById("payloadId").value);
+  }
+
+  async function deleteTemplate(row) {
+    const ok = await confirmYesNo("Delete template?", "Are you sure?");
+    if (!ok) return;
+    const removed = await api("/admin/push-notifications/payloads/" + row.id, { method: "DELETE" });
+    if (removed === null) return;
+    if (editingTemplateId === row.id) editingTemplateId = null;
+    const select = document.getElementById("payloadId");
+    const keep = select.value === String(row.id) ? "" : select.value;
+    await loadPayloads(keep);
+  }
+
   document.getElementById("templateForm").addEventListener("submit", async function (e) {
     e.preventDefault();
     const created = await api("/admin/push-notifications/payloads", {
@@ -756,7 +939,12 @@
 
   async function loadPayloads(selectId) {
     const rows = await api("/admin/push-notifications/payloads");
-    if (!rows) return;
+    if (!Array.isArray(rows)) return;
+    templateRows = rows;
+    if (editingTemplateId != null && !rows.some(function (row) { return row.id === editingTemplateId; })) {
+      editingTemplateId = null;
+    }
+    renderTemplates();
     const current = selectId || payloadSelect.value;
     payloadSelect.innerHTML = '<option value="">No screen</option>';
     rows.forEach(function (row) {

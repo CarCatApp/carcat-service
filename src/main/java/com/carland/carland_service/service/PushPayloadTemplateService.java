@@ -44,22 +44,36 @@ public class PushPayloadTemplateService {
 
     @Transactional
     public PushPayloadTemplateView create(PushPayloadTemplateRequest request) {
-        if (request == null) {
-            throw MissingFieldException.required("name");
+        PushPayloadTemplate row = new PushPayloadTemplate();
+        fill(row, request);
+        return view(templateRepository.save(row));
+    }
+
+    /**
+     * tr: Şablon satırını yeniler. Gönderilmiş kampanyadaki kopya değişmez.
+     * en: Rewrites the template row. A copy already stored on a sent campaign stays as it was.
+     */
+    @Transactional
+    public PushPayloadTemplateView update(Long id, PushPayloadTemplateRequest request) {
+        if (id == null) {
+            throw new ResourceNotFoundException("Payload template not found");
         }
-        String name = required(request.getName(), "name", 80);
-        String version = blank(request.getV()) ? "1" : clip(request.getV(), 8);
-        String screen = required(request.getScreen(), "screen", 64);
-        String type = required(request.getType(), "type", 64);
-        String link = blank(request.getLink()) ? null : clip(request.getLink(), 500);
-        PushPayloadTemplate saved = templateRepository.save(PushPayloadTemplate.builder()
-                .name(name)
-                .version(version)
-                .screen(screen)
-                .payloadType(type)
-                .link(link)
-                .build());
-        return view(saved);
+        PushPayloadTemplate row = templateRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Payload template not found"));
+        fill(row, request);
+        return view(templateRepository.save(row));
+    }
+
+    /**
+     * tr: Şablonu siler. Kampanya kopyası durur; ekran listesinden düşer.
+     * en: Deletes the template. A campaign copy remains; the screen list drops the row.
+     */
+    @Transactional
+    public void delete(Long id) {
+        if (id == null || !templateRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Payload template not found");
+        }
+        templateRepository.deleteById(id);
     }
 
     /**
@@ -124,6 +138,17 @@ public class PushPayloadTemplateService {
         if (!changed.isEmpty()) {
             customerRepository.saveAll(changed);
         }
+    }
+
+    private void fill(PushPayloadTemplate row, PushPayloadTemplateRequest request) {
+        if (request == null) {
+            throw MissingFieldException.required("name");
+        }
+        row.setName(required(request.getName(), "name", 80));
+        row.setVersion(blank(request.getV()) ? "1" : clip(request.getV(), 8));
+        row.setScreen(required(request.getScreen(), "screen", 64));
+        row.setPayloadType(required(request.getType(), "type", 64));
+        row.setLink(blank(request.getLink()) ? null : clip(request.getLink(), 500));
     }
 
     private PushPayloadTemplateView view(PushPayloadTemplate row) {

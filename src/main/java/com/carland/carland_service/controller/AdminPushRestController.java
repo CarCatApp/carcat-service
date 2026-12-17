@@ -106,6 +106,33 @@ public class AdminPushRestController {
         }
     }
 
+    @PutMapping(value = "/admin/push-notifications/payloads/{id:\\d+}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> updatePayload(
+            @PathVariable Long id,
+            @RequestBody(required = false) com.carland.carland_service.dto.request.PushPayloadTemplateRequest body,
+            HttpServletRequest request
+    ) {
+        ResponseEntity<?> denied = guard(request);
+        if (denied != null) {
+            return denied;
+        }
+        try {
+            return ResponseEntity.ok(pushPayloadTemplateService.update(id, body));
+        } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/admin/push-notifications/payloads/{id:\\d+}")
+    public ResponseEntity<?> deletePayload(@PathVariable Long id, HttpServletRequest request) {
+        ResponseEntity<?> denied = guard(request);
+        if (denied != null) {
+            return denied;
+        }
+        pushPayloadTemplateService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping(value = "/admin/push-notifications/campaigns/{id:\\d+}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> one(@PathVariable Long id, HttpServletRequest request) {
         ResponseEntity<?> denied = guard(request);
