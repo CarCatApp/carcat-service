@@ -16,6 +16,10 @@ public class AdminPushSendRequest extends AdminPushAudienceRequest {
     String bodyEn;
     String titleRu;
     String bodyRu;
+    /** Optional screen template. Its v, screen, type and link are copied onto the campaign. */
+    Long payloadId;
+    /** Used only when the chosen screen is BOOKING_CREATE. */
+    String promoCode;
 
     /** @deprecated kept so older clients still map to az */
     @Deprecated

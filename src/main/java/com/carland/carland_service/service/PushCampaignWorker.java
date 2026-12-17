@@ -14,8 +14,10 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * tr: Kuyruğa alınan admin push kampanyasını dil gruplarına ayırıp FCM multicast (500) ile işler.
@@ -32,6 +34,7 @@ public class PushCampaignWorker {
     private final AdminPushCampaignService adminPushCampaignService;
     private final PushNotificationService pushNotificationService;
     private final NotificationRepository notificationRepository;
+    private final PushPayloadTemplateService pushPayloadTemplateService;
 
     @Async("pushCampaignExecutor")
     public void run(Long campaignId) {
@@ -68,6 +71,15 @@ public class PushCampaignWorker {
             return;
         }
 
+        Set<Long> userIds = new LinkedHashSet<>();
+        for (AdminPushCampaignService.AudienceRow row : audience) {
+            if (row.deviceToken().getUserId() != null) {
+                userIds.add(row.deviceToken().getUserId());
+            }
+        }
+        pushPayloadTemplateService.assignPromo(userIds, campaign.getPromoId(), campaign.getPromoCode());
+        Map<String, String> data = PushPayloadData.of(campaign);
+
         Map<String, List<AdminPushCampaignService.AudienceRow>> byLang = new LinkedHashMap<>();
         for (AdminPushCampaignService.AudienceRow row : audience) {
             String lang = row.lang() == null || row.lang().isBlank() ? "az" : row.lang();
@@ -91,7 +103,7 @@ public class PushCampaignWorker {
                         .toList();
                 List<Boolean> results;
                 try {
-                    results = pushNotificationService.sendEachForMulticast(title, body, tokens);
+                    results = pushNotificationService.sendEachForMulticast(title, body, tokens, data);
                 } catch (Exception e) {
                     log.error("Multicast batch failed campaignId={} lang={} from={} to={}",
                             campaignId, entry.getKey(), from, to, e);
@@ -114,7 +126,9 @@ public class PushCampaignWorker {
                                 .title(title)
                                 .status("ACTIVE")
                                 .isRead(false)
-                                .type("BULK")
+                                .type(campaign.getPayloadType() == null ? "BULK" : campaign.getPayloadType())
+                                .contractVersion(campaign.getPayloadV())
+                                .screen(campaign.getPayloadScreen())
                                 .build());
                     } else {
                         failed++;

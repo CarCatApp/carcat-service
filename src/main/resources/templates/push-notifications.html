@@ -154,6 +154,33 @@
   </section>
 
   <section class="create-card">
+    <h2>Screen templates</h2>
+    <form id="templateForm" class="filter-bar bare">
+      <div class="filter-field">
+        <label for="tplName">Name</label>
+        <input id="tplName" maxlength="80" required autocomplete="off" />
+      </div>
+      <div class="filter-field">
+        <label for="tplV">v</label>
+        <input id="tplV" maxlength="8" value="1" autocomplete="off" />
+      </div>
+      <div class="filter-field">
+        <label for="tplScreen">screen</label>
+        <input id="tplScreen" maxlength="64" required autocomplete="off" placeholder="MILEAGE_UPDATE" />
+      </div>
+      <div class="filter-field">
+        <label for="tplType">type</label>
+        <input id="tplType" maxlength="64" required autocomplete="off" placeholder="MILEAGE_UPDATE" />
+      </div>
+      <div class="filter-field">
+        <label for="tplLink">link</label>
+        <input id="tplLink" maxlength="500" autocomplete="off" />
+      </div>
+      <button class="btn btn-ghost" type="submit">Add template</button>
+    </form>
+  </section>
+
+  <section class="create-card">
     <h2>Message</h2>
     <form id="messageForm">
       <div class="push-lang-grid">
@@ -198,6 +225,19 @@
         </article>
       </div>
       <p class="push-hint">en/ru empty → that user receives az. Only az is required.</p>
+      <div class="filter-bar bare">
+        <div class="filter-field">
+          <label for="payloadId">Screen</label>
+          <select id="payloadId">
+            <option value="">No screen</option>
+          </select>
+        </div>
+        <div class="filter-field" id="promoField" hidden>
+          <label for="promoCode">Promo code</label>
+          <input id="promoCode" maxlength="64" autocomplete="off" />
+        </div>
+      </div>
+      <p class="push-hint" id="promoHint" hidden>Only for BOOKING_CREATE. The code is saved on each recipient and sent in the payload.</p>
       <div class="push-actions">
         <button class="btn btn-primary" type="submit" id="sendBtn">Send</button>
       </div>
@@ -324,6 +364,10 @@
     if (bodyEn) payload.bodyEn = bodyEn;
     if (titleRu) payload.titleRu = titleRu;
     if (bodyRu) payload.bodyRu = bodyRu;
+    const payloadId = document.getElementById("payloadId").value;
+    if (payloadId) payload.payloadId = Number(payloadId);
+    const promo = document.getElementById("promoCode").value.trim();
+    if (promo && !document.getElementById("promoField").hidden) payload.promoCode = promo;
     return payload;
   }
 
@@ -617,6 +661,54 @@
       lastPreview = null;
     });
   });
+
+  const payloadSelect = document.getElementById("payloadId");
+  payloadSelect.addEventListener("change", function () {
+    const option = payloadSelect.options[payloadSelect.selectedIndex];
+    const booking = option && option.getAttribute("data-screen") === "BOOKING_CREATE";
+    document.getElementById("promoField").hidden = !booking;
+    document.getElementById("promoHint").hidden = !booking;
+    if (!booking) document.getElementById("promoCode").value = "";
+  });
+
+  document.getElementById("templateForm").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    const created = await api("/admin/push-notifications/payloads", {
+      method: "POST",
+      body: JSON.stringify({
+        name: document.getElementById("tplName").value.trim(),
+        v: document.getElementById("tplV").value.trim() || "1",
+        screen: document.getElementById("tplScreen").value.trim(),
+        type: document.getElementById("tplType").value.trim(),
+        link: document.getElementById("tplLink").value.trim()
+      })
+    });
+    if (!created) return;
+    document.getElementById("tplName").value = "";
+    document.getElementById("tplScreen").value = "";
+    document.getElementById("tplType").value = "";
+    document.getElementById("tplLink").value = "";
+    document.getElementById("tplV").value = "1";
+    await loadPayloads(created.id);
+  });
+
+  async function loadPayloads(selectId) {
+    const rows = await api("/admin/push-notifications/payloads");
+    if (!rows) return;
+    const current = selectId || payloadSelect.value;
+    payloadSelect.innerHTML = '<option value="">No screen</option>';
+    rows.forEach(function (row) {
+      const option = document.createElement("option");
+      option.value = String(row.id);
+      option.textContent = row.name + " · " + row.screen;
+      option.setAttribute("data-screen", row.screen || "");
+      payloadSelect.appendChild(option);
+    });
+    if (current) payloadSelect.value = String(current);
+    payloadSelect.dispatchEvent(new Event("change"));
+  }
+
+  loadPayloads();
 
   loadFilters();
   loadCampaigns();

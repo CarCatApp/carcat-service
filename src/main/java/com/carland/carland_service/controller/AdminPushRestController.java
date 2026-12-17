@@ -6,6 +6,7 @@ import com.carland.carland_service.exceptions.InvalidStatusException;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.AdminPushCampaignService;
+import com.carland.carland_service.service.PushPayloadTemplateService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ import java.util.Map;
 public class AdminPushRestController {
 
     private final AdminPushCampaignService adminPushCampaignService;
+    private final PushPayloadTemplateService pushPayloadTemplateService;
     private final AdminAccessService adminAccessService;
 
     @GetMapping(value = "/admin/push-notifications/filters", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -77,6 +79,31 @@ public class AdminPushRestController {
             return denied;
         }
         return ResponseEntity.ok(adminPushCampaignService.recent());
+    }
+
+    @GetMapping(value = "/admin/push-notifications/payloads", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> payloads(HttpServletRequest request) {
+        ResponseEntity<?> denied = guard(request);
+        if (denied != null) {
+            return denied;
+        }
+        return ResponseEntity.ok(pushPayloadTemplateService.list());
+    }
+
+    @PostMapping(value = "/admin/push-notifications/payloads", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> createPayload(
+            @RequestBody(required = false) com.carland.carland_service.dto.request.PushPayloadTemplateRequest body,
+            HttpServletRequest request
+    ) {
+        ResponseEntity<?> denied = guard(request);
+        if (denied != null) {
+            return denied;
+        }
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED).body(pushPayloadTemplateService.create(body));
+        } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
 
     @GetMapping(value = "/admin/push-notifications/campaigns/{id:\\d+}", produces = MediaType.APPLICATION_JSON_VALUE)

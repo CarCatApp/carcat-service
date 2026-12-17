@@ -53,6 +53,7 @@ public class AdminPushCampaignService {
     private final EngineTypeRepository engineTypeRepository;
     private final PushCampaignRepository pushCampaignRepository;
     private final PushCampaignWorker pushCampaignWorker;
+    private final PushPayloadTemplateService pushPayloadTemplateService;
 
     public AdminPushCampaignService(
             DeviceTokenRepository deviceTokenRepository,
@@ -60,7 +61,8 @@ public class AdminPushCampaignService {
             CarRepository carRepository,
             EngineTypeRepository engineTypeRepository,
             PushCampaignRepository pushCampaignRepository,
-            @Lazy PushCampaignWorker pushCampaignWorker
+            @Lazy PushCampaignWorker pushCampaignWorker,
+            PushPayloadTemplateService pushPayloadTemplateService
     ) {
         this.deviceTokenRepository = deviceTokenRepository;
         this.customerRepository = customerRepository;
@@ -68,6 +70,7 @@ public class AdminPushCampaignService {
         this.engineTypeRepository = engineTypeRepository;
         this.pushCampaignRepository = pushCampaignRepository;
         this.pushCampaignWorker = pushCampaignWorker;
+        this.pushPayloadTemplateService = pushPayloadTemplateService;
     }
 
     public AdminPushFiltersResponse filters() {
@@ -104,7 +107,7 @@ public class AdminPushCampaignService {
         if (audience.count() == 0) {
             throw new InvalidStatusException("No users with a device token match these filters");
         }
-        PushCampaign campaign = pushCampaignRepository.save(PushCampaign.builder()
+        PushCampaign campaign = PushCampaign.builder()
                 .title(copy.titleAz())
                 .body(copy.bodyAz())
                 .titleEn(copy.titleEn())
@@ -122,7 +125,9 @@ public class AdminPushCampaignService {
                 .failedCount(0)
                 .createdBy(actor)
                 .createdAt(LocalDateTime.now())
-                .build());
+                .build();
+        pushPayloadTemplateService.attach(campaign, request.getPayloadId(), request.getPromoCode());
+        campaign = pushCampaignRepository.save(campaign);
         pushCampaignRepository.flush();
         pushCampaignWorker.run(campaign.getId());
         return toView(campaign);

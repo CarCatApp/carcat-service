@@ -33,11 +33,11 @@ public class VisitHistoryItemResponse {
     private String dealer;
 
     /*
-     * visits.branch_id doluysa bu alanlar o şubedir. Hyper bunu branchId ile yazar.
-     * Eski Hyper satırında kolon boşsa dealer yedeği: Xəqani Express 13, Babək Ekspress ve diğer yazı 10.
-     * These fields come from visits.branch_id. Hyper writes that column from branchId.
-     * An old Hyper row with an empty column still uses the dealer fallback:
-     * Xəqani Express 13, Babək Ekspress and any other text 10.
+     * visits.branch_id branches tablosunda varsa bu alanlar o şubedir.
+     * Id yoksa veya kolon boşsa dealer yedeği: Xəqani Express 13, Babək Ekspress ve diğer Hyper yazısı 10.
+     * These fields are the stored branch when that id exists in branches.
+     * A missing id, and an empty column, use the dealer fallback:
+     * Xəqani Express 13, Babək Ekspress and any other Hyper text 10.
      */
     private Long branchId;
     private String branchName;

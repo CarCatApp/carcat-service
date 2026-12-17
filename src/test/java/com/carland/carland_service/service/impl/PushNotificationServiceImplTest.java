@@ -43,6 +43,16 @@ class PushNotificationServiceImplTest {
     }
 
     @Test
+    void multicastCarriesScreenData() {
+        MulticastMessage batch = PushNotificationServiceImpl.buildMulticast(
+                "Başlıq", "Mətn", List.of("token-1"),
+                Map.of("v", "1", "screen", "MILEAGE_UPDATE", "type", "MILEAGE_UPDATE"));
+
+        assertTrue(contains(batch, "MILEAGE_UPDATE"), describe(batch));
+        assertTrue(contains(batch, "screen"), describe(batch));
+    }
+
+    @Test
     void chatMessageGroupsByBookingOnIosAndAndroid() {
         Map<String, String> data = new LinkedHashMap<>();
         data.put("type", "chat_new_message");

@@ -236,4 +236,43 @@ class VisitHistoryServiceImplBranchTest {
         assertEquals("Hyper Servis 28 May", response.getItems().get(0).getBranchName());
         assertEquals("Xaqani89", response.getItems().get(0).getBranchAddress());
     }
+
+    @Test
+    void unknownStoredBranchIdFallsBackToDealer() {
+        Car car = Car.builder().carId(5L).vin("LC0C76C47R0490207").build();
+        Branch babek = Branch.builder().id(10L).name("Hyper Servis Babək").address("Babək pr. 43A").build();
+        Branch xaqani = Branch.builder().id(13L).name("Hyper Servis 28 May").address("Xaqani89").build();
+        Branch panel = Branch.builder().id(22L).name("Auto Zone Xırdalan").build();
+        Visit xaqaniVisit = Visit.builder().id(1L).car(car).hyperRecordId(1L).serviceCenterId(1L)
+                .branchId(501L).dealer("Xəqani Express").build();
+        Visit babekVisit = Visit.builder().id(2L).car(car).hyperRecordId(2L).serviceCenterId(1L)
+                .branchId(502L).dealer("Babək Ekspress").build();
+        Visit otherVisit = Visit.builder().id(3L).car(car).hyperRecordId(3L).serviceCenterId(1L)
+                .branchId(503L).dealer("Hyper Mərkəz").build();
+        Visit known = Visit.builder().id(4L).car(car).source("panel").branchId(22L).serviceCenterId(4L).build();
+
+        when(visitRepository.findAllByCarOrderByLastServiceDateDescIdDesc(car))
+                .thenReturn(List.of(xaqaniVisit, babekVisit, otherVisit, known));
+        when(partnerLookupService.resolvePartnerId(any(), any())).thenAnswer(inv -> {
+            Long stored = inv.getArgument(0);
+            PartnerId fallback = inv.getArgument(1);
+            return stored != null ? stored : fallback.getId();
+        });
+        when(partnerLookupService.loadByIds(any())).thenReturn(Map.of());
+        when(branchRepository.findAllById(any())).thenReturn(List.of(babek, xaqani, panel));
+        when(branchRepository.findById(10L)).thenReturn(Optional.of(babek));
+
+        List<VisitHistoryItemResponse> items = service.listStoredByCar(car, "az");
+
+        assertEquals(13L, items.get(0).getBranchId());
+        assertEquals("Hyper Servis 28 May", items.get(0).getBranchName());
+        assertEquals("Xaqani89", items.get(0).getBranchAddress());
+        assertEquals(10L, items.get(1).getBranchId());
+        assertEquals("Hyper Servis Babək", items.get(1).getBranchName());
+        assertEquals(10L, items.get(2).getBranchId());
+        assertEquals("Hyper Servis Babək", items.get(2).getBranchName());
+        assertEquals(22L, items.get(3).getBranchId());
+        assertEquals("Auto Zone Xırdalan", items.get(3).getBranchName());
+        assertEquals(501L, xaqaniVisit.getBranchId());
+    }
 }

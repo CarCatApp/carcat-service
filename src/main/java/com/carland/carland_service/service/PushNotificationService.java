@@ -31,4 +31,10 @@ public interface PushNotificationService {
      * en: FCM sendEachForMulticast; max 500 tokens. Returned list is success/fail aligned to token order.
      */
     List<Boolean> sendEachForMulticast(String title, String body, List<String> deviceTokens);
+
+    /**
+     * tr: Toplu admin push. Data boşsa eski multicast ile aynıdır.
+     * en: Bulk admin push. An empty data map matches the previous multicast.
+     */
+    List<Boolean> sendEachForMulticast(String title, String body, List<String> deviceTokens, Map<String, String> data);
 }

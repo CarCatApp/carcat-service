@@ -69,6 +69,24 @@ public class PushCampaign {
     @Column(name = "filter_phones", columnDefinition = "text")
     String filterPhones;
 
+    @Column(name = "payload_v", length = 8)
+    String payloadV;
+
+    @Column(name = "payload_screen", length = 64)
+    String payloadScreen;
+
+    @Column(name = "payload_type", length = 64)
+    String payloadType;
+
+    @Column(name = "payload_link", length = 500)
+    String payloadLink;
+
+    @Column(name = "promo_code", length = 64)
+    String promoCode;
+
+    @Column(name = "promo_id")
+    Long promoId;
+
     @Column(nullable = false, length = 16)
     String status;
 

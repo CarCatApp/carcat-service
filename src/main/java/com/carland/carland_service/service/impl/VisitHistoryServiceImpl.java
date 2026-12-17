@@ -83,12 +83,13 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
 
     /**
      * Hyper GET/webhook {@code branchId} doluysa {@code visits.branch_id} o değerdir.
-     * Eski satırda kolon boşsa dealer yedeği: Xəqani Express 13, Babək Ekspress 10, diğer Hyper yazısı 10.
+     * Bu id {@code branches} tablosunda varsa cevap odur. Yoksa veya kolon boşsa dealer yedeği:
+     * Xəqani Express 13, Babək Ekspress 10, diğer Hyper yazısı 10.
      * Detailed panel ziyareti tamamlamada yazılan {@code branch_id} ile döner.
      * history:v2 7 gün ({@code RedisCacheService}). Webhook PUT gelmezse Hyper'a bu süreden önce gidilmez.
      * A Hyper GET/webhook {@code branchId} is stored on {@code visits.branch_id}.
-     * An old row with an empty column still uses the dealer fallback:
-     * Xəqani Express 13, Babək Ekspress 10, any other Hyper text 10.
+     * The response uses that id when the row exists in {@code branches}. Otherwise, and when the column
+     * is empty, the dealer fallback applies: Xəqani Express 13, Babək Ekspress 10, any other Hyper text 10.
      * A detailed panel visit returns the {@code branch_id} stored at completion.
      * history:v2 lives 7 days. Hyper is not called again before that unless a webhook PUT arrives.
      */
@@ -162,9 +163,9 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
             }
         }
         Map<Long, Partner> partnerById = loadPartnersForVisits(visits);
-        Branch hyperBranch = loadHyperTemporaryBranch(visits);
         Map<Long, Branch> branchById = loadStoredBranches(visits);
-        Map<Long, Branch> dealerBranches = loadDealerBranches(visits);
+        Map<Long, Branch> dealerBranches = loadDealerBranches(visits, branchById);
+        Branch hyperBranch = loadHyperTemporaryBranch(visits, branchById);
         return visits.stream()
                 .map(visit -> mapVisit(visit, partnerById, acceptLanguage, hyperBranch, branchById, dealerBranches))
                 .toList();
@@ -257,9 +258,9 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
      */
     private VisitHistoryResponse buildResponse(Car car, String vin, String source, List<Visit> visits, String acceptLanguage) {
         Map<Long, Partner> partnerById = loadPartnersForVisits(visits);
-        Branch hyperBranch = loadHyperTemporaryBranch(visits);
         Map<Long, Branch> branchById = loadStoredBranches(visits);
-        Map<Long, Branch> dealerBranches = loadDealerBranches(visits);
+        Map<Long, Branch> dealerBranches = loadDealerBranches(visits, branchById);
+        Branch hyperBranch = loadHyperTemporaryBranch(visits, branchById);
         List<VisitHistoryItemResponse> items = visits.stream()
                 .map(visit -> mapVisit(visit, partnerById, acceptLanguage, hyperBranch, branchById, dealerBranches))
                 .toList();
@@ -308,13 +309,17 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
     }
 
     /**
-     * Panel ziyaretindeki şubeyi döner. {@code branch_id} boşsa dealer eşlemesi, o da yoksa Hyper geçici şubesi.
-     * Returns the branch stored on a panel visit. An empty {@code branch_id} uses the dealer map, then the temporary Hyper branch.
+     * Kayıtlı şube tabloda varsa o döner. Yoksa dealer: Xəqani Express 13, Babək Ekspress 10, diğer Hyper yazısı 10.
+     * A stored branch that exists in the table is returned. Otherwise dealer mapping applies:
+     * Xəqani Express 13, Babək Ekspress 10, any other Hyper text 10.
      */
     private Branch shownBranch(Visit visit, Long partnerId, Branch hyperTemporaryBranch,
                                Map<Long, Branch> branchById, Map<Long, Branch> dealerBranches) {
         if (visit.getBranchId() != null) {
-            return branchById.get(visit.getBranchId());
+            Branch stored = branchById.get(visit.getBranchId());
+            if (stored != null) {
+                return stored;
+            }
         }
         Long dealerBranchId = ServicedBadgeIds.temporaryDealerBranchId(visit.getDealer());
         if (dealerBranchId != null) {
@@ -327,13 +332,13 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
     }
 
     /**
-     * tr: GEÇİCİ dealer adının şubesini yükler. Eşleşme yoksa sorgu yok.
-     * en: Loads the branch for a TEMPORARY dealer name. No query when nothing matches.
+     * tr: GEÇİCİ dealer adının şubesini yükler. Kayıtlı şube tabloda varsa sorgu yok.
+     * en: Loads the branch for a TEMPORARY dealer name. No query when the stored branch row exists.
      */
-    private Map<Long, Branch> loadDealerBranches(List<Visit> visits) {
+    private Map<Long, Branch> loadDealerBranches(List<Visit> visits, Map<Long, Branch> storedBranches) {
         Set<Long> ids = new HashSet<>();
         for (Visit visit : visits) {
-            if (visit.getBranchId() != null) {
+            if (storedBranch(visit, storedBranches) != null) {
                 continue;
             }
             Long id = ServicedBadgeIds.temporaryDealerBranchId(visit.getDealer());
@@ -371,8 +376,8 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
     }
 
     /**
-     * GEÇİCİ. Partner 1 ve boş branch_id ise branch 10. Başka partnerde şube alanları boş kalır.
-     * TEMPORARY. Partner 1 with an empty branch_id uses branch 10. Other partners leave the branch fields empty.
+     * GEÇİCİ. Partner 1 ve gösterilecek şube yoksa branch 10. Başka partnerde şube alanları boş kalır.
+     * TEMPORARY. Partner 1 with no branch to show uses branch 10. Other partners leave the branch fields empty.
      */
     private Branch hyperBranchFor(Long partnerId, Branch hyperTemporaryBranch) {
         if (!HYPER_PARTNER.getId().equals(partnerId)) {
@@ -382,12 +387,12 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
     }
 
     /**
-     * tr: branch_id boş partner 1 ziyareti varsa branch 10'u bir kez okur. Satır yoksa alanlar boş kalır.
-     * en: Loads branch 10 once when a partner-1 visit has no branch_id. Missing row leaves the fields empty.
+     * tr: Partner 1 ziyaretinde gösterilecek şube yoksa branch 10'u bir kez okur. Satır yoksa alanlar boş kalır.
+     * en: Loads branch 10 once when a partner-1 visit has no branch to show. Missing row leaves the fields empty.
      */
-    private Branch loadHyperTemporaryBranch(List<Visit> visits) {
+    private Branch loadHyperTemporaryBranch(List<Visit> visits, Map<Long, Branch> storedBranches) {
         boolean hyper = visits.stream().anyMatch(visit ->
-                visit.getBranchId() == null
+                storedBranch(visit, storedBranches) == null
                         && HYPER_PARTNER.getId().equals(
                         partnerLookupService.resolvePartnerId(visit.getServiceCenterId(), HYPER_PARTNER)));
         if (!hyper) {
@@ -398,6 +403,13 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
                     HYPER_TEMPORARY_BRANCH_ID);
             return null;
         });
+    }
+
+    private static Branch storedBranch(Visit visit, Map<Long, Branch> storedBranches) {
+        if (visit.getBranchId() == null || storedBranches == null) {
+            return null;
+        }
+        return storedBranches.get(visit.getBranchId());
     }
 
     /**

@@ -62,13 +62,19 @@ public class PushNotificationServiceImpl implements PushNotificationService {
 
     @Override
     public List<Boolean> sendEachForMulticast(String title, String body, List<String> deviceTokens) {
+        return sendEachForMulticast(title, body, deviceTokens, Map.of());
+    }
+
+    @Override
+    public List<Boolean> sendEachForMulticast(
+            String title, String body, List<String> deviceTokens, Map<String, String> data) {
         if (deviceTokens == null || deviceTokens.isEmpty()) {
             return List.of();
         }
         if (deviceTokens.size() > 500) {
             throw new IllegalArgumentException("FCM multicast accepts at most 500 tokens per call");
         }
-        MulticastMessage message = buildMulticast(title, body, deviceTokens);
+        MulticastMessage message = buildMulticast(title, body, deviceTokens, data);
         try {
             BatchResponse batch = FirebaseMessaging.getInstance().sendEachForMulticast(message);
             List<Boolean> results = new ArrayList<>(deviceTokens.size());
@@ -115,11 +121,19 @@ public class PushNotificationServiceImpl implements PushNotificationService {
     }
 
     static MulticastMessage buildMulticast(String title, String body, List<String> deviceTokens) {
-        return MulticastMessage.builder()
+        return buildMulticast(title, body, deviceTokens, Map.of());
+    }
+
+    static MulticastMessage buildMulticast(
+            String title, String body, List<String> deviceTokens, Map<String, String> data) {
+        MulticastMessage.Builder builder = MulticastMessage.builder()
                 .addAllTokens(deviceTokens)
                 .setNotification(display(title, body))
-                .setApnsConfig(iosConfig(null))
-                .build();
+                .setApnsConfig(iosConfig(null));
+        if (data != null && !data.isEmpty()) {
+            builder.putAllData(data);
+        }
+        return builder.build();
     }
 
     private static Notification display(String title, String body) {
