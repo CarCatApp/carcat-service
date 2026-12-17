@@ -233,11 +233,13 @@
           </select>
         </div>
         <div class="filter-field" id="promoField" hidden>
-          <label for="promoCode">Promo code</label>
-          <input id="promoCode" maxlength="64" autocomplete="off" />
+          <label for="promoCode">Promo</label>
+          <select id="promoCode">
+            <option value="">No promo</option>
+          </select>
         </div>
       </div>
-      <p class="push-hint" id="promoHint" hidden>Only for BOOKING_CREATE. The code is saved on each recipient and sent in the payload.</p>
+      <p class="push-hint" id="promoHint" hidden>Only for BOOKING_CREATE. Usable promos today (active, not expired, Baku date inside the range). The code is saved on each recipient and sent in the payload.</p>
       <div class="push-actions">
         <button class="btn btn-primary" type="submit" id="sendBtn">Send</button>
       </div>
@@ -671,6 +673,66 @@
     if (!booking) document.getElementById("promoCode").value = "";
   });
 
+  function bakuToday() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Baku",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+  }
+
+  function promoDay(value) {
+    if (!value) return "";
+    if (Array.isArray(value) && value.length >= 3) {
+      const month = String(value[1]).padStart(2, "0");
+      const day = String(value[2]).padStart(2, "0");
+      return value[0] + "-" + month + "-" + day;
+    }
+    return String(value).slice(0, 10);
+  }
+
+  function promoUsable(row, today) {
+    if (!row || row.status !== "active" || row.expired === true || !row.code) return false;
+    const start = promoDay(row.startDate);
+    const end = promoDay(row.endDate);
+    if (!start || !end) return false;
+    return start <= today && today <= end;
+  }
+
+  function discountLabel(row) {
+    const raw = row.discountValue;
+    if (raw == null || raw === "") return "";
+    const text = String(raw).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+    if (row.discountType === "percentage") return text + "%";
+    if (row.discountType === "amount") return text + " AZN";
+    return text;
+  }
+
+  async function loadPromos() {
+    const rows = await api("/admin/promos/items");
+    if (!Array.isArray(rows)) return;
+    const select = document.getElementById("promoCode");
+    const current = select.value;
+    const today = bakuToday();
+    const usable = rows.filter(function (row) { return promoUsable(row, today); });
+    select.innerHTML = "";
+    const empty = document.createElement("option");
+    empty.value = "";
+    empty.textContent = usable.length ? "No promo" : "No usable promo";
+    select.appendChild(empty);
+    usable.forEach(function (row) {
+      const option = document.createElement("option");
+      option.value = row.code;
+      const discount = discountLabel(row);
+      option.textContent = discount ? (row.code + " · " + row.name + " · " + discount) : (row.code + " · " + row.name);
+      select.appendChild(option);
+    });
+    if (current && usable.some(function (row) { return row.code === current; })) {
+      select.value = current;
+    }
+  }
+
   document.getElementById("templateForm").addEventListener("submit", async function (e) {
     e.preventDefault();
     const created = await api("/admin/push-notifications/payloads", {
@@ -709,6 +771,7 @@
   }
 
   loadPayloads();
+  loadPromos();
 
   loadFilters();
   loadCampaigns();
