@@ -93,6 +93,7 @@ public class CustomFilter extends OncePerRequestFilter {
                         || isBannerList(path)
                         || isPublicPromoFlag(path)
                         || isAppStatus(path)
+                        || isMostSelectedName(path)
                         || DigitalHistoryPaths.isPdf(path)
                         || DigitalHistoryPaths.isVerify(path);
 
@@ -162,6 +163,15 @@ public class CustomFilter extends OncePerRequestFilter {
      */
     private static boolean isAppStatus(String path) {
         return MaintenancePaths.isPublicStatus(path);
+    }
+
+    /**
+     * tr: Most selected bölüm adı. Bearer yoksa da 401 yazılmaz.
+     * en: Most selected section name. A missing Bearer must not become 401.
+     */
+    private static boolean isMostSelectedName(String path) {
+        return "/api/v1/public/most-selected-name".equals(path)
+                || (path != null && path.endsWith("/api/v1/public/most-selected-name"));
     }
 
     private static boolean isBannerList(String path) {

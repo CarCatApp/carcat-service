@@ -40,6 +40,14 @@
     .ms-switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
     .svc-name { font-weight: 600; color: var(--text); }
     .svc-code { color: var(--text-muted); font-size: 12px; }
+    .name-field { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 0 0 20px; }
+    .name-field label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .name-field input {
+      width: 100%;
+      color: #111111;
+      background: #fff;
+    }
+    .name-field .muted { margin: 0; }
   </style>
 </head>
 <body>
@@ -60,6 +68,12 @@
       <h1>Most selected</h1>
       <p class="muted">Filialı seç. Aşağıda o filialın aktiv individual xidmətləri gəlir. Switch yalnız həmin filiala yazılır.</p>
     </div>
+  </div>
+  <div class="name-field">
+    <label for="mostSelectedName">Most selected adı</label>
+    <input id="mostSelectedName" type="text" readonly class="locked"
+           th:value="${mostSelectedName}" autocomplete="off" spellcheck="false">
+    <p class="muted">Mobil tətbiq bu mətni backend-dən oxuyur. Dəyişmək üçün controller-dəki sətir və backend deploy.</p>
   </div>
   <div class="error-box" id="errBox" hidden></div>
   <div class="branch-row" id="branches">
