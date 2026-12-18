@@ -404,7 +404,8 @@ class BookingChatServiceTest {
         assertEquals(70L, saved.getValue().getConversation().getId());
         assertEquals("customer", saved.getValue().getFromRole());
         assertEquals("100", view.getServerId());
-        verify(chatLiveService).publishDirectNewMessageAfterCommit(org.mockito.ArgumentMatchers.eq(70L), any());
+        verify(chatLiveService).publishDirectNewMessageAfterCommit(
+                org.mockito.ArgumentMatchers.eq(70L), org.mockito.ArgumentMatchers.eq(9L), any());
         verify(chatLiveService, never()).publishNewMessageAfterCommit(any(), any());
         verify(bookingPushService, never()).chatNewMessage(any(), any(), any());
         verify(bookingPushService, never()).chatNewDirectMessage(any(), any(), any(), any(), any(), any());

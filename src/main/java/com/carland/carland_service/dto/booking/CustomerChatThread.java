@@ -15,10 +15,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CustomerChatThread {
-    Long branchId;
+    String branchId;
     String branchName;
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    Long conversationId;
+    String conversationId;
     String lastMessageAt;
     String lastMessageFromRole;
     String lastMessageKind;

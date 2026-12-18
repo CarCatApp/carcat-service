@@ -38,8 +38,8 @@ public class BookingChatLiveService {
     }
 
     /** tr: Rezervasyonsuz şube–müşteri hattı. en: Branch–customer line with no booking. */
-    public SseEmitter listenDirect(Long conversationId, String viewerRole) {
-        return listen(directChannel(conversationId), viewerRole);
+    public SseEmitter listenDirect(Long conversationId, Long branchId, String viewerRole) {
+        return listen(directChannel(conversationId, branchId), viewerRole);
     }
 
     /** Karşı taraf (farklı rol) canlı dinliyor mu? */
@@ -48,7 +48,7 @@ public class BookingChatLiveService {
     }
 
     public boolean hasDirectPeerListener(Long conversationId, String myRole) {
-        return hasPeerListener(directChannel(conversationId), myRole);
+        return hasPeerListener(directChannel(conversationId, null), myRole);
     }
 
     public void publishTimeProposalAfterCommit(Long bookingId, Object messageView) {
@@ -66,32 +66,34 @@ public class BookingChatLiveService {
         publishNewMessageAfterCommit(bookingChannel(bookingId), messageView);
     }
 
-    public void publishDirectNewMessageAfterCommit(Long conversationId, Object messageView) {
-        publishNewMessageAfterCommit(directChannel(conversationId), messageView);
+    public void publishDirectNewMessageAfterCommit(Long conversationId, Long branchId, Object messageView) {
+        publishNewMessageAfterCommit(directChannel(conversationId, branchId), messageView);
     }
 
     public void publishDelivery(Long bookingId, String clientMessageId, String serverId, String delivery) {
         publishDelivery(bookingChannel(bookingId), clientMessageId, serverId, delivery);
     }
 
-    public void publishDirectDelivery(Long conversationId, String clientMessageId, String serverId, String delivery) {
-        publishDelivery(directChannel(conversationId), clientMessageId, serverId, delivery);
+    public void publishDirectDelivery(
+            Long conversationId, Long branchId, String clientMessageId, String serverId, String delivery) {
+        publishDelivery(directChannel(conversationId, branchId), clientMessageId, serverId, delivery);
     }
 
     public void publishRead(Long bookingId, List<String> clientMessageIds) {
         publishRead(bookingChannel(bookingId), clientMessageIds);
     }
 
-    public void publishDirectRead(Long conversationId, List<String> clientMessageIds) {
-        publishRead(directChannel(conversationId), clientMessageIds);
+    public void publishDirectRead(Long conversationId, Long branchId, List<String> clientMessageIds) {
+        publishRead(directChannel(conversationId, branchId), clientMessageIds);
     }
 
     public void publishTyping(Long bookingId, String authorId, String fromRole, boolean isTyping) {
         publishTyping(bookingChannel(bookingId), authorId, fromRole, isTyping);
     }
 
-    public void publishDirectTyping(Long conversationId, String authorId, String fromRole, boolean isTyping) {
-        publishTyping(directChannel(conversationId), authorId, fromRole, isTyping);
+    public void publishDirectTyping(
+            Long conversationId, Long branchId, String authorId, String fromRole, boolean isTyping) {
+        publishTyping(directChannel(conversationId, branchId), authorId, fromRole, isTyping);
     }
 
     private SseEmitter listen(Channel channel, String viewerRole) {
@@ -100,7 +102,7 @@ public class BookingChatLiveService {
             emitter.complete();
             return emitter;
         }
-        Listener listener = new Listener(emitter, viewerRole == null ? "" : viewerRole);
+        Listener listener = new Listener(emitter, viewerRole == null ? "" : viewerRole, channel.branchId());
         open.computeIfAbsent(channel.key(), id -> new CopyOnWriteArrayList<>()).add(listener);
         emitter.onCompletion(() -> remove(channel, listener));
         emitter.onTimeout(() -> remove(channel, listener));
@@ -179,10 +181,14 @@ public class BookingChatLiveService {
     private Map<String, Object> eventPayload(Channel channel, String event) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("event", event);
-        payload.put("reservationId", channel.publicId());
         if (channel.direct()) {
+            if (channel.branchId() != null) {
+                payload.put("branchId", channel.branchId());
+            }
             payload.put("conversationId", channel.publicId());
+            return payload;
         }
+        payload.put("reservationId", channel.publicId());
         return payload;
     }
 
@@ -318,40 +324,47 @@ public class BookingChatLiveService {
         if (!removed || !listener.announced || hasRole(channel, listener.role)) {
             return;
         }
-        publishPresence(channel, listener.role, false, null);
+        Channel presence = channel;
+        if (channel.direct() && channel.branchId() == null && listener.branchId != null) {
+            presence = new Channel(channel.key(), channel.publicId(), true, listener.branchId);
+        }
+        publishPresence(presence, listener.role, false, null);
     }
 
     private static Channel bookingChannel(Long bookingId) {
         if (bookingId == null) {
             return null;
         }
-        return new Channel("b:" + bookingId, Long.toString(bookingId), false);
+        return new Channel("b:" + bookingId, Long.toString(bookingId), false, null);
     }
 
-    private static Channel directChannel(Long conversationId) {
+    private static Channel directChannel(Long conversationId, Long branchId) {
         if (conversationId == null) {
             return null;
         }
-        return new Channel("d:" + conversationId, Long.toString(conversationId), true);
+        String branch = branchId == null ? null : Long.toString(branchId);
+        return new Channel("d:" + conversationId, Long.toString(conversationId), true, branch);
     }
 
     private static Channel channelOf(String key) {
         boolean direct = key != null && key.startsWith("d:");
         String publicId = key == null || key.length() < 3 ? "" : key.substring(2);
-        return new Channel(key, publicId, direct);
+        return new Channel(key, publicId, direct, null);
     }
 
-    private record Channel(String key, String publicId, boolean direct) {
+    private record Channel(String key, String publicId, boolean direct, String branchId) {
     }
 
     private static final class Listener {
         private final SseEmitter emitter;
         private final String role;
+        private final String branchId;
         private boolean announced;
 
-        private Listener(SseEmitter emitter, String role) {
+        private Listener(SseEmitter emitter, String role, String branchId) {
             this.emitter = emitter;
             this.role = role;
+            this.branchId = branchId;
         }
     }
 }

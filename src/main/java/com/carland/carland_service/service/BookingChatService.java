@@ -715,9 +715,9 @@ public class BookingChatService {
 
     private static com.carland.carland_service.dto.booking.CustomerChatThread toOwnerChat(Object[] row) {
         return com.carland.carland_service.dto.booking.CustomerChatThread.builder()
-                .branchId(row[0] == null ? null : ((Number) row[0]).longValue())
+                .branchId(idText(row[0]))
                 .branchName(row[1] == null ? null : String.valueOf(row[1]))
-                .conversationId(row[2] == null ? null : ((Number) row[2]).longValue())
+                .conversationId(idText(row[2]))
                 .lastMessageAt(formatUtc(row[3]))
                 .lastMessageFromRole(row[4] == null ? null : String.valueOf(row[4]))
                 .lastMessageKind(row[5] == null ? "text" : String.valueOf(row[5]))
@@ -748,6 +748,17 @@ public class BookingChatService {
             return row.getConversationId();
         }
         return row.getBookingId() == null ? 0L : row.getBookingId();
+    }
+
+    private static String idText(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return Long.toString(number.longValue());
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? null : text;
     }
 
     private static String formatUtc(Object value) {
@@ -802,6 +813,7 @@ public class BookingChatService {
         if (scope.direct()) {
             return ChatConversationView.builder()
                     .conversationId(String.valueOf(scope.scopeId()))
+                    .branchId(scope.branchId() == null ? null : String.valueOf(scope.branchId()))
                     .state("open")
                     .timeChangeAllowed(false)
                     .providerTyping(false)
@@ -1138,7 +1150,7 @@ public class BookingChatService {
             markPeerDelivered(directScope(conversation), "customer");
             return conversation.getId();
         });
-        return chatLiveService.listenDirect(id, "customer");
+        return chatLiveService.listenDirect(id, branchId, "customer");
     }
 
     @Transactional
@@ -1150,7 +1162,8 @@ public class BookingChatService {
     public void ownerDirectTyping(Long customerUserId, Long branchId, ChatTypingRequest request) {
         BranchDirectConversation conversation = openConversation(customerUserId, branchId);
         boolean typing = request != null && Boolean.TRUE.equals(request.getIsTyping());
-        chatLiveService.publishDirectTyping(conversation.getId(), String.valueOf(customerUserId), "customer", typing);
+        chatLiveService.publishDirectTyping(
+                conversation.getId(), branchId, String.valueOf(customerUserId), "customer", typing);
     }
 
     @Transactional
@@ -1192,13 +1205,14 @@ public class BookingChatService {
 
     public SseEmitter staffDirectLive(
             Long userId, boolean mustChangePassword, Long conversationId, String acceptLanguage) {
-        Long id = transactionTemplate.execute(status -> {
+        Long[] line = transactionTemplate.execute(status -> {
             BranchDirectConversation conversation = loadStaffConversation(
                     userId, mustChangePassword, conversationId, acceptLanguage);
             markPeerDelivered(directScope(conversation), "branch");
-            return conversation.getId();
+            Long branch = conversation.getBranch() == null ? null : conversation.getBranch().getId();
+            return new Long[] { conversation.getId(), branch };
         });
-        return chatLiveService.listenDirect(id, "branch");
+        return chatLiveService.listenDirect(line[0], line[1], "branch");
     }
 
     @Transactional
@@ -1217,7 +1231,9 @@ public class BookingChatService {
         BranchDirectConversation conversation = loadStaffConversation(
                 userId, mustChangePassword, conversationId, acceptLanguage);
         boolean typing = request != null && Boolean.TRUE.equals(request.getIsTyping());
-        chatLiveService.publishDirectTyping(conversation.getId(), String.valueOf(userId), "branch", typing);
+        Long branch = conversation.getBranch() == null ? null : conversation.getBranch().getId();
+        chatLiveService.publishDirectTyping(
+                conversation.getId(), branch, String.valueOf(userId), "branch", typing);
     }
 
     @Transactional
@@ -1427,13 +1443,14 @@ public class BookingChatService {
                     .orElse(null);
         }
         if (conversationId != null) {
-            chatLiveService.publishDirectNewMessageAfterCommit(conversationId, view);
+            chatLiveService.publishDirectNewMessageAfterCommit(conversationId, scope.branchId(), view);
         }
     }
 
     private void publishDelivery(ChatScope scope, String clientMessageId, String serverId, String delivery) {
         if (scope.direct()) {
-            chatLiveService.publishDirectDelivery(scope.scopeId(), clientMessageId, serverId, delivery);
+            chatLiveService.publishDirectDelivery(
+                    scope.scopeId(), scope.branchId(), clientMessageId, serverId, delivery);
             return;
         }
         chatLiveService.publishDelivery(scope.booking().getId(), clientMessageId, serverId, delivery);
@@ -1441,7 +1458,7 @@ public class BookingChatService {
 
     private void publishRead(ChatScope scope, List<String> clientMessageIds) {
         if (scope.direct()) {
-            chatLiveService.publishDirectRead(scope.scopeId(), clientMessageIds);
+            chatLiveService.publishDirectRead(scope.scopeId(), scope.branchId(), clientMessageIds);
             return;
         }
         chatLiveService.publishRead(scope.booking().getId(), clientMessageIds);

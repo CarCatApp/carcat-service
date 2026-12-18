@@ -21,6 +21,9 @@ public class ChatConversationView {
     /** Direct thread id. Empty on a booking thread. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     String conversationId;
+    /** Direct thread branch. Empty on a booking thread. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    String branchId;
     /** open | closed | blocked */
     String state;
     /**

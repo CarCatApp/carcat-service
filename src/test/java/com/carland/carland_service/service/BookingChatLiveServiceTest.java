@@ -62,12 +62,15 @@ class BookingChatLiveServiceTest {
     void directLineDoesNotShareABookingListener() throws Exception {
         BookingChatLiveService live = new BookingChatLiveService(new ObjectMapper());
         live.listen(9L, "customer");
-        SseEmitter directBranch = live.listenDirect(9L, "branch");
+        SseEmitter directBranch = live.listenDirect(9L, 3L, "branch");
+        String raw = text(directBranch);
 
         assertFalse(live.hasPeerListener(9L, "customer"));
         assertTrue(live.hasDirectPeerListener(9L, "customer"));
-        assertTrue(lastPresence(text(directBranch), "customer").contains("\"online\":false"));
-        assertTrue(text(directBranch).contains("\"conversationId\":\"9\""));
+        assertTrue(lastPresence(raw, "customer").contains("\"online\":false"));
+        assertTrue(raw.contains("\"conversationId\":\"9\""));
+        assertTrue(raw.contains("\"branchId\":\"3\""));
+        assertFalse(raw.contains("reservationId"));
     }
 
     private static String lastPresence(String raw, String role) {
