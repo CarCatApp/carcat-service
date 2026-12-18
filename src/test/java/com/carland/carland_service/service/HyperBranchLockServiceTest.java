@@ -21,6 +21,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,6 +55,18 @@ class HyperBranchLockServiceTest {
         assertFalse(service.locked(CAR_ID, USER_ID));
 
         verify(commissionCustomerStatusService, never()).resolveStatus(" ab c123 ");
+    }
+
+    @Test
+    void presentationVinSkipsLoyalty() {
+        Customer owner = Customer.builder().userId(USER_ID).build();
+        Car car = Car.builder().carId(CAR_ID).vin("19xze4f54ne 012640").customer(owner).build();
+        when(carRepository.findByCarId(CAR_ID)).thenReturn(car);
+
+        assertFalse(service.locked(CAR_ID, USER_ID));
+
+        verify(commissionCustomerStatusService, never()).resolveStatus(anyString());
+        verify(vinServiceOpenRepository, never()).findByVin(anyString());
     }
 
     @Test

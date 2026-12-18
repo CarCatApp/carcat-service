@@ -385,7 +385,7 @@ class BookingChatServiceTest {
             row.setId(70L);
             return row;
         });
-        when(messageRepository.findByConversation_IdAndClientMessageId(70L, "c1")).thenReturn(Optional.empty());
+        when(messageRepository.findThreadByClientId(9L, 42L, "c1")).thenReturn(Optional.empty());
         when(messageRepository.save(any(BookingMessage.class))).thenAnswer(inv -> {
             BookingMessage message = inv.getArgument(0);
             message.setId(100L);

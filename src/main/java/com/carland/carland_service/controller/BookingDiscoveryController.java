@@ -73,7 +73,7 @@ public class BookingDiscoveryController {
 
     /**
      * tr: carId yoksa eski liste. carId varsa seçili araç kilitliyse partner 1 dışındaki şubeler dönmez.
-     *     BMW, Kia partner şubelerini görmez.
+     *     Sunum VIN kilitli sayılmaz. BMW, Kia partner şubelerini görmez.
      * en: Without carId the list stays as before. With carId, a locked car omits branches that are not partner 1.
      *     BMW does not see Kia partner branches.
      */

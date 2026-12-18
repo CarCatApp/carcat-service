@@ -20,8 +20,10 @@ import java.util.Optional;
 /**
  * tr: Köhnə Hyper loyalty → şube siyahısında yalnız partner 1.
  *     new / reactivated yapışır (açıq). Əvvəlki vin_service_open bayrağı da açıq saxlayır.
+ *     CRCT-607 sunum VIN-i statüye bakmadan açık döner; komisyon satırı değişmez.
  * en: Old Hyper loyalty → branch list keeps only partner 1.
  *     new / reactivated stick (open). A prior vin_service_open flag also stays open.
+ *     The CRCT-607 presentation VIN stays open without reading status; the commission row stays.
  */
 @Slf4j
 @Service
@@ -29,6 +31,9 @@ import java.util.Optional;
 public class HyperBranchLockService {
 
     static final int DEFAULT_LOCK_DAYS = 365;
+
+    /** tr: İşbirliği sunumu. Liste açık; komisyon statüsü ayrı kalır. */
+    static final String PRESENTATION_OPEN_VIN = "19XZE4F54NE012640";
 
     private final CarRepository carRepository;
     private final VinServiceOpenRepository vinServiceOpenRepository;
@@ -42,6 +47,10 @@ public class HyperBranchLockService {
     public boolean locked(Long carId, Long userId) {
         Car car = ownedCar(carId, userId);
         String vin = CommissionVin.normalize(car.getVin());
+        if (PRESENTATION_OPEN_VIN.equals(vin)) {
+            log.info("HYPER_LOCK carId={} vin={} rule=PRESENTATION_OPEN locked=false", carId, vin);
+            return false;
+        }
         if (vin != null && !vin.isEmpty()) {
             Optional<VinServiceOpen> open = vinServiceOpenRepository.findByVin(vin);
             if (open.isEmpty()) {

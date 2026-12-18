@@ -979,9 +979,14 @@ public class BookingChatService {
         if (repliedMessageId <= 0 || scope.scopeId() == null) {
             throw new ResourceNotFoundException("message not found");
         }
-        Optional<BookingMessage> parent = scope.direct()
-                ? messageRepository.findByIdAndConversation_Id(repliedMessageId, scope.scopeId())
-                : messageRepository.findByIdAndBooking_Id(repliedMessageId, scope.booking().getId());
+        Optional<BookingMessage> parent;
+        if (scope.direct() && scope.branchId() != null && scope.customerUserId() != null) {
+            parent = messageRepository.findThreadById(scope.branchId(), scope.customerUserId(), repliedMessageId);
+        } else if (scope.direct()) {
+            parent = messageRepository.findByIdAndConversation_Id(repliedMessageId, scope.scopeId());
+        } else {
+            parent = messageRepository.findByIdAndBooking_Id(repliedMessageId, scope.booking().getId());
+        }
         return parent.map(BookingMessage::getId)
                 .orElseThrow(() -> new ResourceNotFoundException("message not found"));
     }
@@ -1317,6 +1322,9 @@ public class BookingChatService {
     }
 
     private Optional<BookingMessage> findClientMessage(ChatScope scope, String clientMessageId) {
+        if (scope.direct() && scope.branchId() != null && scope.customerUserId() != null) {
+            return messageRepository.findThreadByClientId(scope.branchId(), scope.customerUserId(), clientMessageId);
+        }
         if (scope.direct()) {
             return messageRepository.findByConversation_IdAndClientMessageId(scope.scopeId(), clientMessageId);
         }
@@ -1324,6 +1332,9 @@ public class BookingChatService {
     }
 
     private List<BookingMessage> findClientMessages(ChatScope scope, List<String> ids) {
+        if (scope.direct() && scope.branchId() != null && scope.customerUserId() != null) {
+            return messageRepository.findThreadByClientIds(scope.branchId(), scope.customerUserId(), ids);
+        }
         if (scope.direct()) {
             return messageRepository.findByConversation_IdAndClientMessageIdIn(scope.scopeId(), ids);
         }
@@ -1331,6 +1342,9 @@ public class BookingChatService {
     }
 
     private List<BookingMessage> findPending(ChatScope scope, String viewerRole) {
+        if (scope.direct() && scope.branchId() != null && scope.customerUserId() != null) {
+            return messageRepository.findThreadPending(scope.branchId(), scope.customerUserId(), viewerRole, "sent");
+        }
         if (scope.direct()) {
             return messageRepository.findByConversation_IdAndFromRoleNotAndDelivery(scope.scopeId(), viewerRole, "sent");
         }
@@ -1338,10 +1352,40 @@ public class BookingChatService {
     }
 
     private Optional<BookingChatUpload> findUpload(ChatScope scope, String uploadId) {
-        if (scope.direct()) {
-            return uploadRepository.findByConversation_IdAndPublicId(scope.scopeId(), uploadId);
+        Optional<BookingChatUpload> found = scope.direct()
+                ? uploadRepository.findByConversation_IdAndPublicId(scope.scopeId(), uploadId)
+                : uploadRepository.findByBooking_IdAndPublicId(scope.booking().getId(), uploadId);
+        if (found != null && found.isPresent()) {
+            return found;
         }
-        return uploadRepository.findByBooking_IdAndPublicId(scope.booking().getId(), uploadId);
+        Optional<BookingChatUpload> byPublic = uploadRepository.findByPublicId(uploadId);
+        if (byPublic == null || byPublic.isEmpty() || !sameThread(scope, byPublic.get())) {
+            return Optional.empty();
+        }
+        return byPublic;
+    }
+
+    private static boolean sameThread(ChatScope scope, BookingChatUpload upload) {
+        Long branchId = scope.branchId();
+        Long customerId = scope.customerUserId();
+        if (branchId == null || customerId == null || upload == null) {
+            return false;
+        }
+        if (upload.getConversation() != null) {
+            Long uploadBranch = upload.getConversation().getBranch() == null
+                    ? null
+                    : upload.getConversation().getBranch().getId();
+            return branchId.equals(uploadBranch)
+                    && customerId.equals(upload.getConversation().getCustomerUserId());
+        }
+        if (upload.getBooking() != null) {
+            Long uploadBranch = upload.getBooking().getBranch() == null
+                    ? null
+                    : upload.getBooking().getBranch().getId();
+            return branchId.equals(uploadBranch)
+                    && customerId.equals(upload.getBooking().getCustomerUserId());
+        }
+        return false;
     }
 
     private List<BookingMessage> findLatest(ChatScope scope, PageRequest page) {

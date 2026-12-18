@@ -88,6 +88,60 @@ public interface BookingMessageRepository extends JpaRepository<BookingMessage, 
             @Param("customerUserId") Long customerUserId,
             @Param("ids") Collection<Long> ids);
 
+    @Query("""
+            select m from BookingMessage m
+            left join m.booking b
+            left join m.conversation c
+            where m.id = :id
+              and ((b.branch.id = :branchId and b.customerUserId = :customerUserId)
+                or (c.branch.id = :branchId and c.customerUserId = :customerUserId))
+            """)
+    Optional<BookingMessage> findThreadById(
+            @Param("branchId") Long branchId,
+            @Param("customerUserId") Long customerUserId,
+            @Param("id") Long id);
+
+    @Query("""
+            select m from BookingMessage m
+            left join m.booking b
+            left join m.conversation c
+            where m.clientMessageId = :clientMessageId
+              and ((b.branch.id = :branchId and b.customerUserId = :customerUserId)
+                or (c.branch.id = :branchId and c.customerUserId = :customerUserId))
+            """)
+    Optional<BookingMessage> findThreadByClientId(
+            @Param("branchId") Long branchId,
+            @Param("customerUserId") Long customerUserId,
+            @Param("clientMessageId") String clientMessageId);
+
+    @Query("""
+            select m from BookingMessage m
+            left join m.booking b
+            left join m.conversation c
+            where m.clientMessageId in :ids
+              and ((b.branch.id = :branchId and b.customerUserId = :customerUserId)
+                or (c.branch.id = :branchId and c.customerUserId = :customerUserId))
+            """)
+    List<BookingMessage> findThreadByClientIds(
+            @Param("branchId") Long branchId,
+            @Param("customerUserId") Long customerUserId,
+            @Param("ids") Collection<String> ids);
+
+    @Query("""
+            select m from BookingMessage m
+            left join m.booking b
+            left join m.conversation c
+            where m.fromRole <> :viewerRole
+              and m.delivery = :delivery
+              and ((b.branch.id = :branchId and b.customerUserId = :customerUserId)
+                or (c.branch.id = :branchId and c.customerUserId = :customerUserId))
+            """)
+    List<BookingMessage> findThreadPending(
+            @Param("branchId") Long branchId,
+            @Param("customerUserId") Long customerUserId,
+            @Param("viewerRole") String viewerRole,
+            @Param("delivery") String delivery);
+
     @Modifying
     @Query(value = """
             delete from booking_chat_uploads u
