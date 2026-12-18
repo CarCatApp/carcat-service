@@ -36,19 +36,37 @@ class MostSelectedNameControllerTest {
     AdminAccessService adminAccessService;
 
     @Test
-    void nameIsPlainTextWithoutToken() throws Exception {
+    void missingLanguageIsAzerbaijaniPlainText() throws Exception {
         mockMvc.perform(get("/api/v1/public/most-selected-name"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("text/plain")))
                 .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("charset=UTF-8")))
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(header().stringValues("Vary", org.hamcrest.Matchers.hasItem("Accept-Language")))
+                .andExpect(content().string("Ən çox seçilən"));
+    }
+
+    @Test
+    void acceptLanguagePicksOneOfThree() throws Exception {
+        mockMvc.perform(get("/api/v1/public/most-selected-name").header("Accept-Language", "en"))
+                .andExpect(status().isOk())
                 .andExpect(content().string("Most selected"));
+        mockMvc.perform(get("/api/v1/public/most-selected-name").header("Accept-Language", "ru-RU"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Самые выбираемые"));
+        mockMvc.perform(get("/api/v1/public/most-selected-name").header("Accept-Language", "az-AZ,en;q=0.8"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Ən çox seçilən"));
+        mockMvc.perform(get("/api/v1/public/most-selected-name").header("Accept-Language", "tr"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("Ən çox seçilən"));
     }
 
     @Test
     void brokenBearerStillReturnsTheName() throws Exception {
         mockMvc.perform(get("/api/v1/public/most-selected-name")
-                        .header("Authorization", "Bearer bozuk.token.degeri"))
+                        .header("Authorization", "Bearer bozuk.token.degeri")
+                        .header("Accept-Language", "en"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("Most selected"));
     }

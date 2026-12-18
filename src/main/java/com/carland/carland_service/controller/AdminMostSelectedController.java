@@ -33,7 +33,6 @@ public class AdminMostSelectedController {
 
     private final AdminAccessService adminAccessService;
     private final AdminMostSelectedService adminMostSelectedService;
-    private final MostSelectedNameController mostSelectedNameController;
 
     @GetMapping(value = "/admin/most-selected", produces = MediaType.TEXT_HTML_VALUE)
     public String page(HttpServletRequest request, Model model) {
@@ -41,7 +40,9 @@ public class AdminMostSelectedController {
             return "redirect:" + ADMIN_URL + "/admin/";
         }
         model.addAttribute("branches", adminMostSelectedService.branches());
-        model.addAttribute("mostSelectedName", mostSelectedNameController.name().getBody());
+        model.addAttribute("nameAz", MostSelectedNameController.text("az"));
+        model.addAttribute("nameEn", MostSelectedNameController.text("en"));
+        model.addAttribute("nameRu", MostSelectedNameController.text("ru"));
         return "most-selected";
     }
 

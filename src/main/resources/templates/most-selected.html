@@ -70,10 +70,16 @@
     </div>
   </div>
   <div class="name-field">
-    <label for="mostSelectedName">Most selected adı</label>
-    <input id="mostSelectedName" type="text" readonly class="locked"
-           th:value="${mostSelectedName}" autocomplete="off" spellcheck="false">
-    <p class="muted">Mobil tətbiq bu mətni backend-dən oxuyur. Dəyişmək üçün controller-dəki sətir və backend deploy.</p>
+    <label for="mostSelectedNameAz">Most selected adı (az)</label>
+    <input id="mostSelectedNameAz" type="text" readonly class="locked"
+           th:value="${nameAz}" autocomplete="off" spellcheck="false">
+    <label for="mostSelectedNameEn">Most selected adı (en)</label>
+    <input id="mostSelectedNameEn" type="text" readonly class="locked"
+           th:value="${nameEn}" autocomplete="off" spellcheck="false">
+    <label for="mostSelectedNameRu">Most selected adı (ru)</label>
+    <input id="mostSelectedNameRu" type="text" readonly class="locked"
+           th:value="${nameRu}" autocomplete="off" spellcheck="false">
+    <p class="muted">Mobil Accept-Language başlığına görə bu üç mətndən birini oxuyur. Boş və tanınmayan dil az qaytarır. Dəyişmək üçün controller və backend deploy.</p>
   </div>
   <div class="error-box" id="errBox" hidden></div>
   <div class="branch-row" id="branches">
