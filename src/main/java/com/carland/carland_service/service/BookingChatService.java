@@ -697,12 +697,14 @@ public class BookingChatService {
     }
 
     /**
-     * tr: Chat pending + xidmətə hazır (confirmed / auto_accepted) açık. Completed / iptal / no-show kapalı.
-     * en: Chat is open for pending and ready-for-service (confirmed / auto_accepted). Completed / cancel / no-show closed.
-     *     Owner app and partner panel both read {@code conversation.state} — keep them in sync via {@link BookingStatus#allowsChat}.
+     * tr: Yazışma her rezervasyon durumunda açıq. Owner app və partner paneli aynı {@code conversation.state} değerini okur.
+     * en: Chat is open for every booking status. The owner app and the partner panel both read {@code conversation.state}.
      */
     static String stateOf(Booking booking) {
-        return BookingStatus.allowsChat(booking == null ? null : booking.getStatus()) ? "open" : "closed";
+        if (booking == null) {
+            return "closed";
+        }
+        return BookingStatus.allowsChat(booking.getStatus()) ? "open" : "closed";
     }
 
     /** tr: Saat teklifi yalnız təsdiq gözləyəndə. en: Time offers only while pending. */

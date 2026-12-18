@@ -36,17 +36,10 @@ public enum BookingStatus {
     }
 
     /**
-     * tr: Owner + staff chat açıq mı? Təsdiq gözləyən və xidmətə hazır (confirmed / auto_accepted).
-     * en: Is owner + staff chat writable? Pending and ready-for-service (confirmed / auto_accepted).
+     * tr: Yazışma her durumda açıqdır. Reject, iptal, completed və no-show da daxil.
+     * en: Chat stays writable for every booking status, including reject, cancel, completed and no-show.
      */
     public static boolean allowsChat(String status) {
-        if (status == null || status.isBlank()) {
-            return false;
-        }
-        String value = status.trim().toLowerCase();
-        return PENDING.apiValue().equals(value)
-                || CONFIRMED.apiValue().equals(value)
-                || AUTO_ACCEPTED.apiValue().equals(value)
-                || "accepted".equals(value);
+        return true;
     }
 }

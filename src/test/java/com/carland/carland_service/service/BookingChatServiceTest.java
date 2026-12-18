@@ -8,7 +8,6 @@ import com.carland.carland_service.entity.BookingChatUpload;
 import com.carland.carland_service.entity.BookingMessage;
 import com.carland.carland_service.entity.BookingStaff;
 import com.carland.carland_service.entity.Branch;
-import com.carland.carland_service.exceptions.ConflictException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingChatUploadRepository;
 import com.carland.carland_service.repository.BookingMessageRepository;
@@ -84,10 +83,12 @@ class BookingChatServiceTest {
     }
 
     @Test
-    void completedIsClosed() {
-        Booking booking = Booking.builder().id(1L).status("completed").build();
-        assertEquals("closed", BookingChatService.stateOf(booking));
-        assertEquals(false, BookingChatService.timeChangeAllowed(booking));
+    void everyStatusStaysOpen() {
+        for (String status : List.of("completed", "rejected", "cancelled", "canceled", "no_show")) {
+            Booking booking = Booking.builder().id(1L).status(status).build();
+            assertEquals("open", BookingChatService.stateOf(booking));
+            assertEquals(false, BookingChatService.timeChangeAllowed(booking));
+        }
     }
 
     @Test
@@ -271,18 +272,6 @@ class BookingChatServiceTest {
         assertEquals("audio/mp4", attachment.getMime());
         assertEquals("audio", attachment.getKind());
         verify(chatLiveService).publishNewMessageAfterCommit(org.mockito.ArgumentMatchers.eq(5L), any());
-    }
-
-    @Test
-    void closedConversationRejectsSend() {
-        Booking booking = Booking.builder().id(5L).status("completed").customerUserId(42L).build();
-        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
-
-        assertThrows(ConflictException.class, () -> service.ownerSend(42L, "5", ChatSendRequest.builder()
-                .clientMessageId("c1")
-                .kind("text")
-                .text("x")
-                .build()));
     }
 
     private static Booking pendingBooking(Branch branch) {

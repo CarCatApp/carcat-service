@@ -172,7 +172,7 @@ public class BookingTimeOfferService {
         if (!"pending".equals(proposal.getStatus())) {
             throw new ConflictException("proposalClosed");
         }
-        if (!"open".equals(BookingChatService.stateOf(booking))) {
+        if (!BookingChatService.timeChangeAllowed(booking)) {
             throw new ConflictException("conversationClosed");
         }
         if ("accepted".equals(status)) {
