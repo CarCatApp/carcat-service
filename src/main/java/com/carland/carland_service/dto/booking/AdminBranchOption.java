@@ -12,4 +12,7 @@ import lombok.NoArgsConstructor;
 public class AdminBranchOption {
     Long id;
     String label;
+    Long partnerId;
+    String partnerName;
+    String name;
 }

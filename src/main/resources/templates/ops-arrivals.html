@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Arrivals — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=ops1">
+  <script th:replace="~{fragments/admin-ops :: remember}"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='ops-arrivals')}"></nav>
+  </div>
+  <div class="topbar-actions">
+    <a class="btn btn-logout" href="/admin/logout">Logout</a>
+  </div>
+</header>
+<main class="container wide" id="main">
+  <div class="page-head">
+    <h1>Arrivals</h1>
+    <span class="total">Toplam <strong th:text="${total}">0</strong> kayıt</span>
+  </div>
+  <nav th:replace="~{fragments/admin-ops :: tabs(${opsActive})}"></nav>
+  <form class="filter-bar" method="get" th:action="${listPath}" data-ops-filters>
+    <div th:replace="~{fragments/admin-ops :: picker(${partners}, ${selectedBranchIds}, ${selectedLabel})}"></div>
+    <div class="filter-field">
+      <label for="day">Gün</label>
+      <input type="date" id="day" name="day" th:value="${filterDay}">
+    </div>
+    <button class="btn btn-filter" type="submit">Filtrele</button>
+    <a class="btn btn-clear" data-ops-clear th:href="|${listPath}?cleared=1|">Temizle</a>
+  </form>
+  <div class="card">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+        <tr>
+          <th>Rezerv</th>
+          <th>Status</th>
+          <th>Gəliş</th>
+          <th>Randevu</th>
+          <th>Saat</th>
+          <th>Partner</th>
+          <th>Filial</th>
+          <th>Müştəri</th>
+          <th>Telefon</th>
+          <th>VIN</th>
+          <th>Plaka</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${rows}">
+          <td th:text="${row.ref}">CC</td>
+          <td th:text="${row.status}">pending</td>
+          <td th:text="${row.createdAt}">01.01.2026 09:00</td>
+          <td th:text="${row.day}">01.01.2026</td>
+          <td th:text="${row.start + '–' + row.end}">09:00–09:30</td>
+          <td th:text="${row.partnerName}">Hyper</td>
+          <td th:text="${row.branchName}">28</td>
+          <td th:text="${row.firstName + ' ' + row.lastName}">Ad</td>
+          <td th:text="${row.phone}">+994</td>
+          <td th:text="${row.vin}">VIN</td>
+          <td th:text="${row.plate}">10-AA-100</td>
+        </tr>
+        <tr class="empty-row" th:if="${rows.isEmpty()}">
+          <td colspan="11">Bu filtrelere uygun kayıt yok</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+    <div th:replace="~{fragments/admin-ops :: pager}"></div>
+  </div>
+</main>
+<script src="/admin/admin.js?v=premium2"></script>
+<script src="/admin/ops-filters.js?v=ops1"></script>
+</body>
+</html>

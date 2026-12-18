@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Admin — Carland</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='closed')}"></nav>
+  </div>
+  <div class="topbar-actions">
+    <a class="btn btn-logout" href="/admin/logout">Logout</a>
+  </div>
+</header>
+<main class="container" id="main">
+  <div class="page-head">
+    <h1 style="color:#111">Açık başlık yok</h1>
+    <p class="muted">Bu hesap için açık başlık yok. Süper admin Permissions ekranından açar.</p>
+  </div>
+</main>
+</body>
+</html>

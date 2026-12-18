@@ -11,6 +11,7 @@ import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 
@@ -25,10 +26,23 @@ public final class BookingFeedbackSpec {
 
     public static Specification<BookingFeedback> filter(Long branchId, String kind, String name, String surname,
                                                         String phone, String vin) {
+        return filter(branchId == null ? List.of() : List.of(branchId), List.of(), kind, name, surname, phone, vin);
+    }
+
+    /**
+     * tr: Boş filial ve partner listesi bütün satırlardır. İkisi de doluysa kesişim.
+     * en: Empty branch and partner lists mean every row. Both set is the intersection.
+     */
+    public static Specification<BookingFeedback> filter(Collection<Long> branchIds, Collection<Long> partnerIds,
+                                                        String kind, String name, String surname,
+                                                        String phone, String vin) {
         return (root, query, cb) -> {
             List<Predicate> parts = new ArrayList<>();
-            if (branchId != null) {
-                parts.add(cb.equal(root.get("branchId"), branchId));
+            if (branchIds != null && !branchIds.isEmpty()) {
+                parts.add(root.get("branchId").in(branchIds));
+            }
+            if (partnerIds != null && !partnerIds.isEmpty()) {
+                parts.add(root.get("partnerId").in(partnerIds));
             }
             String submitted = BookingFeedbackVisibility.SUBMITTED.apiValue();
             if ("rating".equals(kind)) {

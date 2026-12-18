@@ -2,6 +2,7 @@ package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.BookingInboxResponse;
 import com.carland.carland_service.dto.booking.BookingView;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackPage;
 import com.carland.carland_service.entity.Brand;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.BookingFeedback;
@@ -17,6 +18,7 @@ import com.carland.carland_service.service.commission.CommissionLedgerService;
 import com.carland.carland_service.entity.Range;
 import com.carland.carland_service.enums.BookingStaffRole;
 import com.carland.carland_service.exceptions.ConflictException;
+import com.carland.carland_service.exceptions.ForbiddenException;
 import com.carland.carland_service.repository.BrandRepository;
 import com.carland.carland_service.repository.BookingIndividualLineRepository;
 import com.carland.carland_service.repository.BookingInspectionRepository;
@@ -603,6 +605,74 @@ class StaffBookingServiceTest {
         assertEquals(1, out.getItems().size());
         assertEquals(1L, out.getItems().get(0).getBookingId());
         verify(bookingRepository, never()).findHeadByDayAsc(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void feedbackPageHeadWithoutBranchIsEveryBranch() {
+        staff.setRole(BookingStaffRole.HEAD_ADMIN.name());
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingFeedbackService.staffPage(eq(List.of()), eq(List.of()), eq(1))).thenReturn(emptyFeedbackPage());
+
+        service.feedbackPage(9L, false, null, 1, "az");
+
+        verify(bookingFeedbackService).staffPage(List.of(), List.of(), 1);
+        verify(bookingStaffAccess, never()).requireWritableBranch(any(), any(), any());
+    }
+
+    @Test
+    void feedbackPageHeadWithBranchUsesThatBranch() {
+        staff.setRole(BookingStaffRole.HEAD_ADMIN.name());
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+        when(bookingFeedbackService.staffPage(eq(List.of(7L)), eq(List.of()), eq(2))).thenReturn(emptyFeedbackPage());
+
+        service.feedbackPage(9L, false, 7L, 2, "az");
+
+        verify(bookingFeedbackService).staffPage(List.of(7L), List.of(), 2);
+    }
+
+    @Test
+    void feedbackPageBranchAdminUsesOwnBranch() {
+        staff.setRole(BookingStaffRole.BRANCH_ADMIN.name());
+        staff.setBranch(branch);
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingFeedbackService.staffPage(eq(List.of(7L)), eq(List.of()), eq(1))).thenReturn(emptyFeedbackPage());
+
+        service.feedbackPage(9L, false, null, 1, "az");
+
+        verify(bookingFeedbackService).staffPage(List.of(7L), List.of(), 1);
+        verify(bookingStaffAccess, never()).requireWritableBranch(any(), any(), any());
+    }
+
+    @Test
+    void feedbackPageBranchAdminWithoutBranchIsForbidden() {
+        staff.setRole(BookingStaffRole.BRANCH_ADMIN.name());
+        staff.setBranch(null);
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+
+        assertThrows(ForbiddenException.class, () -> service.feedbackPage(9L, false, null, 1, "az"));
+        verifyNoInteractions(bookingFeedbackService);
+    }
+
+    @Test
+    void feedbackPagePartnerAdminUsesTheSentBranch() {
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+        when(bookingFeedbackService.staffPage(eq(List.of(7L)), eq(List.of()), eq(1))).thenReturn(emptyFeedbackPage());
+
+        service.feedbackPage(9L, false, 7L, 1, "az");
+
+        verify(bookingFeedbackService).staffPage(List.of(7L), List.of(), 1);
+    }
+
+    private static StaffBookingFeedbackPage emptyFeedbackPage() {
+        return StaffBookingFeedbackPage.builder()
+                .items(List.of())
+                .page(1)
+                .pageSize(20)
+                .total(0)
+                .totalPages(1)
+                .build();
     }
 
     private void stubInbox(List<Booking> rows) {

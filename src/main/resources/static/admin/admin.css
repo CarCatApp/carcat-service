@@ -1785,4 +1785,89 @@ body.booking-page td:has(.clock24) { height: auto; }
   .commission-summary { grid-template-columns: 1fr; }
 }
 
+.ops-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.ops-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ops-tabs a.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.branch-picker { position: relative; min-width: 220px; }
+.branch-picker-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.branch-picker-btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.branch-picker-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(320px, 80vw);
+  max-height: 360px;
+  overflow: auto;
+  padding: 10px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-float);
+}
+.branch-picker-search {
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+}
+.branch-picker-partner,
+.branch-picker-branch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  color: var(--text);
+  font-size: 14px;
+}
+.branch-picker-branch { padding-left: 22px; }
+.branch-picker-partner em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.branch-picker-group[hidden],
+.branch-picker-branch[hidden] { display: none; }
+
 

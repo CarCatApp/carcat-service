@@ -1,6 +1,7 @@
 package com.carland.carland_service.repository;
 
 import com.carland.carland_service.entity.BookingMessage;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -113,4 +114,66 @@ public interface BookingMessageRepository extends JpaRepository<BookingMessage, 
             where b.branch_id = :branchId
             """, nativeQuery = true)
     List<Object[]> summarizeForBranch(@Param("branchId") Long branchId);
+
+    /**
+     * tr: Super admin sohbet listesi. allBranches=1 bütün filiallar. Boş IN listesi -1 ile dolar.
+     * en: Super-admin chat list. allBranches=1 is every branch. An empty IN list is filled with -1.
+     */
+    String ADMIN_INBOX_FROM = """
+            from bookings b
+            join branches br on br.id = b.branch_id
+            join partners p on p.id = br.partner_id
+            join (
+                select distinct on (m.booking_id)
+                       m.booking_id,
+                       m.created_at,
+                       m.kind,
+                       m.body
+                from booking_messages m
+                order by m.booking_id, m.created_at desc, m.id desc
+            ) lm on lm.booking_id = b.id
+            left join customers c on c.user_id = b.customer_user_id
+            where (:allBranches = 1 or b.branch_id in (:branchIds))
+              and (:allPartners = 1 or p.id in (:partnerIds))
+              and (
+                    :q = ''
+                    or lower(coalesce(c.name, '')) like concat('%', :q, '%')
+                    or lower(coalesce(c.surname, '')) like concat('%', :q, '%')
+                    or lower(coalesce(b.ref, '')) like concat('%', :q, '%')
+                    or lower(coalesce(b.vin, '')) like concat('%', :q, '%')
+                    or lower(coalesce(lm.body, '')) like concat('%', :q, '%')
+                    or lower(replace(replace(coalesce(c.phone_number, ''), '-', ''), ' ', '')) like concat('%', :qPhone, '%')
+                  )
+            """;
+
+    @Query(
+            value = """
+                    select b.id,
+                           b.ref,
+                           p.name,
+                           br.name,
+                           c.name,
+                           c.surname,
+                           c.phone_number,
+                           lm.created_at,
+                           lm.kind,
+                           lm.body,
+                           (select count(*)
+                            from booking_messages u
+                            where u.booking_id = b.id
+                              and u.from_role = 'customer'
+                              and u.delivery <> 'seen') as unread
+                    """ + ADMIN_INBOX_FROM + """
+                    order by unread desc, lm.created_at desc, b.id desc
+                    """,
+            countQuery = "select count(*) " + ADMIN_INBOX_FROM,
+            nativeQuery = true)
+    Page<Object[]> searchAdminInbox(
+            @Param("allBranches") int allBranches,
+            @Param("branchIds") Collection<Long> branchIds,
+            @Param("allPartners") int allPartners,
+            @Param("partnerIds") Collection<Long> partnerIds,
+            @Param("q") String q,
+            @Param("qPhone") String qPhone,
+            Pageable pageable);
 }

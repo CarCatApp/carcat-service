@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<script th:fragment="remember">
+  (function () {
+    var key = "carland-ops:" + location.pathname;
+    var params = new URLSearchParams(location.search);
+    if (params.get("cleared") === "1") {
+      localStorage.removeItem(key);
+      params.delete("cleared");
+      var rest = params.toString();
+      history.replaceState(null, "", location.pathname + (rest ? "?" + rest : ""));
+      return;
+    }
+    if (!location.search) {
+      var saved = localStorage.getItem(key);
+      if (saved) location.replace(location.pathname + saved);
+      return;
+    }
+    localStorage.setItem(key, location.search);
+  })();
+</script>
+
+<nav th:fragment="tabs(active)" class="ops-tabs" aria-label="Lists">
+  <a th:href="@{/admin/ops/bookings}" th:classappend="${active == 'bookings'} ? 'active'">Bookings</a>
+  <a th:href="@{/admin/ops/chat}" th:classappend="${active == 'chat'} ? 'active'">Chat</a>
+  <a th:href="@{/admin/ops/arrivals}" th:classappend="${active == 'arrivals'} ? 'active'">Arrivals</a>
+  <a th:href="@{/admin/ops/slots}" th:classappend="${active == 'slots'} ? 'active'">Slots</a>
+  <a th:href="@{/admin/booking-feedback}" th:classappend="${active == 'feedback'} ? 'active'">Booking feedback</a>
+</nav>
+
+<div th:fragment="picker(partners, selectedBranchIds, selectedLabel)" class="filter-field branch-picker" data-branch-picker>
+  <span class="branch-picker-label" id="branchPickerLabel">Filial</span>
+  <button type="button" class="branch-picker-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="branchPickerLabel" th:text="${selectedLabel}">Bütün filiallar</button>
+  <div class="branch-picker-panel" hidden>
+    <input type="search" class="branch-picker-search" placeholder="Filial ara" autocomplete="off" aria-label="Filial ara">
+    <div class="branch-picker-groups">
+      <div class="branch-picker-group" th:each="partner : ${partners}" th:attr="data-partner-id=${partner.id},data-search=${partner.name}">
+        <label class="branch-picker-partner">
+          <input type="checkbox" data-partner-all>
+          <span th:text="${partner.name}">Partner</span>
+          <em>hamısı</em>
+        </label>
+        <label class="branch-picker-branch" th:each="b : ${partner.branches}" th:attr="data-search=${partner.name + ' ' + b.name}">
+          <input type="checkbox" name="branchIds" th:value="${b.id}" th:checked="${selectedBranchIds != null and selectedBranchIds.contains(b.id)}">
+          <span th:text="${b.name}">Filial</span>
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div th:fragment="pager" class="pagination-bar">
+  <span class="page-info">
+    Sayfa <strong th:text="${currentPage}">1</strong> / <span th:text="${totalPages}">1</span>
+  </span>
+  <nav class="pages">
+    <a class="page-arrow" th:classappend="${currentPage == 1} ? 'disabled'" th:href="|${hrefPrefix}page=${currentPage - 1}|">&#8592; Previous</a>
+    <a class="page-link" th:if="${windowStart > 1}" th:href="|${hrefPrefix}page=1|">1</a>
+    <span class="ellipsis" th:if="${windowStart > 2}">&#8230;</span>
+    <a th:each="p : ${#numbers.sequence(windowStart, windowEnd)}"
+       class="page-link"
+       th:classappend="${p == currentPage} ? 'active'"
+       th:href="|${hrefPrefix}page=${p}|"
+       th:text="${p}">1</a>
+    <span class="ellipsis" th:if="${windowEnd < totalPages - 1}">&#8230;</span>
+    <a class="page-link" th:if="${windowEnd < totalPages}" th:href="|${hrefPrefix}page=${totalPages}|" th:text="${totalPages}">1</a>
+    <a class="page-arrow" th:classappend="${currentPage >= totalPages} ? 'disabled'" th:href="|${hrefPrefix}page=${currentPage + 1}|">Next &#8594;</a>
+  </nav>
+</div>
+</body>
+</html>

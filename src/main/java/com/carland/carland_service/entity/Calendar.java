@@ -19,7 +19,9 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Table(name = "calendars")
+@Table(name = "calendars", indexes = {
+        @Index(name = "idx_calendars_branch_day", columnList = "branch_id, day")
+})
 public class Calendar {
 
     @Id

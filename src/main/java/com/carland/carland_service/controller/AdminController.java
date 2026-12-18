@@ -36,6 +36,7 @@ import com.carland.carland_service.util.PlateNumbers;
 import com.carland.carland_service.repository.SimaKycRecordRepository;
 import com.carland.carland_service.repository.VisitRepository;
 import com.carland.carland_service.security.AdminAccessService;
+import com.carland.carland_service.service.PanelHelperService;
 import com.carland.carland_service.service.clientevent.ClientEventAdminService;
 import com.carland.carland_service.test_sima_idda.SimaAttemptLabels;
 import com.carland.carland_service.test_sima_idda.service.SimaAttemptLimitService;
@@ -125,6 +126,8 @@ public class AdminController {
 
     private final ClientEventAdminService clientEventAdminService;
 
+    private final PanelHelperService panelHelperService;
+
     private static final String ADMIN_URL = "https://digital-innovation.agency";
 
     private static final int PAGE_SIZE = 10;
@@ -143,8 +146,11 @@ public class AdminController {
             HttpServletRequest request,
             Model model
     ) {
-        if (adminAccessService.isPanelAdmin(request)) {
+        if (adminAccessService.isOwner(request)) {
             return "redirect:" + ADMIN_URL + "/admin/cars";
+        }
+        if (adminAccessService.isHelper(request)) {
+            return "redirect:" + ADMIN_URL + panelHelperService.landingPath();
         }
         if (error != null) {
             model.addAttribute("error", true);
@@ -154,8 +160,8 @@ public class AdminController {
 
 
     /**
-     * tr: Auth JWT login; yalnızca panel telefonu girer.
-     * en: Auth JWT login; only the panel phone may enter.
+     * tr: Süper admin auth users login. Yardımcı telefonu ayrı panel_helper PIN'i ile girer; müşteri PIN'i denenmez.
+     * en: Super admin uses auth users login. A helper phone enters with the separate panel_helper PIN; the customer PIN is not tried.
      */
     @PostMapping("/admin/login")
     public String login(
@@ -163,6 +169,14 @@ public class AdminController {
             @RequestParam String pin,
             HttpServletResponse response
     ) {
+        if (panelHelperService.isHelperPhone(phoneNumber)) {
+            String helperToken = panelHelperService.loginToken(phoneNumber, pin);
+            if (helperToken == null) {
+                return "redirect:" + ADMIN_URL + "/admin/?error=not_found";
+            }
+            adminAccessService.writeCookie(response, helperToken);
+            return "redirect:" + ADMIN_URL + panelHelperService.landingPath();
+        }
         try {
             Map<String, String> body = new LinkedHashMap<>();
             body.put("phoneNumber", phoneNumber);

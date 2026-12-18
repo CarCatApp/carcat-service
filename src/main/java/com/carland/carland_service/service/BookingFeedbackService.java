@@ -4,6 +4,8 @@ import com.carland.carland_service.dto.booking.AdminBookingFeedbackRow;
 import com.carland.carland_service.dto.booking.AdminBranchOption;
 import com.carland.carland_service.dto.booking.BookingFeedbackResponse;
 import com.carland.carland_service.dto.booking.BookingFeedbackSubmitRequest;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackListRow;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackPage;
 import com.carland.carland_service.dto.booking.StaffBookingFeedbackResponse;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.BookingFeedback;
@@ -200,12 +202,47 @@ public class BookingFeedbackService {
         return out;
     }
 
+    /**
+     * tr: Boş filial və partner siyahısı bütün sətirlərdir. sent, seen, rejected və submitted hamısı düşür.
+     * en: Empty branch and partner lists are every row. sent, seen, rejected and submitted are all included.
+     */
+    @Transactional(readOnly = true)
+    public StaffBookingFeedbackPage staffPage(Collection<Long> branchIds, Collection<Long> partnerIds, int page) {
+        int requested = Math.max(page, 1);
+        Page<BookingFeedback> found = feedbackRepository.findAll(
+                BookingFeedbackSpec.filter(branchIds, partnerIds, "all", null, null, null, null),
+                PageRequest.of(requested - 1, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id")));
+        Map<Long, Booking> bookings = bookingsOf(found.getContent());
+        Map<Long, Customer> customers = customersOf(found.getContent());
+        Map<Long, Branch> branches = branchesOf(found.getContent());
+        List<StaffBookingFeedbackListRow> items = found.getContent().stream()
+                .map(row -> toStaffRow(row, bookings, customers, branches))
+                .toList();
+        return StaffBookingFeedbackPage.builder()
+                .items(items)
+                .page(requested)
+                .pageSize(PAGE_SIZE)
+                .total(found.getTotalElements())
+                .totalPages(Math.max(found.getTotalPages(), 1))
+                .build();
+    }
+
     @Transactional(readOnly = true)
     public Page<AdminBookingFeedbackRow> adminPage(int page, Long branchId, String kind, String name, String surname,
                                                    String phone, String vin) {
+        return adminPage(page, branchId == null ? List.of() : List.of(branchId), List.of(), kind, name, surname, phone, vin);
+    }
+
+    /**
+     * tr: Boş listeler bütün partnerlerin bütün filiallarıdır. İkisi doluysa kesişim.
+     * en: Empty lists are every branch of every partner. Both set is the intersection.
+     */
+    @Transactional(readOnly = true)
+    public Page<AdminBookingFeedbackRow> adminPage(int page, Collection<Long> branchIds, Collection<Long> partnerIds,
+                                                   String kind, String name, String surname, String phone, String vin) {
         int index = Math.max(page, 1) - 1;
         Page<BookingFeedback> found = feedbackRepository.findAll(
-                BookingFeedbackSpec.filter(branchId, kindOf(kind), blankToNull(name), blankToNull(surname),
+                BookingFeedbackSpec.filter(branchIds, partnerIds, kindOf(kind), blankToNull(name), blankToNull(surname),
                         blankToNull(phone), blankToNull(vin)),
                 PageRequest.of(index, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id")));
         Map<Long, Booking> bookings = bookingsOf(found.getContent());
@@ -385,6 +422,38 @@ public class BookingFeedbackService {
             out.put(branch.getId(), branch);
         }
         return out;
+    }
+
+    private StaffBookingFeedbackListRow toStaffRow(BookingFeedback row, Map<Long, Booking> bookings,
+                                                   Map<Long, Customer> customers, Map<Long, Branch> branches) {
+        Booking booking = bookings.get(row.getBookingId());
+        Customer customer = customers.get(row.getCustomerUserId());
+        Branch branch = branches.get(row.getBranchId());
+        Range range = booking == null ? null : booking.getRange();
+        return StaffBookingFeedbackListRow.builder()
+                .bookingId(row.getBookingId())
+                .ref(booking == null ? null : booking.getRef())
+                .bookingFeedbackId(row.getId())
+                .visibilityStatus(row.getVisibilityStatus())
+                .rating(row.getRating())
+                .note(row.getNote())
+                .createdAt(panelClock(row.getCreatedAt()))
+                .reactedAt(panelClock(row.getReactedAt()))
+                .customerName(customerName(customer))
+                .branchId(row.getBranchId())
+                .branchName(branch == null ? null : blankToNull(branch.getName()))
+                .appointment(panelClock(range == null ? null : range.getStart()))
+                .build();
+    }
+
+    private static String customerName(Customer customer) {
+        if (customer == null) {
+            return null;
+        }
+        String name = customer.getName() == null ? "" : customer.getName().trim();
+        String surname = customer.getSurname() == null ? "" : customer.getSurname().trim();
+        String joined = (name + " " + surname).trim();
+        return joined.isEmpty() ? null : joined;
     }
 
     private AdminBookingFeedbackRow toAdminRow(BookingFeedback row, Map<Long, Booking> bookings,

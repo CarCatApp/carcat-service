@@ -2,10 +2,14 @@ package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.BookingFeedbackResponse;
 import com.carland.carland_service.dto.booking.BookingFeedbackSubmitRequest;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackListRow;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackPage;
 import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.BookingFeedback;
 import com.carland.carland_service.entity.Branch;
+import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.entity.Partner;
+import com.carland.carland_service.entity.Range;
 import com.carland.carland_service.exceptions.ConflictException;
 import com.carland.carland_service.exceptions.ForbiddenException;
 import com.carland.carland_service.exceptions.MissingFieldException;
@@ -18,10 +22,16 @@ import com.carland.carland_service.repository.PartnerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -241,6 +251,68 @@ class BookingFeedbackServiceTest {
         when(feedbackRepository.findByBookingId(31L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> service.seen(54L, "31"));
+    }
+
+    @Test
+    void staffPageKeepsWaitingRejectedAndSubmitted() {
+        Booking waitingBooking = Booking.builder().id(31L).ref("CC-000031").branch(branch).build();
+        Booking closedBooking = Booking.builder().id(32L).ref("CC-000032").branch(branch).build();
+        Range range = Range.builder().start(OffsetDateTime.parse("2026-10-26T05:00:00Z")).build();
+        Booking scoredBooking = Booking.builder().id(33L).ref("CC-000033").branch(branch).range(range).build();
+        BookingFeedback waiting = BookingFeedback.builder()
+                .id(1L).bookingId(31L).branchId(7L).customerUserId(54L)
+                .visibilityStatus("sent")
+                .createdAt(OffsetDateTime.parse("2026-10-26T06:00:00Z"))
+                .build();
+        BookingFeedback closed = BookingFeedback.builder()
+                .id(2L).bookingId(32L).branchId(7L).customerUserId(55L)
+                .visibilityStatus("rejected")
+                .createdAt(OffsetDateTime.parse("2026-10-26T07:00:00Z"))
+                .reactedAt(OffsetDateTime.parse("2026-10-26T08:00:00Z"))
+                .build();
+        BookingFeedback scored = BookingFeedback.builder()
+                .id(3L).bookingId(33L).branchId(7L).customerUserId(56L)
+                .visibilityStatus("submitted").rating(4).note("yaxşı")
+                .createdAt(OffsetDateTime.parse("2026-10-26T09:00:00Z"))
+                .reactedAt(OffsetDateTime.parse("2026-10-26T10:15:00Z"))
+                .build();
+        when(feedbackRepository.findAll(org.mockito.ArgumentMatchers.<Specification<BookingFeedback>>any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(scored, closed, waiting)));
+        when(bookingRepository.findAllById(any())).thenReturn(List.of(waitingBooking, closedBooking, scoredBooking));
+        when(customerRepository.findAllById(any())).thenReturn(List.of(
+                Customer.builder().userId(54L).name("Leyla").surname("Qasımova").build(),
+                Customer.builder().userId(56L).name("Aysu").build()));
+        when(branchRepository.findAllById(any())).thenReturn(List.of(branch));
+
+        StaffBookingFeedbackPage out = service.staffPage(List.of(7L), List.of(), 0);
+
+        assertEquals(1, out.getPage());
+        assertEquals(20, out.getPageSize());
+        assertEquals(3, out.getItems().size());
+        StaffBookingFeedbackListRow first = out.getItems().get(0);
+        assertEquals("submitted", first.getVisibilityStatus());
+        assertEquals(4, first.getRating());
+        assertEquals("yaxşı", first.getNote());
+        assertEquals("CC-000033", first.getRef());
+        assertEquals("Aysu", first.getCustomerName());
+        assertEquals("Babek", first.getBranchName());
+        assertEquals("26.10.2026 09:00", first.getAppointment());
+        assertEquals("26.10.2026 14:15", first.getReactedAt());
+        StaffBookingFeedbackListRow second = out.getItems().get(1);
+        assertEquals("rejected", second.getVisibilityStatus());
+        assertNull(second.getRating());
+        assertEquals("26.10.2026 12:00", second.getReactedAt());
+        StaffBookingFeedbackListRow third = out.getItems().get(2);
+        assertEquals("sent", third.getVisibilityStatus());
+        assertEquals("Leyla Qasımova", third.getCustomerName());
+        assertNull(third.getRating());
+        assertNull(third.getNote());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(feedbackRepository).findAll(org.mockito.ArgumentMatchers.<Specification<BookingFeedback>>any(), pageable.capture());
+        assertEquals(0, pageable.getValue().getPageNumber());
+        assertEquals(20, pageable.getValue().getPageSize());
+        assertEquals(Sort.Direction.DESC, pageable.getValue().getSort().getOrderFor("id").getDirection());
     }
 
     @Test

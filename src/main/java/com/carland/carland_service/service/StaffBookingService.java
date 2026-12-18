@@ -5,6 +5,7 @@ import com.carland.carland_service.dto.booking.CarResponseForSlotPanel;
 import com.carland.carland_service.dto.booking.BookingRejectRequest;
 import com.carland.carland_service.dto.booking.BookingServiceLineView;
 import com.carland.carland_service.dto.booking.BookingView;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackPage;
 import com.carland.carland_service.dto.booking.StaffBookingFeedbackResponse;
 import com.carland.carland_service.dto.booking.StaffNotesResponse;
 import com.carland.carland_service.dto.booking.StaffCompletionDraftView;
@@ -721,6 +722,39 @@ public class StaffBookingService {
         } catch (Exception ex) {
             log.warn("booking complete push skipped id={}", booking == null ? null : booking.getId());
         }
+    }
+
+    /**
+     * tr: Rəy siyahısı. Head admin branchId boşdursa bütün filiallar, doludursa seçilmiş filial.
+     *     Branch admin yalnız öz filialı. Partner admin göndərdiyi filial.
+     * en: Feedback list. Head admin with no branchId is every branch, otherwise the selected branch.
+     *     Branch admin is only their branch. Partner admin is the branch they sent.
+     */
+    @Transactional(readOnly = true)
+    public StaffBookingFeedbackPage feedbackPage(Long userId, boolean mustChangePassword, Long branchId,
+                                                 int page, String acceptLanguage) {
+        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
+        Collection<Long> branches = List.of();
+        Collection<Long> partners = List.of();
+        if (BookingStaffRole.HEAD_ADMIN.name().equals(staff.getRole())) {
+            if (branchId != null) {
+                bookingStaffAccess.requireWritableBranch(staff, branchId, acceptLanguage);
+                branches = List.of(branchId);
+            }
+        } else if (branchId != null) {
+            bookingStaffAccess.requireWritableBranch(staff, branchId, acceptLanguage);
+            branches = List.of(branchId);
+        } else if (BookingStaffRole.BRANCH_ADMIN.name().equals(staff.getRole())) {
+            if (staff.getBranch() == null || staff.getBranch().getId() == null) {
+                throw new ForbiddenException("branch required");
+            }
+            branches = List.of(staff.getBranch().getId());
+        } else if (staff.getPartner() == null || staff.getPartner().getId() == null) {
+            throw new ForbiddenException("branch required");
+        } else {
+            partners = List.of(staff.getPartner().getId());
+        }
+        return bookingFeedbackService.staffPage(branches, partners, page);
     }
 
     /**

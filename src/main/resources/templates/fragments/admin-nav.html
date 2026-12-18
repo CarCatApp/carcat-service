@@ -14,7 +14,7 @@
       <span>Menü</span>
       <button type="button" class="nav-close" aria-label="Kapat">&times;</button>
     </div>
-    <div class="nav-links">
+    <div class="nav-links" th:if="${adminNavBound == null}">
       <a class="nav-link" th:classappend="${active == 'cars'} ? 'active' : ''" href="/admin/cars">Cars</a>
       <a class="nav-link" th:classappend="${active == 'users'} ? 'active' : ''" href="/admin/users">Users</a>
       <a class="nav-link" th:classappend="${active == 'client-events'} ? 'active' : ''" href="/admin/client-events">Xətalar</a>
@@ -28,6 +28,10 @@
       <a class="nav-link" th:classappend="${active == 'push'} ? 'active' : ''" href="/admin/push-notifications">Push</a>
       <a class="nav-link" th:classappend="${active == 'remind'} ? 'active' : ''" href="/admin/remind-notifications">Remind notifications</a>
       <a class="nav-link" th:classappend="${active == 'booking'} ? 'active' : ''" href="/admin/booking-partners">Booking</a>
+      <a class="nav-link" th:classappend="${active == 'ops-bookings'} ? 'active' : ''" href="/admin/ops/bookings">Bookings</a>
+      <a class="nav-link" th:classappend="${active == 'ops-chat'} ? 'active' : ''" href="/admin/ops/chat">Chat</a>
+      <a class="nav-link" th:classappend="${active == 'ops-arrivals'} ? 'active' : ''" href="/admin/ops/arrivals">Arrivals</a>
+      <a class="nav-link" th:classappend="${active == 'ops-slots'} ? 'active' : ''" href="/admin/ops/slots">Slots</a>
       <a class="nav-link" th:classappend="${active == 'notes'} ? 'active' : ''" href="/admin/booking-notes">Notes</a>
       <a class="nav-link" th:classappend="${active == 'commissions'} ? 'active' : ''" href="/admin/commissions">Komissiyalar</a>
       <a class="nav-link" th:classappend="${active == 'brand-logos'} ? 'active' : ''" href="/admin/brand-logos">Car brand logos</a>
@@ -42,6 +46,14 @@
       <a class="nav-link" th:classappend="${active == 'banners'} ? 'active' : ''" href="/admin/banners">banner</a>
       <a class="nav-link" th:classappend="${active == 'promos'} ? 'active' : ''" href="/admin/promos">promo code</a>
       <a class="nav-link" th:classappend="${active == 'color-sort'} ? 'active' : ''" href="/admin/color-sort">color sort</a>
+    </div>
+    <div class="nav-links" th:if="${adminNavBound != null}">
+      <a class="nav-link"
+         th:each="item : ${adminNavItems}"
+         th:href="${item.home}"
+         th:text="${item.label}"
+         th:classappend="${active == item.key} ? 'active' : ''">Section</a>
+      <a class="nav-link" th:if="${adminOwner}" th:classappend="${active == 'permissions'} ? 'active' : ''" href="/admin/permissions">Permissions</a>
     </div>
   </nav>
   <script>

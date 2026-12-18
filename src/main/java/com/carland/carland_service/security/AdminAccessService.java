@@ -1,24 +1,37 @@
 package com.carland.carland_service.security;
 
+import com.carland.carland_service.entity.AdminSectionGrant;
+import com.carland.carland_service.entity.PanelHelper;
 import com.carland.carland_service.enums.UserRoles;
+import com.carland.carland_service.repository.AdminSectionGrantRepository;
+import com.carland.carland_service.repository.PanelHelperRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
- * tr: Admin panel JWT cookie (auth access token) okur/yazar; yalnız panel telefonunu kabul eder.
- * en: Reads/writes the admin-panel JWT cookie; accepts only the panel phone.
+ * tr: Admin panel JWT cookie. Süper admin panel telefonudur. Yardımcı HELPER_USER ayrı panel_helper kaydıdır.
+ * en: Admin-panel JWT cookie. The super admin is the panel phone. A helper is HELPER_USER on a separate panel_helper row.
  */
 @Component
+@RequiredArgsConstructor
 public class AdminAccessService {
+
+    private final PanelHelperRepository panelHelperRepository;
+    private final AdminSectionGrantRepository adminSectionGrantRepository;
 
     public static final String COOKIE = "ADMIN_ACCESS";
 
@@ -31,6 +44,9 @@ public class AdminAccessService {
     /** Must match carland_auth carland.admin.panel-token-seconds. */
     @Value("${carland.admin.panel-token-seconds:21600}")
     private int panelTokenSeconds;
+
+    @Value("${carland.issuer.key:carland}")
+    private String issuerKey;
 
     public String getPanelPhone() {
         return panelPhone;
@@ -71,11 +87,52 @@ public class AdminAccessService {
         if (panelPhone.equals(phone)) {
             return Status.OK;
         }
+        if (helperAllowed(phone, claims)) {
+            return Status.OK;
+        }
         return Status.FORBIDDEN;
+    }
+
+    public boolean isOwner(HttpServletRequest request) {
+        Claims claims = parse(readToken(request));
+        return claims != null && panelPhone.equals(claims.getSubject());
+    }
+
+    public boolean isHelper(HttpServletRequest request) {
+        return inspect(request) == Status.OK && !isOwner(request);
     }
 
     public boolean isPanelAdmin(HttpServletRequest request) {
         return inspect(request) == Status.OK;
+    }
+
+    public String issueHelperToken(PanelHelper helper) {
+        return Jwts.builder()
+                .subject(helper.getPhoneNumber())
+                .claim("userId", helper.getId())
+                .claim("role", PanelHelpers.ROLE)
+                .claim("name", helper.getName())
+                .claim("surname", "")
+                .claim("mustChangePassword", false)
+                .issuedAt(new Date())
+                .expiration(Date.from(Instant.now().plusSeconds(panelTokenSeconds)))
+                .signWith(signKey())
+                .issuer(issuerKey)
+                .compact();
+    }
+
+    public Set<String> openSectionKeys() {
+        Set<String> open = new HashSet<>();
+        for (AdminSectionGrant grant : adminSectionGrantRepository.findAll()) {
+            if (grant.isEnabled() && grant.getSectionKey() != null) {
+                open.add(grant.getSectionKey());
+            }
+        }
+        return open;
+    }
+
+    public String landingPath() {
+        return AdminSectionGate.landing(openSectionKeys());
     }
 
     public String actor(HttpServletRequest request) {
@@ -135,13 +192,28 @@ public class AdminAccessService {
         return null;
     }
 
+    private boolean helperAllowed(String phone, Claims claims) {
+        Object raw = claims.get("role");
+        if (phone == null || phone.isBlank() || raw == null
+                || !PanelHelpers.ROLE.equalsIgnoreCase(String.valueOf(raw).trim())) {
+            return false;
+        }
+        return panelHelperRepository.findByPhoneNumber(phone)
+                .filter(row -> PanelHelpers.STATUS_ACTIVE.equalsIgnoreCase(row.getStatus()))
+                .filter(row -> PanelHelpers.ROLE.equalsIgnoreCase(row.getRole()))
+                .isPresent();
+    }
+
+    private SecretKey signKey() {
+        return Keys.hmacShaKeyFor(accessTokenSecretKey.getBytes(StandardCharsets.UTF_8));
+    }
+
     private Claims parse(String token) {
         if (token == null || token.isBlank()) {
             return null;
         }
         try {
-            SecretKey key = Keys.hmacShaKeyFor(accessTokenSecretKey.getBytes(StandardCharsets.UTF_8));
-            return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            return Jwts.parser().verifyWith(signKey()).build().parseSignedClaims(token).getPayload();
         } catch (Exception ex) {
             return null;
         }

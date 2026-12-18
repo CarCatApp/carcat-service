@@ -7,6 +7,7 @@ import com.carland.carland_service.dto.booking.StaffCompletionDraftView;
 import com.carland.carland_service.dto.request.StaffCompleteRequest;
 import com.carland.carland_service.dto.booking.BookingRejectRequest;
 import com.carland.carland_service.dto.booking.BookingView;
+import com.carland.carland_service.dto.booking.StaffBookingFeedbackPage;
 import com.carland.carland_service.dto.booking.StaffBookingFeedbackResponse;
 import com.carland.carland_service.dto.booking.StaffAuditRequest;
 import com.carland.carland_service.dto.booking.StaffLoginGateResponse;
@@ -177,6 +178,27 @@ public class BookingStaffApiController {
                 bookingStaffRequestAuth.userId(request),
                 bookingStaffRequestAuth.mustChangePassword(request),
                 bookingId, acceptLanguage);
+    }
+
+    /**
+     * tr: Rəy siyahısı. Head admin branchId olmadan bütün filiallar, onunla seçilmiş filial.
+     *     Tək filial istifadəçisi yalnız öz filialı.
+     * en: Feedback list. Head admin without branchId is every branch, with it the selected branch.
+     *     A single-branch user sees only their branch.
+     */
+    @GetMapping("/api/v1/booking/staff/feedbacks")
+    public StaffBookingFeedbackPage feedbacks(
+            HttpServletRequest request,
+            @RequestParam(required = false) Long branchId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return staffBookingService.feedbackPage(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                branchId,
+                page,
+                acceptLanguage);
     }
 
     /**

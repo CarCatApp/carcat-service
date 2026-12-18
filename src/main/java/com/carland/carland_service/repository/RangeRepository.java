@@ -3,6 +3,7 @@ package com.carland.carland_service.repository;
 import com.carland.carland_service.entity.Range;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,7 +20,7 @@ import java.util.Optional;
  * en: JPA repository for the Range entity; queries calendar time slots.
  */
 @Repository
-public interface RangeRepository extends JpaRepository<Range, Long> {
+public interface RangeRepository extends JpaRepository<Range, Long>, JpaSpecificationExecutor<Range> {
     /** tr: Aralık id'sine göre zaman aralığını bulur. / en: Finds a time slot by range id. */
     Range findByRangeId(Long rangeId);
 
