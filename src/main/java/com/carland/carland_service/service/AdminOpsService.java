@@ -21,11 +21,14 @@ import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.CustomerRepository;
 import com.carland.carland_service.repository.RangeRepository;
 import com.carland.carland_service.util.PlateNumbers;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.function.Supplier;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -130,10 +133,10 @@ public class AdminOpsService {
     private AdminOpsBookingRow bookingRow(Booking booking, Map<Long, Customer> customers, Map<Long, Car> cars, boolean withCreated) {
         Customer customer = customers.get(booking.getCustomerUserId());
         Car car = booking.getCarId() == null ? null : cars.get(booking.getCarId());
-        Range range = booking.getRange();
-        Calendar calendar = range == null ? null : range.getCalendar();
-        Branch branch = booking.getBranch();
-        Partner partner = branch == null ? null : branch.getPartner();
+        Range range = liveRange(live(booking::getRange));
+        Calendar calendar = range == null ? null : liveCalendar(live(range::getCalendar));
+        Branch branch = liveBranch(live(booking::getBranch));
+        Partner partner = partnerOf(branch);
         return AdminOpsBookingRow.builder()
                 .ref(dash(booking.getRef()))
                 .status(dash(booking.getStatus()))
@@ -168,9 +171,9 @@ public class AdminOpsService {
     }
 
     private static AdminOpsSlotRow slotRow(Range range, Map<Long, Integer> booked) {
-        Calendar calendar = range.getCalendar();
-        Branch branch = calendar == null ? null : calendar.getBranch();
-        Partner partner = branch == null ? null : branch.getPartner();
+        Calendar calendar = liveCalendar(live(range::getCalendar));
+        Branch branch = calendar == null ? null : liveBranch(live(calendar::getBranch));
+        Partner partner = partnerOf(branch);
         return AdminOpsSlotRow.builder()
                 .partnerName(partner == null ? "—" : dash(partner.getName()))
                 .branchName(branch == null ? "—" : dash(branch.getName()))
@@ -189,15 +192,78 @@ public class AdminOpsService {
         if (StaffSlotTargets.REPAIR_INSPECTION.equals(range.getSlotTarget())) {
             return "Təmir";
         }
-        BranchCarePackage pack = range.getCarePackage();
-        if (pack != null && pack.getName() != null && !pack.getName().isBlank()) {
-            return pack.getName();
+        BranchCarePackage pack = live(range::getCarePackage);
+        String packName = pack == null ? null : live(pack::getName);
+        if (packName != null && !packName.isBlank()) {
+            return packName;
         }
-        IndividualService service = range.getIndividualService();
-        if (service != null && service.getCode() != null && !service.getCode().isBlank()) {
-            return service.getCode();
+        IndividualService service = live(range::getIndividualService);
+        String code = service == null ? null : live(service::getCode);
+        if (code != null && !code.isBlank()) {
+            return code;
         }
         return dash(range.getSlotTarget());
+    }
+
+    /** tr: Silinmiş şube/partner satırı listeyi düşürmesin. en: A deleted branch or partner must not fail the list. */
+    private static <T> T live(Supplier<T> load) {
+        try {
+            return load.get();
+        } catch (EntityNotFoundException ex) {
+            return null;
+        }
+    }
+
+    private static Branch liveBranch(Branch branch) {
+        if (branch == null) {
+            return null;
+        }
+        try {
+            branch.getName();
+            return branch;
+        } catch (EntityNotFoundException ex) {
+            return null;
+        }
+    }
+
+    private static Partner partnerOf(Branch branch) {
+        if (branch == null) {
+            return null;
+        }
+        Partner partner = live(branch::getPartner);
+        if (partner == null) {
+            return null;
+        }
+        try {
+            partner.getName();
+            return partner;
+        } catch (EntityNotFoundException ex) {
+            return null;
+        }
+    }
+
+    private static Range liveRange(Range range) {
+        if (range == null) {
+            return null;
+        }
+        try {
+            range.getStart();
+            return range;
+        } catch (EntityNotFoundException ex) {
+            return null;
+        }
+    }
+
+    private static Calendar liveCalendar(Calendar calendar) {
+        if (calendar == null) {
+            return null;
+        }
+        try {
+            calendar.getDay();
+            return calendar;
+        } catch (EntityNotFoundException ex) {
+            return null;
+        }
     }
 
     private static String preview(String kind, String body) {
