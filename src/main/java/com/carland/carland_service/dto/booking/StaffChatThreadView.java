@@ -15,6 +15,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class StaffChatThreadView {
     Long bookingId;
+    /** Birbaşa konuşma. Rezervasyon satırında boş. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    Long conversationId;
+    /** true ise mesajlar rezervasyona değil bu konuşmaya yazılır. */
+    boolean direct;
     String ref;
     Long branchId;
     String branchName;

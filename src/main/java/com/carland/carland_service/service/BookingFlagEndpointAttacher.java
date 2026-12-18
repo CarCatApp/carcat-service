@@ -54,6 +54,14 @@ public class BookingFlagEndpointAttacher {
     static final String FEEDBACK_SEEN_PATH = "/api/v1/booking/bookings/{bookingId}/feedback/seen";
     static final String FEEDBACK_REJECT_PATH = "/api/v1/booking/bookings/{bookingId}/feedback/reject";
     static final String FEEDBACK_SUBMIT_PATH = "/api/v1/booking/bookings/{bookingId}/feedback/submit";
+    static final String CHAT_CATALOG_PATH = "/api/v1/booking/chat-catalog";
+    static final String DIRECT_MESSAGES_PATH = "/api/v1/booking/branches/{branchId}/direct/messages";
+    static final String DIRECT_READ_PATH = "/api/v1/booking/branches/{branchId}/direct/read";
+    static final String DIRECT_TYPING_PATH = "/api/v1/booking/branches/{branchId}/direct/typing";
+    static final String DIRECT_UPLOADS_PATH = "/api/v1/booking/branches/{branchId}/direct/uploads";
+    static final String DIRECT_AUDIO_PATH = "/api/v1/booking/branches/{branchId}/direct/audio";
+    static final String DIRECT_FILE_PATH = "/api/v1/booking/branches/{branchId}/direct/uploads/{uploadId}/file";
+    static final String DIRECT_LIVE_PATH = "/api/v1/booking/branches/{branchId}/direct/messages/live";
     static final List<OwnerRoute> OWNER_ROUTES = List.of(
             new OwnerRoute("GET", DISCOVER_PATH),
             new OwnerRoute("GET", CATALOG_PATH),
@@ -79,7 +87,17 @@ public class BookingFlagEndpointAttacher {
             new OwnerRoute("POST", RATING_PATH),
             new OwnerRoute("POST", FEEDBACK_SEEN_PATH),
             new OwnerRoute("POST", FEEDBACK_REJECT_PATH),
-            new OwnerRoute("POST", FEEDBACK_SUBMIT_PATH)
+            new OwnerRoute("POST", FEEDBACK_SUBMIT_PATH),
+            new OwnerRoute("GET", "/api/v1/booking/chats"),
+            new OwnerRoute("GET", CHAT_CATALOG_PATH),
+            new OwnerRoute("GET", DIRECT_MESSAGES_PATH),
+            new OwnerRoute("POST", DIRECT_MESSAGES_PATH),
+            new OwnerRoute("POST", DIRECT_READ_PATH),
+            new OwnerRoute("POST", DIRECT_TYPING_PATH),
+            new OwnerRoute("POST", DIRECT_UPLOADS_PATH),
+            new OwnerRoute("POST", DIRECT_AUDIO_PATH),
+            new OwnerRoute("GET", DIRECT_FILE_PATH),
+            new OwnerRoute("GET", DIRECT_LIVE_PATH)
     );
 
     private final FeatureFlagRepository flagRepository;

@@ -18,12 +18,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * tr: Rezervasyon sohbeti canlı hattı (SSE). new_message / delivery / read / typing / presence.
- *     presence: bu rezervasyonun sohbet hattı. Bağlanınca her iki rolün anlık durumu gider;
- *     son dinleyici düşünce karşı tarafa online=false gider. İstemci periyodik istek atmaz.
- * en: Booking chat live line (SSE). new_message / delivery / read / typing / presence.
- *     presence is this booking's chat line. On connect both roles' current state is sent;
- *     when the last listener of a role drops, peers get online=false. Clients do not poll.
+ * tr: Sohbet canlı hattı (SSE). Rezervasyon anahtarı {@code b:} , birbaşa konuşma {@code d:}.
+ *     Aynı yayın, aynı ping. new_message / delivery / read / typing / presence.
+ * en: Chat live line (SSE). Booking key is {@code b:}, a direct thread is {@code d:}.
+ *     Same publish path, same ping. new_message / delivery / read / typing / presence.
  */
 @Service
 @RequiredArgsConstructor
@@ -33,33 +31,100 @@ public class BookingChatLiveService {
     private static final String FLUSH = "x".repeat(32 * 1024);
 
     private final ObjectMapper objectMapper;
-    private final ConcurrentHashMap<Long, CopyOnWriteArrayList<Listener>> open = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CopyOnWriteArrayList<Listener>> open = new ConcurrentHashMap<>();
 
     public SseEmitter listen(Long bookingId, String viewerRole) {
-        SseEmitter emitter = new SseEmitter(0L);
-        Listener listener = new Listener(emitter, viewerRole == null ? "" : viewerRole);
-        open.computeIfAbsent(bookingId, id -> new CopyOnWriteArrayList<>()).add(listener);
-        emitter.onCompletion(() -> remove(bookingId, listener));
-        emitter.onTimeout(() -> remove(bookingId, listener));
-        emitter.onError(error -> remove(bookingId, listener));
-        try {
-            emitter.send(SseEmitter.event().comment("open"));
-            push(emitter);
-            sendSnapshot(bookingId, listener);
-            listener.announced = true;
-            if (hasRole(bookingId, listener.role)) {
-                publishPresence(bookingId, listener.role, true, listener);
-            }
-        } catch (Exception ex) {
-            remove(bookingId, listener);
-        }
-        return emitter;
+        return listen(bookingChannel(bookingId), viewerRole);
+    }
+
+    /** tr: Rezervasyonsuz şube–müşteri hattı. en: Branch–customer line with no booking. */
+    public SseEmitter listenDirect(Long conversationId, String viewerRole) {
+        return listen(directChannel(conversationId), viewerRole);
     }
 
     /** Karşı taraf (farklı rol) canlı dinliyor mu? */
     public boolean hasPeerListener(Long bookingId, String myRole) {
-        List<Listener> emitters = open.get(bookingId);
-        if (emitters == null || emitters.isEmpty() || myRole == null) {
+        return hasPeerListener(bookingChannel(bookingId), myRole);
+    }
+
+    public boolean hasDirectPeerListener(Long conversationId, String myRole) {
+        return hasPeerListener(directChannel(conversationId), myRole);
+    }
+
+    public void publishTimeProposalAfterCommit(Long bookingId, Object messageView) {
+        Channel channel = bookingChannel(bookingId);
+        if (channel == null || messageView == null) {
+            return;
+        }
+        afterCommit(() -> publish(channel, "time_proposal", Map.of(
+                "event", "time_proposal",
+                "reservationId", channel.publicId(),
+                "message", messageView)));
+    }
+
+    public void publishNewMessageAfterCommit(Long bookingId, Object messageView) {
+        publishNewMessageAfterCommit(bookingChannel(bookingId), messageView);
+    }
+
+    public void publishDirectNewMessageAfterCommit(Long conversationId, Object messageView) {
+        publishNewMessageAfterCommit(directChannel(conversationId), messageView);
+    }
+
+    public void publishDelivery(Long bookingId, String clientMessageId, String serverId, String delivery) {
+        publishDelivery(bookingChannel(bookingId), clientMessageId, serverId, delivery);
+    }
+
+    public void publishDirectDelivery(Long conversationId, String clientMessageId, String serverId, String delivery) {
+        publishDelivery(directChannel(conversationId), clientMessageId, serverId, delivery);
+    }
+
+    public void publishRead(Long bookingId, List<String> clientMessageIds) {
+        publishRead(bookingChannel(bookingId), clientMessageIds);
+    }
+
+    public void publishDirectRead(Long conversationId, List<String> clientMessageIds) {
+        publishRead(directChannel(conversationId), clientMessageIds);
+    }
+
+    public void publishTyping(Long bookingId, String authorId, String fromRole, boolean isTyping) {
+        publishTyping(bookingChannel(bookingId), authorId, fromRole, isTyping);
+    }
+
+    public void publishDirectTyping(Long conversationId, String authorId, String fromRole, boolean isTyping) {
+        publishTyping(directChannel(conversationId), authorId, fromRole, isTyping);
+    }
+
+    private SseEmitter listen(Channel channel, String viewerRole) {
+        SseEmitter emitter = new SseEmitter(0L);
+        if (channel == null) {
+            emitter.complete();
+            return emitter;
+        }
+        Listener listener = new Listener(emitter, viewerRole == null ? "" : viewerRole);
+        open.computeIfAbsent(channel.key(), id -> new CopyOnWriteArrayList<>()).add(listener);
+        emitter.onCompletion(() -> remove(channel, listener));
+        emitter.onTimeout(() -> remove(channel, listener));
+        emitter.onError(error -> remove(channel, listener));
+        try {
+            emitter.send(SseEmitter.event().comment("open"));
+            push(emitter);
+            sendSnapshot(channel, listener);
+            listener.announced = true;
+            if (hasRole(channel, listener.role)) {
+                publishPresence(channel, listener.role, true, listener);
+            }
+        } catch (Exception ex) {
+            remove(channel, listener);
+        }
+        return emitter;
+    }
+
+    private boolean hasPeerListener(Channel channel, String myRole) {
+        if (channel == null || myRole == null) {
+            return false;
+        }
+        List<Listener> emitters = open.get(channel.key());
+        if (emitters == null || emitters.isEmpty()) {
             return false;
         }
         for (Listener listener : emitters) {
@@ -70,100 +135,91 @@ public class BookingChatLiveService {
         return false;
     }
 
-    public void publishTimeProposalAfterCommit(Long bookingId, Object messageView) {
-        if (bookingId == null || messageView == null) {
+    private void publishNewMessageAfterCommit(Channel channel, Object messageView) {
+        if (channel == null || messageView == null) {
             return;
         }
-        afterCommit(() -> publish(bookingId, "time_proposal", Map.of(
-                "event", "time_proposal",
-                "reservationId", String.valueOf(bookingId),
-                "message", messageView)));
+        Map<String, Object> payload = eventPayload(channel, "new_message");
+        payload.put("message", messageView);
+        afterCommit(() -> publish(channel, "new_message", payload));
     }
 
-    public void publishNewMessageAfterCommit(Long bookingId, Object messageView) {
-        if (bookingId == null || messageView == null) {
+    private void publishDelivery(Channel channel, String clientMessageId, String serverId, String delivery) {
+        if (channel == null || clientMessageId == null) {
             return;
         }
-        afterCommit(() -> publish(bookingId, "new_message", Map.of(
-                "event", "new_message",
-                "reservationId", String.valueOf(bookingId),
-                "message", messageView)));
-    }
-
-    public void publishDelivery(Long bookingId, String clientMessageId, String serverId, String delivery) {
-        if (bookingId == null || clientMessageId == null) {
-            return;
-        }
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("event", "message_delivery");
-        payload.put("reservationId", String.valueOf(bookingId));
+        Map<String, Object> payload = eventPayload(channel, "message_delivery");
         payload.put("clientMessageId", clientMessageId);
         payload.put("serverId", serverId);
         payload.put("delivery", delivery);
-        publishNowOrAfterCommit(bookingId, "message_delivery", payload);
+        publishNowOrAfterCommit(channel, "message_delivery", payload);
     }
 
-    public void publishRead(Long bookingId, List<String> clientMessageIds) {
-        if (bookingId == null || clientMessageIds == null || clientMessageIds.isEmpty()) {
+    private void publishRead(Channel channel, List<String> clientMessageIds) {
+        if (channel == null || clientMessageIds == null || clientMessageIds.isEmpty()) {
             return;
         }
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("event", "message_read");
-        payload.put("reservationId", String.valueOf(bookingId));
+        Map<String, Object> payload = eventPayload(channel, "message_read");
         payload.put("clientMessageIds", new ArrayList<>(clientMessageIds));
         payload.put("delivery", "seen");
-        publishNowOrAfterCommit(bookingId, "message_read", payload);
+        publishNowOrAfterCommit(channel, "message_read", payload);
     }
 
-    public void publishTyping(Long bookingId, String authorId, String fromRole, boolean isTyping) {
-        if (bookingId == null) {
+    private void publishTyping(Channel channel, String authorId, String fromRole, boolean isTyping) {
+        if (channel == null) {
             return;
         }
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("event", "typing");
-        payload.put("reservationId", String.valueOf(bookingId));
+        Map<String, Object> payload = eventPayload(channel, "typing");
         payload.put("authorId", authorId);
         payload.put("fromRole", fromRole);
         payload.put("isTyping", isTyping);
-        publish(bookingId, "typing", payload);
+        publish(channel, "typing", payload);
     }
 
-    private void publishNowOrAfterCommit(Long bookingId, String eventName, Map<String, Object> payload) {
+    private Map<String, Object> eventPayload(Channel channel, String event) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("event", event);
+        payload.put("reservationId", channel.publicId());
+        if (channel.direct()) {
+            payload.put("conversationId", channel.publicId());
+        }
+        return payload;
+    }
+
+    private void publishNowOrAfterCommit(Channel channel, String eventName, Map<String, Object> payload) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            afterCommit(() -> publish(bookingId, eventName, payload));
+            afterCommit(() -> publish(channel, eventName, payload));
         } else {
-            publish(bookingId, eventName, payload);
+            publish(channel, eventName, payload);
         }
     }
 
-    private void sendSnapshot(Long bookingId, Listener listener) throws IOException {
-        sendOne(bookingId, listener, presencePayload(bookingId, "customer", hasRole(bookingId, "customer")));
-        sendOne(bookingId, listener, presencePayload(bookingId, "branch", hasRole(bookingId, "branch")));
+    private void sendSnapshot(Channel channel, Listener listener) throws IOException {
+        sendOne(channel, listener, presencePayload(channel, "customer", hasRole(channel, "customer")));
+        sendOne(channel, listener, presencePayload(channel, "branch", hasRole(channel, "branch")));
     }
 
-    private void publishPresence(Long bookingId, String role, boolean online, Listener skip) {
-        if (bookingId == null || role == null || role.isBlank()) {
+    private void publishPresence(Channel channel, String role, boolean online, Listener skip) {
+        if (channel == null || role == null || role.isBlank()) {
             return;
         }
-        publish(bookingId, "presence", presencePayload(bookingId, role, online), skip);
+        publish(channel, "presence", presencePayload(channel, role, online), skip);
     }
 
-    private Map<String, Object> presencePayload(Long bookingId, String role, boolean online) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("event", "presence");
-        payload.put("reservationId", String.valueOf(bookingId));
+    private Map<String, Object> presencePayload(Channel channel, String role, boolean online) {
+        Map<String, Object> payload = eventPayload(channel, "presence");
         payload.put("role", role);
         payload.put("online", online);
         return payload;
     }
 
-    private void sendOne(Long bookingId, Listener listener, Map<String, Object> payload) throws IOException {
+    private void sendOne(Channel channel, Listener listener, Map<String, Object> payload) throws IOException {
         try {
             String json = objectMapper.writeValueAsString(payload);
             listener.emitter.send(SseEmitter.event().name("presence").data(json));
             push(listener.emitter);
         } catch (Exception ex) {
-            remove(bookingId, listener);
+            remove(channel, listener);
             if (ex instanceof IOException io) {
                 throw io;
             }
@@ -171,8 +227,8 @@ public class BookingChatLiveService {
         }
     }
 
-    private boolean hasRole(Long bookingId, String role) {
-        List<Listener> emitters = open.get(bookingId);
+    private boolean hasRole(Channel channel, String role) {
+        List<Listener> emitters = open.get(channel.key());
         if (emitters == null || emitters.isEmpty() || role == null) {
             return false;
         }
@@ -184,12 +240,15 @@ public class BookingChatLiveService {
         return false;
     }
 
-    private void publish(Long bookingId, String eventName, Map<String, Object> payload) {
-        publish(bookingId, eventName, payload, null);
+    private void publish(Channel channel, String eventName, Map<String, Object> payload) {
+        publish(channel, eventName, payload, null);
     }
 
-    private void publish(Long bookingId, String eventName, Map<String, Object> payload, Listener skip) {
-        List<Listener> emitters = open.get(bookingId);
+    private void publish(Channel channel, String eventName, Map<String, Object> payload, Listener skip) {
+        if (channel == null) {
+            return;
+        }
+        List<Listener> emitters = open.get(channel.key());
         if (emitters == null || emitters.isEmpty()) {
             return;
         }
@@ -208,20 +267,20 @@ public class BookingChatLiveService {
                 listener.emitter.send(SseEmitter.event().name(eventName).data(json));
                 push(listener.emitter);
             } catch (Exception ex) {
-                remove(bookingId, listener);
+                remove(channel, listener);
             }
         }
     }
 
     @Scheduled(fixedRate = 15000)
     public void heartbeat() {
-        open.forEach((bookingId, emitters) -> {
+        open.forEach((key, emitters) -> {
             for (Listener listener : emitters) {
                 try {
                     listener.emitter.send(SseEmitter.event().comment("ping"));
                     push(listener.emitter);
                 } catch (Exception ex) {
-                    remove(bookingId, listener);
+                    remove(channelOf(key), listener);
                 }
             }
         });
@@ -244,19 +303,45 @@ public class BookingChatLiveService {
         emitter.send(SseEmitter.event().comment(FLUSH));
     }
 
-    private void remove(Long bookingId, Listener listener) {
-        CopyOnWriteArrayList<Listener> emitters = open.get(bookingId);
+    private void remove(Channel channel, Listener listener) {
+        if (channel == null) {
+            return;
+        }
+        CopyOnWriteArrayList<Listener> emitters = open.get(channel.key());
         if (emitters == null) {
             return;
         }
         boolean removed = emitters.remove(listener);
         if (emitters.isEmpty()) {
-            open.remove(bookingId, emitters);
+            open.remove(channel.key(), emitters);
         }
-        if (!removed || !listener.announced || hasRole(bookingId, listener.role)) {
+        if (!removed || !listener.announced || hasRole(channel, listener.role)) {
             return;
         }
-        publishPresence(bookingId, listener.role, false, null);
+        publishPresence(channel, listener.role, false, null);
+    }
+
+    private static Channel bookingChannel(Long bookingId) {
+        if (bookingId == null) {
+            return null;
+        }
+        return new Channel("b:" + bookingId, Long.toString(bookingId), false);
+    }
+
+    private static Channel directChannel(Long conversationId) {
+        if (conversationId == null) {
+            return null;
+        }
+        return new Channel("d:" + conversationId, Long.toString(conversationId), true);
+    }
+
+    private static Channel channelOf(String key) {
+        boolean direct = key != null && key.startsWith("d:");
+        String publicId = key == null || key.length() < 3 ? "" : key.substring(2);
+        return new Channel(key, publicId, direct);
+    }
+
+    private record Channel(String key, String publicId, boolean direct) {
     }
 
     private static final class Listener {

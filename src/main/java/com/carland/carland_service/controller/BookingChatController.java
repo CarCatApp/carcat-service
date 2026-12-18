@@ -1,6 +1,7 @@
 package com.carland.carland_service.controller;
 
 import com.carland.carland_service.dto.booking.ChatAttachmentView;
+import com.carland.carland_service.dto.booking.CustomerChatThread;
 import com.carland.carland_service.dto.booking.ChatMessageView;
 import com.carland.carland_service.dto.booking.ChatMessagesPage;
 import com.carland.carland_service.dto.booking.ChatReadRequest;
@@ -30,6 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.List;
+
 /**
  * tr: Owner + staff rezervasyon sohbeti (CRCT-286).
  * en: Owner + staff booking chat (CRCT-286).
@@ -41,6 +44,11 @@ public class BookingChatController {
     private final BookingChatService bookingChatService;
     private final BookingTimeOfferService bookingTimeOfferService;
     private final BookingStaffRequestAuth bookingStaffRequestAuth;
+
+    @GetMapping("/api/v1/booking/chats")
+    public List<CustomerChatThread> ownerChats(@RequestHeader("X-User-Id") String userIdHeader) {
+        return bookingChatService.ownerChats(parseUserId(userIdHeader));
+    }
 
     @GetMapping("/api/v1/booking/bookings/{bookingId}/messages")
     public ChatMessagesPage ownerMessages(
@@ -309,6 +317,206 @@ public class BookingChatController {
                 bookingStaffRequestAuth.userId(request),
                 bookingStaffRequestAuth.mustChangePassword(request),
                 bookingId, acceptLanguage);
+    }
+
+    @GetMapping("/api/v1/booking/branches/{branchId}/direct/messages")
+    public ChatMessagesPage ownerDirectMessages(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit
+    ) {
+        return bookingChatService.ownerDirectMessages(parseUserId(userIdHeader), branchId, cursor, limit);
+    }
+
+    @PostMapping("/api/v1/booking/branches/{branchId}/direct/messages")
+    public ResponseEntity<ChatMessageView> ownerDirectSend(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @RequestBody(required = false) ChatSendRequest request
+    ) {
+        ChatMessageView view = bookingChatService.ownerDirectSend(parseUserId(userIdHeader), branchId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(view);
+    }
+
+    @PostMapping("/api/v1/booking/branches/{branchId}/direct/read")
+    public ResponseEntity<Void> ownerDirectRead(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @RequestBody(required = false) ChatReadRequest request
+    ) {
+        bookingChatService.ownerDirectRead(parseUserId(userIdHeader), branchId, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/v1/booking/branches/{branchId}/direct/typing")
+    public ResponseEntity<Void> ownerDirectTyping(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @RequestBody(required = false) ChatTypingRequest request
+    ) {
+        bookingChatService.ownerDirectTyping(parseUserId(userIdHeader), branchId, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/api/v1/booking/branches/{branchId}/direct/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ChatAttachmentView> ownerDirectUpload(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam String kind,
+            @RequestParam(required = false) String clientMessageId,
+            @RequestParam(required = false) String fileName,
+            @RequestParam(required = false) Integer width,
+            @RequestParam(required = false) Integer height
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(bookingChatService.ownerDirectUpload(
+                parseUserId(userIdHeader), branchId, file, kind, clientMessageId, fileName, width, height));
+    }
+
+    @PostMapping(value = "/api/v1/booking/branches/{branchId}/direct/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ChatAttachmentView> ownerDirectAudio(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @RequestPart("file") MultipartFile file
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                bookingChatService.ownerDirectAudio(parseUserId(userIdHeader), branchId, file));
+    }
+
+    @GetMapping("/api/v1/booking/branches/{branchId}/direct/uploads/{uploadId}/file")
+    public ResponseEntity<byte[]> ownerDirectDownload(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @PathVariable String uploadId,
+            @RequestHeader(value = "Range", required = false) String rangeHeader
+    ) {
+        return bookingChatService.ownerDirectDownload(parseUserId(userIdHeader), branchId, uploadId, rangeHeader);
+    }
+
+    @GetMapping(value = "/api/v1/booking/branches/{branchId}/direct/messages/live", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter ownerDirectLive(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            HttpServletResponse response
+    ) {
+        prepareSse(response);
+        return bookingChatService.ownerDirectLive(parseUserId(userIdHeader), branchId);
+    }
+
+    @GetMapping("/api/v1/booking/staff/direct/{conversationId}/messages")
+    public ChatMessagesPage staffDirectMessages(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return bookingChatService.staffDirectMessages(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, cursor, limit, acceptLanguage);
+    }
+
+    @PostMapping("/api/v1/booking/staff/direct/{conversationId}/messages")
+    public ResponseEntity<ChatMessageView> staffDirectSend(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @RequestBody(required = false) ChatSendRequest requestBody,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        ChatMessageView view = bookingChatService.staffDirectSend(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, requestBody, acceptLanguage);
+        return ResponseEntity.status(HttpStatus.CREATED).body(view);
+    }
+
+    @PostMapping("/api/v1/booking/staff/direct/{conversationId}/read")
+    public ResponseEntity<Void> staffDirectRead(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @RequestBody(required = false) ChatReadRequest requestBody,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        bookingChatService.staffDirectRead(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, requestBody, acceptLanguage);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/api/v1/booking/staff/direct/{conversationId}/typing")
+    public ResponseEntity<Void> staffDirectTyping(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @RequestBody(required = false) ChatTypingRequest requestBody,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        bookingChatService.staffDirectTyping(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, requestBody, acceptLanguage);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/api/v1/booking/staff/direct/{conversationId}/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ChatAttachmentView> staffDirectUpload(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam String kind,
+            @RequestParam(required = false) String clientMessageId,
+            @RequestParam(required = false) String fileName,
+            @RequestParam(required = false) Integer width,
+            @RequestParam(required = false) Integer height,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(bookingChatService.staffDirectUpload(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, file, kind, clientMessageId, fileName, width, height, acceptLanguage));
+    }
+
+    @PostMapping(value = "/api/v1/booking/staff/direct/{conversationId}/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ChatAttachmentView> staffDirectAudio(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @RequestPart("file") MultipartFile file,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(bookingChatService.staffDirectAudio(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, file, acceptLanguage));
+    }
+
+    @GetMapping("/api/v1/booking/staff/direct/{conversationId}/uploads/{uploadId}/file")
+    public ResponseEntity<byte[]> staffDirectDownload(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @PathVariable String uploadId,
+            @RequestHeader(value = "Range", required = false) String rangeHeader,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return bookingChatService.staffDirectDownload(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, uploadId, rangeHeader, acceptLanguage);
+    }
+
+    @GetMapping(value = "/api/v1/booking/staff/direct/{conversationId}/messages/live", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter staffDirectLive(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
+            HttpServletResponse response
+    ) {
+        prepareSse(response);
+        return bookingChatService.staffDirectLive(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, acceptLanguage);
     }
 
     private static void prepareSse(HttpServletResponse response) {

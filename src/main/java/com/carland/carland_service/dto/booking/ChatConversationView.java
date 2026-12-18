@@ -1,5 +1,6 @@
 package com.carland.carland_service.dto.booking;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,8 +15,12 @@ import static lombok.AccessLevel.PRIVATE;
 @AllArgsConstructor
 @FieldDefaults(level = PRIVATE)
 public class ChatConversationView {
-    /** Mobile template name; value = booking id string. */
+    /** Mobile template name; value = booking id string. Empty on a direct thread. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     String reservationId;
+    /** Direct thread id. Empty on a booking thread. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    String conversationId;
     /** open | closed | blocked */
     String state;
     /**

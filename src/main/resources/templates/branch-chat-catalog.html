@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Branch chat message catalogs — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
+  <style>
+    .note { margin-top: 8px; max-width: 78ch; color: var(--text-muted); font-size: 14px; line-height: 1.55; }
+    .error-box { margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .catalog-card, .catalog-create {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .catalog-grid { display: grid; gap: 12px; }
+    .catalog-grid label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+    .catalog-grid textarea, .catalog-grid input[type="text"] {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 72px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg, var(--card));
+      color: var(--text);
+      font: inherit;
+    }
+    .catalog-grid input[type="text"] { min-height: 40px; }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .catalog-id { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='branch-chat-catalog')}"></nav>
+  </div>
+  <div class="topbar-actions">
+    <a class="btn btn-logout" href="/admin/logout">Logout</a>
+  </div>
+</header>
+<main class="container wide" id="main">
+  <div class="page-head">
+    <div>
+      <h1>Branch chat message catalogs</h1>
+      <p class="note">Birbaşa sohbette müşterinin göreceği hazır mesajlar. Yeni kayıtta AZ, EN ve RU birlikte yazılır. Mobil liste Accept-Language ile bu üç dilden birini alır.</p>
+    </div>
+  </div>
+  <p class="error-box" th:if="${error != null and !#strings.isEmpty(error)}" th:text="${error}">AZ, EN ve RU zorunlu.</p>
+
+  <form class="catalog-create" method="post" action="/admin/branch-chat-catalog">
+    <h2>Yeni mesaj</h2>
+    <div class="catalog-grid">
+      <label>AZ
+        <textarea name="textAz" maxlength="2000" required placeholder="Azərbaycan"></textarea>
+      </label>
+      <label>EN
+        <textarea name="textEn" maxlength="2000" required placeholder="English"></textarea>
+      </label>
+      <label>RU
+        <textarea name="textRu" maxlength="2000" required placeholder="Русский"></textarea>
+      </label>
+      <label>Sıra
+        <input type="text" name="sortOrder" inputmode="numeric" maxlength="6" placeholder="0">
+      </label>
+    </div>
+    <div class="row-actions" style="margin-top: 12px;">
+      <button class="btn btn-primary" type="submit">Kaydet</button>
+    </div>
+  </form>
+
+  <section th:each="row : ${rows}" class="catalog-card">
+    <p class="catalog-id" th:text="|\#${row.id}|">#1</p>
+    <form method="post" th:action="@{/admin/branch-chat-catalog/{id}(id=${row.id})}">
+      <div class="catalog-grid">
+        <label>AZ
+          <textarea name="textAz" maxlength="2000" required th:text="${row.textAz}">salam</textarea>
+        </label>
+        <label>EN
+          <textarea name="textEn" maxlength="2000" required th:text="${row.textEn}">hello</textarea>
+        </label>
+        <label>RU
+          <textarea name="textRu" maxlength="2000" required th:text="${row.textRu}">привет</textarea>
+        </label>
+        <label>Sıra
+          <input type="text" name="sortOrder" inputmode="numeric" maxlength="6" th:value="${row.sortOrder}">
+        </label>
+      </div>
+      <div class="row-actions" style="margin-top: 12px;">
+        <button class="btn btn-primary" type="submit">Düzenle</button>
+      </div>
+    </form>
+    <form method="post" th:action="@{/admin/branch-chat-catalog/{id}/delete(id=${row.id})}" onsubmit="return confirm('Bu mesaj silinsin mi?');">
+      <button class="btn btn-danger" type="submit">Sil</button>
+    </form>
+  </section>
+  <p class="note" th:if="${rows == null or rows.isEmpty()}">Henüz mesaj yok.</p>
+</main>
+<script src="/admin/admin.js?v=premium8"></script>
+</body>
+</html>

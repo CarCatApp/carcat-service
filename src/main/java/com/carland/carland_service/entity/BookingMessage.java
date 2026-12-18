@@ -21,10 +21,14 @@ import java.time.OffsetDateTime;
         uniqueConstraints = {
                 @UniqueConstraint(
                         name = "uk_booking_messages_client",
-                        columnNames = {"booking_id", "client_message_id"})
+                        columnNames = {"booking_id", "client_message_id"}),
+                @UniqueConstraint(
+                        name = "uk_booking_messages_direct_client",
+                        columnNames = {"conversation_id", "client_message_id"})
         },
         indexes = {
-                @Index(name = "idx_booking_messages_booking_created", columnList = "booking_id, created_at, id")
+                @Index(name = "idx_booking_messages_booking_created", columnList = "booking_id, created_at, id"),
+                @Index(name = "idx_booking_messages_direct_created", columnList = "conversation_id, created_at, id")
         }
 )
 public class BookingMessage {
@@ -33,12 +37,23 @@ public class BookingMessage {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "booking_id", nullable = false,
+    /**
+     * tr: Rezervasyon sohbetinde dolu. Birbaşa konuşmada boş. İkisi birden dolu yazılmaz.
+     * en: Set on a booking thread. Empty on a direct thread. Both are not stored together.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booking_id",
             foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     Booking booking;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    BranchDirectConversation conversation;
 
     /** Client UUID / timestamp_seq — idempotent send. Legacy rows may be null. */
     @Column(name = "client_message_id", length = 64)

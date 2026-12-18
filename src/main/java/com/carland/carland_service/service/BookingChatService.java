@@ -16,6 +16,9 @@ import com.carland.carland_service.entity.Booking;
 import com.carland.carland_service.entity.BookingChatUpload;
 import com.carland.carland_service.entity.BookingMessage;
 import com.carland.carland_service.entity.BookingStaff;
+import com.carland.carland_service.entity.Branch;
+import com.carland.carland_service.entity.BranchDirectConversation;
+import com.carland.carland_service.entity.Partner;
 import com.carland.carland_service.enums.BookingStaffRole;
 import com.carland.carland_service.enums.BookingStatus;
 import com.carland.carland_service.exceptions.ConflictException;
@@ -25,6 +28,7 @@ import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingChatUploadRepository;
 import com.carland.carland_service.repository.BookingMessageRepository;
 import com.carland.carland_service.repository.BookingRepository;
+import com.carland.carland_service.repository.BranchDirectConversationRepository;
 import com.carland.carland_service.repository.BranchRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -56,6 +60,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -80,6 +85,7 @@ public class BookingChatService {
     private final BookingMessageRepository messageRepository;
     private final BookingChatUploadRepository uploadRepository;
     private final BranchRepository branchRepository;
+    private final BranchDirectConversationRepository conversationRepository;
     private final BookingStaffAccess bookingStaffAccess;
     private final BookingChatLiveService chatLiveService;
     private final StaffBookingLiveService staffBookingLiveService;
@@ -92,6 +98,7 @@ public class BookingChatService {
             BookingMessageRepository messageRepository,
             BookingChatUploadRepository uploadRepository,
             BranchRepository branchRepository,
+            BranchDirectConversationRepository conversationRepository,
             BookingStaffAccess bookingStaffAccess,
             BookingChatLiveService chatLiveService,
             StaffBookingLiveService staffBookingLiveService,
@@ -103,6 +110,7 @@ public class BookingChatService {
         this.messageRepository = messageRepository;
         this.uploadRepository = uploadRepository;
         this.branchRepository = branchRepository;
+        this.conversationRepository = conversationRepository;
         this.bookingStaffAccess = bookingStaffAccess;
         this.chatLiveService = chatLiveService;
         this.staffBookingLiveService = staffBookingLiveService;
@@ -120,13 +128,13 @@ public class BookingChatService {
     @Transactional(readOnly = true)
     public ChatMessagesPage ownerMessages(Long customerUserId, String bookingKey, String cursor, Integer limit) {
         Booking booking = loadOwned(customerUserId, bookingKey);
-        return pageOf(booking, cursor, limit);
+        return pageOf(bookingScope(booking), cursor, limit);
     }
 
     @Transactional
     public ChatMessageView ownerSend(Long customerUserId, String bookingKey, ChatSendRequest request) {
         Booking booking = loadOwned(customerUserId, bookingKey);
-        return send(booking, "customer", customerUserId, request);
+        return send(bookingScope(booking), "customer", customerUserId, request);
     }
 
     /**
@@ -136,7 +144,7 @@ public class BookingChatService {
     public SseEmitter ownerLive(Long customerUserId, String bookingKey) {
         Long bookingId = transactionTemplate.execute(status -> {
             Booking booking = loadOwned(customerUserId, bookingKey);
-            markPeerDelivered(booking, "customer");
+            markPeerDelivered(bookingScope(booking), "customer");
             return booking.getId();
         });
         return chatLiveService.listen(bookingId, "customer");
@@ -145,7 +153,7 @@ public class BookingChatService {
     @Transactional
     public void ownerRead(Long customerUserId, String bookingKey, ChatReadRequest request) {
         Booking booking = loadOwned(customerUserId, bookingKey);
-        markSeen(booking, "customer", request);
+        markSeen(bookingScope(booking), "customer", request);
     }
 
     @Transactional(readOnly = true)
@@ -157,10 +165,10 @@ public class BookingChatService {
     }
 
     /**
-     * tr: Partner sohbet kutusu. Sadece mesajı olan rezervasyonlar; okunmamışlar üstte.
-     * en: Partner chat dock. Only bookings with messages; unread first.
+     * tr: Partner sohbet kutusu. Şubede müşteri başına bir satır. Rezervasyon ve birbaşa mesaj aynı satırdadır.
+     * en: Partner chat dock. One row per customer at the branch. Booking and direct messages share that row.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public StaffChatInboxResponse staffChatInbox(
             Long userId, boolean mustChangePassword, Long branchId, String acceptLanguage) {
         BookingStaff staff = bookingStaffAccess.requireStaff(userId, mustChangePassword, acceptLanguage);
@@ -176,34 +184,52 @@ public class BookingChatService {
             if (branchId == null) {
                 return StaffChatInboxResponse.builder()
                         .threads(List.of())
+                        .directThreads(List.of())
                         .branches(branches)
                         .build();
             }
         }
         Long resolved = resolveChatBranch(staff, branchId, acceptLanguage);
-        List<StaffChatThreadView> threads = messageRepository.summarizeForBranch(resolved).stream()
-                .map(this::toThreadView)
+        List<StaffChatThreadView> threads = new ArrayList<>(messageRepository.summarizeCustomersForBranch(resolved).stream()
+                .map(this::toCustomerThreadView)
                 .sorted(this::compareThreads)
-                .toList();
+                .toList());
+        for (StaffChatThreadView thread : threads) {
+            if (thread.getConversationId() == null && thread.getCustomerUserId() != null) {
+                thread.setConversationId(ensureConversation(thread.getCustomerUserId(), resolved).getId());
+            }
+            thread.setDirect(true);
+        }
         chatBookingContextLoader.attach(resolved, threads);
         return StaffChatInboxResponse.builder()
                 .threads(threads)
+                .directThreads(List.of())
                 .branches(branches)
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.carland.carland_service.dto.booking.CustomerChatThread> ownerChats(Long customerUserId) {
+        if (customerUserId == null) {
+            throw MissingFieldException.required("X-User-Id");
+        }
+        return messageRepository.summarizeForCustomer(customerUserId).stream()
+                .map(BookingChatService::toOwnerChat)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public ChatMessagesPage staffMessages(
             Long userId, boolean mustChangePassword, Long bookingId, String cursor, Integer limit, String acceptLanguage) {
         Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-        return pageOf(booking, cursor, limit);
+        return pageOf(bookingScope(booking), cursor, limit);
     }
 
     @Transactional
     public ChatMessageView staffSend(
             Long userId, boolean mustChangePassword, Long bookingId, ChatSendRequest request, String acceptLanguage) {
         Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-        return send(booking, "branch", userId, request);
+        return send(bookingScope(booking), "branch", userId, request);
     }
 
     /**
@@ -213,7 +239,7 @@ public class BookingChatService {
     public SseEmitter staffLive(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
         Long id = transactionTemplate.execute(status -> {
             Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-            markPeerDelivered(booking, "branch");
+            markPeerDelivered(bookingScope(booking), "branch");
             return booking.getId();
         });
         return chatLiveService.listen(id, "branch");
@@ -223,7 +249,7 @@ public class BookingChatService {
     public void staffRead(
             Long userId, boolean mustChangePassword, Long bookingId, ChatReadRequest request, String acceptLanguage) {
         Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-        markSeen(booking, "branch", request);
+        markSeen(bookingScope(booking), "branch", request);
     }
 
     @Transactional(readOnly = true)
@@ -240,7 +266,7 @@ public class BookingChatService {
             Long customerUserId, String bookingKey, MultipartFile file, String kind, String clientMessageId,
             String fileName, Integer width, Integer height) {
         Booking booking = loadOwned(customerUserId, bookingKey);
-        return storeUpload(booking, "customer", customerUserId, file, kind, clientMessageId, fileName, width, height);
+        return storeUpload(bookingScope(booking), "customer", customerUserId, file, kind, clientMessageId, fileName, width, height);
     }
 
     @Transactional
@@ -248,26 +274,26 @@ public class BookingChatService {
             Long userId, boolean mustChangePassword, Long bookingId, MultipartFile file, String kind,
             String clientMessageId, String fileName, Integer width, Integer height, String acceptLanguage) {
         Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-        return storeUpload(booking, "branch", userId, file, kind, clientMessageId, fileName, width, height);
+        return storeUpload(bookingScope(booking), "branch", userId, file, kind, clientMessageId, fileName, width, height);
     }
 
     @Transactional
     public ChatAttachmentView ownerAudio(Long customerUserId, String bookingKey, MultipartFile file) {
         Booking booking = loadOwned(customerUserId, bookingKey);
-        return storeAudio(booking, "customer", customerUserId, file);
+        return storeAudio(bookingScope(booking), "customer", customerUserId, file);
     }
 
     @Transactional
     public ChatAttachmentView staffAudio(
             Long userId, boolean mustChangePassword, Long bookingId, MultipartFile file, String acceptLanguage) {
         Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-        return storeAudio(booking, "branch", userId, file);
+        return storeAudio(bookingScope(booking), "branch", userId, file);
     }
 
     @Transactional(readOnly = true)
     public ResponseEntity<byte[]> ownerDownload(Long customerUserId, String bookingKey, String uploadId, String rangeHeader) {
         Booking booking = loadOwned(customerUserId, bookingKey);
-        return download(booking, uploadId, rangeHeader);
+        return download(bookingScope(booking), uploadId, rangeHeader);
     }
 
     @Transactional(readOnly = true)
@@ -275,13 +301,13 @@ public class BookingChatService {
             Long userId, boolean mustChangePassword, Long bookingId, String uploadId, String rangeHeader,
             String acceptLanguage) {
         Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
-        return download(booking, uploadId, rangeHeader);
+        return download(bookingScope(booking), uploadId, rangeHeader);
     }
 
     private ChatAttachmentView storeUpload(
-            Booking booking, String fromRole, Long userId, MultipartFile file, String kindRaw,
+            ChatScope scope, String fromRole, Long userId, MultipartFile file, String kindRaw,
             String clientMessageId, String fileNameHint, Integer width, Integer height) {
-        requireOpen(booking);
+        requireOpen(scope);
         if (file == null || file.isEmpty()) {
             throw MissingFieldException.required("file");
         }
@@ -322,7 +348,8 @@ public class BookingChatService {
         String publicId = "upl_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         BookingChatUpload upload = BookingChatUpload.builder()
                 .publicId(publicId)
-                .booking(booking)
+                .booking(scope.booking())
+                .conversation(scope.conversation())
                 .kind(kind)
                 .fileName(fileName)
                 .contentType(contentType)
@@ -335,11 +362,11 @@ public class BookingChatService {
                 .createdAt(OffsetDateTime.now())
                 .build();
         uploadRepository.save(upload);
-        return attachmentOf(booking.getId(), upload, false);
+        return attachmentOf(scope, upload, false);
     }
 
-    private ChatAttachmentView storeAudio(Booking booking, String fromRole, Long userId, MultipartFile file) {
-        requireOpen(booking);
+    private ChatAttachmentView storeAudio(ChatScope scope, String fromRole, Long userId, MultipartFile file) {
+        requireOpen(scope);
         if (file == null || file.isEmpty()) {
             throw MissingFieldException.required("file");
         }
@@ -357,7 +384,8 @@ public class BookingChatService {
         String fileName = UUID.randomUUID() + ".m4a";
         BookingChatUpload upload = BookingChatUpload.builder()
                 .publicId(publicId)
-                .booking(booking)
+                .booking(scope.booking())
+                .conversation(scope.conversation())
                 .kind("audio")
                 .fileName(fileName)
                 .contentType("audio/mp4")
@@ -369,15 +397,15 @@ public class BookingChatService {
                 .createdAt(OffsetDateTime.now())
                 .build();
         uploadRepository.save(upload);
-        return attachmentOf(booking.getId(), upload, false);
+        return attachmentOf(scope, upload, false);
     }
 
-    private ResponseEntity<byte[]> download(Booking booking, String uploadId, String rangeHeader) {
+    private ResponseEntity<byte[]> download(ChatScope scope, String uploadId, String rangeHeader) {
         String id = trimToNull(uploadId);
         if (id == null) {
             throw MissingFieldException.required("uploadId");
         }
-        BookingChatUpload upload = uploadRepository.findByBooking_IdAndPublicId(booking.getId(), id)
+        BookingChatUpload upload = findUpload(scope, id)
                 .orElseThrow(() -> new ResourceNotFoundException("file not found"));
         if (upload.getData() == null || upload.getData().length == 0) {
             throw new ResourceNotFoundException("file unavailable");
@@ -408,8 +436,8 @@ public class BookingChatService {
         return response.contentLength(slice.body().length).body(slice.body());
     }
 
-    private ChatMessageView send(Booking booking, String fromRole, Long authorUserId, ChatSendRequest request) {
-        requireOpen(booking);
+    private ChatMessageView send(ChatScope scope, String fromRole, Long authorUserId, ChatSendRequest request) {
+        requireOpen(scope);
         if (request == null) {
             throw MissingFieldException.required("body");
         }
@@ -425,7 +453,7 @@ public class BookingChatService {
             throw new MissingFieldException("unsupported kind");
         }
 
-        var existing = messageRepository.findByBooking_IdAndClientMessageId(booking.getId(), clientMessageId);
+        var existing = findClientMessage(scope, clientMessageId);
         if (existing.isPresent()) {
             return toView(existing.get());
         }
@@ -444,7 +472,7 @@ public class BookingChatService {
             if (uploadId == null) {
                 throw MissingFieldException.required("uploadId");
             }
-            upload = uploadRepository.findByBooking_IdAndPublicId(booking.getId(), uploadId)
+            upload = findUpload(scope, uploadId)
                     .orElseThrow(() -> new ResourceNotFoundException("upload not found"));
             if (upload.getMessageId() != null) {
                 throw new ConflictException("upload already used");
@@ -457,12 +485,13 @@ public class BookingChatService {
             }
         }
 
-        boolean peerOnline = chatLiveService.hasPeerListener(booking.getId(), fromRole);
+        boolean peerOnline = peerOnline(scope, fromRole);
         String delivery = peerOnline ? "delivered" : "sent";
-        Long replyToMessageId = resolveReply(booking, request.getRepliedMessageId());
+        Long replyToMessageId = resolveReply(scope, request.getRepliedMessageId());
 
         BookingMessage.BookingMessageBuilder builder = BookingMessage.builder()
-                .booking(booking)
+                .booking(scope.booking())
+                .conversation(scope.conversation())
                 .clientMessageId(clientMessageId)
                 .fromRole(fromRole)
                 .authorUserId(authorUserId)
@@ -501,21 +530,18 @@ public class BookingChatService {
             uploadRepository.save(upload);
         }
         ChatMessageView view = toView(row);
-        chatLiveService.publishNewMessageAfterCommit(booking.getId(), view);
-        Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
-        notifyDock(booking, branchId, fromRole);
+        publishNew(scope, view);
+        notifyDock(scope, fromRole);
         if (peerOnline) {
-            chatLiveService.publishDelivery(
-                    booking.getId(), row.getClientMessageId(), String.valueOf(row.getId()), "delivered");
+            publishDelivery(scope, row.getClientMessageId(), String.valueOf(row.getId()), "delivered");
         } else if ("branch".equals(fromRole) && "sent".equals(row.getDelivery())) {
-            bookingPushService.chatNewMessage(booking, row.getKind(), row.getBody());
+            pushOffline(scope, row.getKind(), row.getBody());
         }
         return view;
     }
 
-    private void markPeerDelivered(Booking booking, String viewerRole) {
-        List<BookingMessage> pending = messageRepository.findByBooking_IdAndFromRoleNotAndDelivery(
-                booking.getId(), viewerRole, "sent");
+    private void markPeerDelivered(ChatScope scope, String viewerRole) {
+        List<BookingMessage> pending = findPending(scope, viewerRole);
         if (pending.isEmpty()) {
             return;
         }
@@ -524,15 +550,15 @@ public class BookingChatService {
         }
         messageRepository.saveAll(pending);
         for (BookingMessage row : pending) {
-            chatLiveService.publishDelivery(
-                    booking.getId(),
+            publishDelivery(
+                    scope,
                     row.getClientMessageId(),
                     row.getId() == null ? null : String.valueOf(row.getId()),
                     "delivered");
         }
     }
 
-    private void markSeen(Booking booking, String viewerRole, ChatReadRequest request) {
+    private void markSeen(ChatScope scope, String viewerRole, ChatReadRequest request) {
         if (request == null || request.getClientMessageIds() == null || request.getClientMessageIds().isEmpty()) {
             throw MissingFieldException.required("clientMessageIds");
         }
@@ -544,7 +570,7 @@ public class BookingChatService {
         if (ids.isEmpty()) {
             throw MissingFieldException.required("clientMessageIds");
         }
-        List<BookingMessage> rows = messageRepository.findByBooking_IdAndClientMessageIdIn(booking.getId(), ids);
+        List<BookingMessage> rows = findClientMessages(scope, ids);
         List<String> marked = new ArrayList<>();
         for (BookingMessage row : rows) {
             if (viewerRole.equals(row.getFromRole())) {
@@ -559,21 +585,33 @@ public class BookingChatService {
         }
         if (!marked.isEmpty()) {
             messageRepository.saveAll(rows);
-            chatLiveService.publishRead(booking.getId(), marked);
-            Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
-            staffBookingLiveService.publishChatAfterCommit(branchId, booking.getId(), "seen");
+            publishRead(scope, marked);
+            notifySeen(scope);
         }
     }
 
-    private void notifyDock(Booking booking, Long branchId, String fromRole) {
+    private void notifyDock(ChatScope scope, String fromRole) {
+        if (scope.direct()) {
+            staffBookingLiveService.publishDirectChatAfterCommit(scope.branchId(), scope.scopeId(), fromRole);
+            return;
+        }
+        Booking booking = scope.booking();
         StaffChatBookingContextLoader.Snapshot snapshot = chatBookingContextLoader.snapshot(
-                branchId, booking.getCustomerUserId(), booking.getId());
+                scope.branchId(), booking.getCustomerUserId(), booking.getId());
         staffBookingLiveService.publishChatAfterCommit(
-                branchId,
+                scope.branchId(),
                 booking.getId(),
                 fromRole,
                 snapshot.booking(),
                 snapshot.otherActiveBookings());
+    }
+
+    private void notifySeen(ChatScope scope) {
+        if (scope.direct()) {
+            staffBookingLiveService.publishDirectChatAfterCommit(scope.branchId(), scope.scopeId(), "seen");
+            return;
+        }
+        staffBookingLiveService.publishChatAfterCommit(scope.branchId(), scope.booking().getId(), "seen");
     }
 
     private Long resolveChatBranch(BookingStaff staff, Long branchId, String acceptLanguage) {
@@ -618,6 +656,73 @@ public class BookingChatService {
                 .lastMessageKind(kind)
                 .lastMessageText(body)
                 .unreadCount(unread)
+                .direct(false)
+                .build();
+    }
+
+    private StaffChatThreadView toDirectThreadView(Object[] row) {
+        Long conversationId = row[0] == null ? null : ((Number) row[0]).longValue();
+        Long branchId = row[1] == null ? null : ((Number) row[1]).longValue();
+        String branchName = row[2] == null ? null : String.valueOf(row[2]);
+        Long customerUserId = row[3] == null ? null : ((Number) row[3]).longValue();
+        String name = row[4] == null ? "" : String.valueOf(row[4]).trim();
+        String surname = row[5] == null ? "" : String.valueOf(row[5]).trim();
+        String phone = row[6] == null ? null : String.valueOf(row[6]);
+        String fullName = (name + " " + surname).trim();
+        if (fullName.isEmpty()) {
+            fullName = null;
+        }
+        return StaffChatThreadView.builder()
+                .conversationId(conversationId)
+                .direct(true)
+                .branchId(branchId)
+                .branchName(branchName)
+                .customerUserId(customerUserId)
+                .customerName(fullName)
+                .phone(phone)
+                .lastMessageAt(formatUtc(row[7]))
+                .lastMessageFromRole(row[8] == null ? null : String.valueOf(row[8]))
+                .lastMessageKind(row[9] == null ? "text" : String.valueOf(row[9]))
+                .lastMessageText(row[10] == null ? "" : String.valueOf(row[10]))
+                .unreadCount(row[11] == null ? 0L : ((Number) row[11]).longValue())
+                .build();
+    }
+
+    private StaffChatThreadView toCustomerThreadView(Object[] row) {
+        Long customerUserId = row[0] == null ? null : ((Number) row[0]).longValue();
+        Long conversationId = row[1] == null ? null : ((Number) row[1]).longValue();
+        Long branchId = row[2] == null ? null : ((Number) row[2]).longValue();
+        String branchName = row[3] == null ? null : String.valueOf(row[3]);
+        String name = row[4] == null ? "" : String.valueOf(row[4]).trim();
+        String surname = row[5] == null ? "" : String.valueOf(row[5]).trim();
+        String phone = row[6] == null ? null : String.valueOf(row[6]);
+        String fullName = (name + " " + surname).trim();
+        return StaffChatThreadView.builder()
+                .conversationId(conversationId)
+                .direct(true)
+                .branchId(branchId)
+                .branchName(branchName)
+                .customerUserId(customerUserId)
+                .customerName(fullName.isEmpty() ? null : fullName)
+                .phone(phone)
+                .lastMessageAt(formatUtc(row[7]))
+                .lastMessageFromRole(row[8] == null ? null : String.valueOf(row[8]))
+                .lastMessageKind(row[9] == null ? "text" : String.valueOf(row[9]))
+                .lastMessageText(row[10] == null ? "" : String.valueOf(row[10]))
+                .unreadCount(row[11] == null ? 0L : ((Number) row[11]).longValue())
+                .build();
+    }
+
+    private static com.carland.carland_service.dto.booking.CustomerChatThread toOwnerChat(Object[] row) {
+        return com.carland.carland_service.dto.booking.CustomerChatThread.builder()
+                .branchId(row[0] == null ? null : ((Number) row[0]).longValue())
+                .branchName(row[1] == null ? null : String.valueOf(row[1]))
+                .conversationId(row[2] == null ? null : ((Number) row[2]).longValue())
+                .lastMessageAt(formatUtc(row[3]))
+                .lastMessageFromRole(row[4] == null ? null : String.valueOf(row[4]))
+                .lastMessageKind(row[5] == null ? "text" : String.valueOf(row[5]))
+                .lastMessageText(row[6] == null ? "" : String.valueOf(row[6]))
+                .unreadCount(row[7] == null ? 0L : ((Number) row[7]).longValue())
                 .build();
     }
 
@@ -633,9 +738,16 @@ public class BookingChatService {
         if (byTime != 0) {
             return byTime;
         }
-        long leftId = left.getBookingId() == null ? 0L : left.getBookingId();
-        long rightId = right.getBookingId() == null ? 0L : right.getBookingId();
+        long leftId = threadSortId(left);
+        long rightId = threadSortId(right);
         return Long.compare(rightId, leftId);
+    }
+
+    private static long threadSortId(StaffChatThreadView row) {
+        if (row.getConversationId() != null) {
+            return row.getConversationId();
+        }
+        return row.getBookingId() == null ? 0L : row.getBookingId();
     }
 
     private static String formatUtc(Object value) {
@@ -657,15 +769,14 @@ public class BookingChatService {
         return String.valueOf(value);
     }
 
-    private ChatMessagesPage pageOf(Booking booking, String cursor, Integer limit) {
+    private ChatMessagesPage pageOf(ChatScope scope, String cursor, Integer limit) {
         int size = limit == null ? DEFAULT_LIMIT : Math.min(Math.max(limit, 1), MAX_LIMIT);
         List<BookingMessage> newestFirst;
         if (cursor == null || cursor.isBlank()) {
-            newestFirst = messageRepository.findLatest(booking.getId(), PageRequest.of(0, size + 1));
+            newestFirst = findLatest(scope, PageRequest.of(0, size + 1));
         } else {
             CursorDecoded decoded = decodeCursor(cursor);
-            newestFirst = messageRepository.findOlderThan(
-                    booking.getId(), decoded.createdAt(), decoded.id(), PageRequest.of(0, size + 1));
+            newestFirst = findOlder(scope, decoded.createdAt(), decoded.id(), PageRequest.of(0, size + 1));
         }
         boolean hasMore = newestFirst.size() > size;
         if (hasMore) {
@@ -678,13 +789,25 @@ public class BookingChatService {
         }
         List<BookingMessage> ascending = new ArrayList<>(newestFirst);
         Collections.reverse(ascending);
-        List<ChatMessageView> messages = views(booking.getId(), ascending);
+        List<ChatMessageView> messages = views(scope, ascending);
         return ChatMessagesPage.builder()
                 .messages(messages)
                 .nextCursor(nextCursor)
                 .hasMore(hasMore)
-                .conversation(conversationOf(booking))
+                .conversation(conversationOf(scope))
                 .build();
+    }
+
+    private ChatConversationView conversationOf(ChatScope scope) {
+        if (scope.direct()) {
+            return ChatConversationView.builder()
+                    .conversationId(String.valueOf(scope.scopeId()))
+                    .state("open")
+                    .timeChangeAllowed(false)
+                    .providerTyping(false)
+                    .build();
+        }
+        return conversationOf(scope.booking());
     }
 
     private ChatConversationView conversationOf(Booking booking) {
@@ -711,6 +834,13 @@ public class BookingChatService {
     static boolean timeChangeAllowed(Booking booking) {
         String status = booking.getStatus() == null ? "" : booking.getStatus().trim().toLowerCase(Locale.ROOT);
         return BookingStatus.PENDING.apiValue().equals(status);
+    }
+
+    private void requireOpen(ChatScope scope) {
+        if (scope.direct()) {
+            return;
+        }
+        requireOpen(scope.booking());
     }
 
     private void requireOpen(Booking booking) {
@@ -760,15 +890,23 @@ public class BookingChatService {
     }
 
     private Map<Long, BookingMessage> replyTargets(BookingMessage row) {
-        if (row == null || row.getReplyToMessageId() == null || row.getBooking() == null || row.getBooking().getId() == null) {
+        if (row == null || row.getReplyToMessageId() == null) {
             return Map.of();
         }
-        return messageRepository.findByIdAndBooking_Id(row.getReplyToMessageId(), row.getBooking().getId())
-                .map(parent -> Map.of(parent.getId(), parent))
-                .orElse(Map.of());
+        if (row.getBooking() != null && row.getBooking().getId() != null) {
+            return messageRepository.findByIdAndBooking_Id(row.getReplyToMessageId(), row.getBooking().getId())
+                    .map(parent -> Map.of(parent.getId(), parent))
+                    .orElse(Map.of());
+        }
+        if (row.getConversation() != null && row.getConversation().getId() != null) {
+            return messageRepository.findByIdAndConversation_Id(row.getReplyToMessageId(), row.getConversation().getId())
+                    .map(parent -> Map.of(parent.getId(), parent))
+                    .orElse(Map.of());
+        }
+        return Map.of();
     }
 
-    private List<ChatMessageView> views(Long bookingId, List<BookingMessage> rows) {
+    private List<ChatMessageView> views(ChatScope scope, List<BookingMessage> rows) {
         Map<Long, BookingMessage> parents = new HashMap<>();
         Set<Long> missing = new HashSet<>();
         for (BookingMessage row : rows) {
@@ -781,7 +919,12 @@ public class BookingChatService {
         }
         missing.removeAll(parents.keySet());
         if (!missing.isEmpty()) {
-            for (BookingMessage parent : messageRepository.findByBooking_IdAndIdIn(bookingId, missing)) {
+            List<BookingMessage> loaded = scope.branchId() != null && scope.customerUserId() != null
+                    ? messageRepository.findThreadByIds(scope.branchId(), scope.customerUserId(), missing)
+                    : scope.direct()
+                    ? messageRepository.findByConversation_IdAndIdIn(scope.scopeId(), missing)
+                    : messageRepository.findByBooking_IdAndIdIn(scope.booking().getId(), missing);
+            for (BookingMessage parent : loaded) {
                 if (parent.getId() != null) {
                     parents.put(parent.getId(), parent);
                 }
@@ -800,7 +943,7 @@ public class BookingChatService {
             ChatAttachmentView.ChatAttachmentViewBuilder attachmentBuilder = ChatAttachmentView.builder()
                     .uploadId(row.getUploadId())
                     .kind(row.getKind())
-                    .url(fileUrl(row.getBooking().getId(), row.getUploadId()))
+                    .url(attachmentUrl(row))
                     .fileName(row.getFileName())
                     .sizeBytes(row.getSizeBytes())
                     .width(row.getWidth())
@@ -829,15 +972,17 @@ public class BookingChatService {
                 .build();
     }
 
-    private Long resolveReply(Booking booking, Long repliedMessageId) {
+    private Long resolveReply(ChatScope scope, Long repliedMessageId) {
         if (repliedMessageId == null) {
             return null;
         }
-        if (repliedMessageId <= 0 || booking.getId() == null) {
+        if (repliedMessageId <= 0 || scope.scopeId() == null) {
             throw new ResourceNotFoundException("message not found");
         }
-        return messageRepository.findByIdAndBooking_Id(repliedMessageId, booking.getId())
-                .map(BookingMessage::getId)
+        Optional<BookingMessage> parent = scope.direct()
+                ? messageRepository.findByIdAndConversation_Id(repliedMessageId, scope.scopeId())
+                : messageRepository.findByIdAndBooking_Id(repliedMessageId, scope.booking().getId());
+        return parent.map(BookingMessage::getId)
                 .orElseThrow(() -> new ResourceNotFoundException("message not found"));
     }
 
@@ -875,11 +1020,11 @@ public class BookingChatService {
                 .build();
     }
 
-    private ChatAttachmentView attachmentOf(Long bookingId, BookingChatUpload upload, boolean unavailable) {
+    private ChatAttachmentView attachmentOf(ChatScope scope, BookingChatUpload upload, boolean unavailable) {
         return ChatAttachmentView.builder()
                 .uploadId(upload.getPublicId())
                 .kind(upload.getKind())
-                .url(fileUrl(bookingId, upload.getPublicId()))
+                .url(uploadUrl(scope, upload.getPublicId()))
                 .fileName(upload.getFileName())
                 .sizeBytes(upload.getSizeBytes())
                 .durationMs(upload.getDurationMs())
@@ -893,6 +1038,30 @@ public class BookingChatService {
 
     private static String fileUrl(Long bookingId, String uploadId) {
         return "/api/v1/booking/bookings/" + bookingId + "/uploads/" + uploadId + "/file";
+    }
+
+    private static String attachmentUrl(BookingMessage row) {
+        if (row.getUploadId() == null) {
+            return null;
+        }
+        if (row.getBooking() != null && row.getBooking().getId() != null) {
+            return fileUrl(row.getBooking().getId(), row.getUploadId());
+        }
+        BranchDirectConversation conversation = row.getConversation();
+        Long branchId = conversation == null || conversation.getBranch() == null
+                ? null
+                : conversation.getBranch().getId();
+        if (branchId == null) {
+            return null;
+        }
+        return "/api/v1/booking/branches/" + branchId + "/direct/uploads/" + row.getUploadId() + "/file";
+    }
+
+    private static String uploadUrl(ChatScope scope, String uploadId) {
+        if (scope.direct()) {
+            return "/api/v1/booking/branches/" + scope.branchId() + "/direct/uploads/" + uploadId + "/file";
+        }
+        return fileUrl(scope.booking().getId(), uploadId);
     }
 
     private static boolean looksLikeImageName(String fileName) {
@@ -945,6 +1114,306 @@ public class BookingChatService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public ChatMessagesPage ownerDirectMessages(Long customerUserId, Long branchId, String cursor, Integer limit) {
+        loadActiveBranch(branchId);
+        return conversationRepository.findByBranch_IdAndCustomerUserId(branchId, customerUserId)
+                .map(row -> pageOf(directScope(row), cursor, limit))
+                .orElseGet(this::emptyDirectPage);
+    }
+
+    @Transactional
+    public ChatMessageView ownerDirectSend(Long customerUserId, Long branchId, ChatSendRequest request) {
+        return send(directScope(openConversation(customerUserId, branchId)), "customer", customerUserId, request);
+    }
+
+    public SseEmitter ownerDirectLive(Long customerUserId, Long branchId) {
+        Long id = transactionTemplate.execute(status -> {
+            BranchDirectConversation conversation = openConversation(customerUserId, branchId);
+            markPeerDelivered(directScope(conversation), "customer");
+            return conversation.getId();
+        });
+        return chatLiveService.listenDirect(id, "customer");
+    }
+
+    @Transactional
+    public void ownerDirectRead(Long customerUserId, Long branchId, ChatReadRequest request) {
+        markSeen(directScope(requireOwnedConversation(customerUserId, branchId)), "customer", request);
+    }
+
+    @Transactional
+    public void ownerDirectTyping(Long customerUserId, Long branchId, ChatTypingRequest request) {
+        BranchDirectConversation conversation = openConversation(customerUserId, branchId);
+        boolean typing = request != null && Boolean.TRUE.equals(request.getIsTyping());
+        chatLiveService.publishDirectTyping(conversation.getId(), String.valueOf(customerUserId), "customer", typing);
+    }
+
+    @Transactional
+    public ChatAttachmentView ownerDirectUpload(
+            Long customerUserId, Long branchId, MultipartFile file, String kind, String clientMessageId,
+            String fileName, Integer width, Integer height) {
+        return storeUpload(
+                directScope(openConversation(customerUserId, branchId)),
+                "customer", customerUserId, file, kind, clientMessageId, fileName, width, height);
+    }
+
+    @Transactional
+    public ChatAttachmentView ownerDirectAudio(Long customerUserId, Long branchId, MultipartFile file) {
+        return storeAudio(directScope(openConversation(customerUserId, branchId)), "customer", customerUserId, file);
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> ownerDirectDownload(
+            Long customerUserId, Long branchId, String uploadId, String rangeHeader) {
+        return download(directScope(requireOwnedConversation(customerUserId, branchId)), uploadId, rangeHeader);
+    }
+
+    @Transactional(readOnly = true)
+    public ChatMessagesPage staffDirectMessages(
+            Long userId, boolean mustChangePassword, Long conversationId, String cursor, Integer limit,
+            String acceptLanguage) {
+        return pageOf(directScope(loadStaffConversation(userId, mustChangePassword, conversationId, acceptLanguage)),
+                cursor, limit);
+    }
+
+    @Transactional
+    public ChatMessageView staffDirectSend(
+            Long userId, boolean mustChangePassword, Long conversationId, ChatSendRequest request,
+            String acceptLanguage) {
+        BranchDirectConversation conversation = loadStaffConversation(
+                userId, mustChangePassword, conversationId, acceptLanguage);
+        return send(directScope(conversation), "branch", userId, request);
+    }
+
+    public SseEmitter staffDirectLive(
+            Long userId, boolean mustChangePassword, Long conversationId, String acceptLanguage) {
+        Long id = transactionTemplate.execute(status -> {
+            BranchDirectConversation conversation = loadStaffConversation(
+                    userId, mustChangePassword, conversationId, acceptLanguage);
+            markPeerDelivered(directScope(conversation), "branch");
+            return conversation.getId();
+        });
+        return chatLiveService.listenDirect(id, "branch");
+    }
+
+    @Transactional
+    public void staffDirectRead(
+            Long userId, boolean mustChangePassword, Long conversationId, ChatReadRequest request,
+            String acceptLanguage) {
+        BranchDirectConversation conversation = loadStaffConversation(
+                userId, mustChangePassword, conversationId, acceptLanguage);
+        markSeen(directScope(conversation), "branch", request);
+    }
+
+    @Transactional(readOnly = true)
+    public void staffDirectTyping(
+            Long userId, boolean mustChangePassword, Long conversationId, ChatTypingRequest request,
+            String acceptLanguage) {
+        BranchDirectConversation conversation = loadStaffConversation(
+                userId, mustChangePassword, conversationId, acceptLanguage);
+        boolean typing = request != null && Boolean.TRUE.equals(request.getIsTyping());
+        chatLiveService.publishDirectTyping(conversation.getId(), String.valueOf(userId), "branch", typing);
+    }
+
+    @Transactional
+    public ChatAttachmentView staffDirectUpload(
+            Long userId, boolean mustChangePassword, Long conversationId, MultipartFile file, String kind,
+            String clientMessageId, String fileName, Integer width, Integer height, String acceptLanguage) {
+        BranchDirectConversation conversation = loadStaffConversation(
+                userId, mustChangePassword, conversationId, acceptLanguage);
+        return storeUpload(
+                directScope(conversation), "branch", userId, file, kind, clientMessageId, fileName, width, height);
+    }
+
+    @Transactional
+    public ChatAttachmentView staffDirectAudio(
+            Long userId, boolean mustChangePassword, Long conversationId, MultipartFile file, String acceptLanguage) {
+        BranchDirectConversation conversation = loadStaffConversation(
+                userId, mustChangePassword, conversationId, acceptLanguage);
+        return storeAudio(directScope(conversation), "branch", userId, file);
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> staffDirectDownload(
+            Long userId, boolean mustChangePassword, Long conversationId, String uploadId, String rangeHeader,
+            String acceptLanguage) {
+        BranchDirectConversation conversation = loadStaffConversation(
+                userId, mustChangePassword, conversationId, acceptLanguage);
+        return download(directScope(conversation), uploadId, rangeHeader);
+    }
+
+    private ChatMessagesPage emptyDirectPage() {
+        return ChatMessagesPage.builder()
+                .messages(List.of())
+                .hasMore(false)
+                .conversation(ChatConversationView.builder()
+                        .state("open")
+                        .timeChangeAllowed(false)
+                        .providerTyping(false)
+                        .build())
+                .build();
+    }
+
+    private BranchDirectConversation ensureConversation(Long customerUserId, Long branchId) {
+        return conversationRepository.findByBranch_IdAndCustomerUserId(branchId, customerUserId)
+                .orElseGet(() -> conversationRepository.save(BranchDirectConversation.builder()
+                        .branch(branchRepository.getReferenceById(branchId))
+                        .customerUserId(customerUserId)
+                        .createdAt(OffsetDateTime.now())
+                        .build()));
+    }
+
+    private BranchDirectConversation openConversation(Long customerUserId, Long branchId) {
+        Branch branch = loadActiveBranch(branchId);
+        return conversationRepository.findByBranch_IdAndCustomerUserId(branchId, customerUserId)
+                .orElseGet(() -> conversationRepository.save(BranchDirectConversation.builder()
+                        .branch(branch)
+                        .customerUserId(customerUserId)
+                        .createdAt(OffsetDateTime.now())
+                        .build()));
+    }
+
+    private BranchDirectConversation requireOwnedConversation(Long customerUserId, Long branchId) {
+        loadActiveBranch(branchId);
+        return conversationRepository.findByBranch_IdAndCustomerUserId(branchId, customerUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("conversation not found"));
+    }
+
+    private Branch loadActiveBranch(Long branchId) {
+        if (branchId == null) {
+            throw MissingFieldException.required("branchId");
+        }
+        Branch branch = branchRepository.findById(branchId)
+                .orElseThrow(() -> new ResourceNotFoundException("branch not found"));
+        if (!Boolean.TRUE.equals(branch.getActive())) {
+            throw new ResourceNotFoundException("branch not found");
+        }
+        Partner partner = branch.getPartner();
+        if (partner != null && !Boolean.TRUE.equals(partner.getActive())) {
+            throw new ResourceNotFoundException("branch not found");
+        }
+        return branch;
+    }
+
+    private BranchDirectConversation loadStaffConversation(
+            Long userId, boolean mustChangePassword, Long conversationId, String acceptLanguage) {
+        if (conversationId == null) {
+            throw MissingFieldException.required("conversationId");
+        }
+        BookingStaff staff = bookingStaffAccess.requireStaff(userId, mustChangePassword, acceptLanguage);
+        BranchDirectConversation conversation = conversationRepository.findWithBranch(conversationId)
+                .orElseThrow(() -> new ResourceNotFoundException("conversation not found"));
+        Long branchId = conversation.getBranch() == null ? null : conversation.getBranch().getId();
+        bookingStaffAccess.requireWritableBranch(staff, branchId, acceptLanguage);
+        return conversation;
+    }
+
+    private static ChatScope bookingScope(Booking booking) {
+        return ChatScope.booking(booking);
+    }
+
+    private static ChatScope directScope(BranchDirectConversation conversation) {
+        return ChatScope.direct(conversation);
+    }
+
+    private Optional<BookingMessage> findClientMessage(ChatScope scope, String clientMessageId) {
+        if (scope.direct()) {
+            return messageRepository.findByConversation_IdAndClientMessageId(scope.scopeId(), clientMessageId);
+        }
+        return messageRepository.findByBooking_IdAndClientMessageId(scope.booking().getId(), clientMessageId);
+    }
+
+    private List<BookingMessage> findClientMessages(ChatScope scope, List<String> ids) {
+        if (scope.direct()) {
+            return messageRepository.findByConversation_IdAndClientMessageIdIn(scope.scopeId(), ids);
+        }
+        return messageRepository.findByBooking_IdAndClientMessageIdIn(scope.booking().getId(), ids);
+    }
+
+    private List<BookingMessage> findPending(ChatScope scope, String viewerRole) {
+        if (scope.direct()) {
+            return messageRepository.findByConversation_IdAndFromRoleNotAndDelivery(scope.scopeId(), viewerRole, "sent");
+        }
+        return messageRepository.findByBooking_IdAndFromRoleNotAndDelivery(scope.booking().getId(), viewerRole, "sent");
+    }
+
+    private Optional<BookingChatUpload> findUpload(ChatScope scope, String uploadId) {
+        if (scope.direct()) {
+            return uploadRepository.findByConversation_IdAndPublicId(scope.scopeId(), uploadId);
+        }
+        return uploadRepository.findByBooking_IdAndPublicId(scope.booking().getId(), uploadId);
+    }
+
+    private List<BookingMessage> findLatest(ChatScope scope, PageRequest page) {
+        if (scope.branchId() != null && scope.customerUserId() != null) {
+            return messageRepository.findLatestThread(scope.branchId(), scope.customerUserId(), page);
+        }
+        if (scope.direct()) {
+            return messageRepository.findLatestDirect(scope.scopeId(), page);
+        }
+        return messageRepository.findLatest(scope.booking().getId(), page);
+    }
+
+    private List<BookingMessage> findOlder(ChatScope scope, OffsetDateTime createdAt, Long id, PageRequest page) {
+        if (scope.branchId() != null && scope.customerUserId() != null) {
+            return messageRepository.findOlderThread(scope.branchId(), scope.customerUserId(), createdAt, id, page);
+        }
+        if (scope.direct()) {
+            return messageRepository.findOlderDirect(scope.scopeId(), createdAt, id, page);
+        }
+        return messageRepository.findOlderThan(scope.booking().getId(), createdAt, id, page);
+    }
+
+    private boolean peerOnline(ChatScope scope, String fromRole) {
+        if (scope.direct()) {
+            return chatLiveService.hasDirectPeerListener(scope.scopeId(), fromRole);
+        }
+        return chatLiveService.hasPeerListener(scope.booking().getId(), fromRole);
+    }
+
+    private void publishNew(ChatScope scope, ChatMessageView view) {
+        if (scope.booking() != null && scope.booking().getId() != null) {
+            chatLiveService.publishNewMessageAfterCommit(scope.booking().getId(), view);
+        }
+        Long conversationId = scope.conversation() == null ? null : scope.conversation().getId();
+        if (conversationId == null && scope.branchId() != null && scope.customerUserId() != null) {
+            conversationId = conversationRepository
+                    .findByBranch_IdAndCustomerUserId(scope.branchId(), scope.customerUserId())
+                    .map(BranchDirectConversation::getId)
+                    .orElse(null);
+        }
+        if (conversationId != null) {
+            chatLiveService.publishDirectNewMessageAfterCommit(conversationId, view);
+        }
+    }
+
+    private void publishDelivery(ChatScope scope, String clientMessageId, String serverId, String delivery) {
+        if (scope.direct()) {
+            chatLiveService.publishDirectDelivery(scope.scopeId(), clientMessageId, serverId, delivery);
+            return;
+        }
+        chatLiveService.publishDelivery(scope.booking().getId(), clientMessageId, serverId, delivery);
+    }
+
+    private void publishRead(ChatScope scope, List<String> clientMessageIds) {
+        if (scope.direct()) {
+            chatLiveService.publishDirectRead(scope.scopeId(), clientMessageIds);
+            return;
+        }
+        chatLiveService.publishRead(scope.booking().getId(), clientMessageIds);
+    }
+
+    private void pushOffline(ChatScope scope, String kind, String text) {
+        if (scope.direct()) {
+            Branch branch = scope.conversation().getBranch();
+            String name = branch == null || branch.getName() == null ? "" : branch.getName().trim();
+            bookingPushService.chatNewDirectMessage(
+                    scope.customerUserId(), scope.branchId(), name, scope.scopeId(), kind, text);
+            return;
+        }
+        bookingPushService.chatNewMessage(scope.booking(), kind, text);
+    }
+
     private static String trimToNull(String value) {
         if (value == null) {
             return null;
@@ -954,5 +1423,34 @@ public class BookingChatService {
     }
 
     private record CursorDecoded(OffsetDateTime createdAt, Long id) {
+    }
+
+    private record ChatScope(Booking booking, BranchDirectConversation conversation) {
+        private static ChatScope booking(Booking booking) {
+            return new ChatScope(booking, null);
+        }
+
+        private static ChatScope direct(BranchDirectConversation conversation) {
+            return new ChatScope(null, conversation);
+        }
+
+        private boolean direct() {
+            return conversation != null;
+        }
+
+        private Long scopeId() {
+            return direct() ? conversation.getId() : booking.getId();
+        }
+
+        private Long branchId() {
+            if (direct()) {
+                return conversation.getBranch() == null ? null : conversation.getBranch().getId();
+            }
+            return booking.getBranch() == null ? null : booking.getBranch().getId();
+        }
+
+        private Long customerUserId() {
+            return direct() ? conversation.getCustomerUserId() : booking.getCustomerUserId();
+        }
     }
 }

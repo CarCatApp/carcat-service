@@ -17,6 +17,8 @@ import java.util.List;
 @AllArgsConstructor
 public class StaffChatInboxResponse {
     List<StaffChatThreadView> threads;
+    /** Aynı şubenin rezervasyonsuz konuşmaları. */
+    List<StaffChatThreadView> directThreads;
     /** Head için şube seçici. Diğer rollerde boş veya null. */
     List<StaffChatBranchOption> branches;
 }

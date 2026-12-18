@@ -8,6 +8,7 @@ import com.carland.carland_service.entity.BookingChatUpload;
 import com.carland.carland_service.entity.BookingMessage;
 import com.carland.carland_service.entity.BookingStaff;
 import com.carland.carland_service.entity.Branch;
+import com.carland.carland_service.entity.BranchDirectConversation;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingChatUploadRepository;
 import com.carland.carland_service.repository.BookingMessageRepository;
@@ -44,6 +45,7 @@ class BookingChatServiceTest {
     @Mock BookingChatLiveService chatLiveService;
     @Mock StaffBookingLiveService staffBookingLiveService;
     @Mock com.carland.carland_service.repository.BranchRepository branchRepository;
+    @Mock com.carland.carland_service.repository.BranchDirectConversationRepository conversationRepository;
     @Mock BookingPushService bookingPushService;
     @Mock StaffChatBookingContextLoader chatBookingContextLoader;
     @Mock org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -53,6 +55,8 @@ class BookingChatServiceTest {
     void stubDock() {
         lenient().when(chatBookingContextLoader.snapshot(nullable(Long.class), nullable(Long.class), nullable(Long.class)))
                 .thenReturn(new StaffChatBookingContextLoader.Snapshot(null, 0));
+        lenient().when(conversationRepository.findByBranch_IdAndCustomerUserId(nullable(Long.class), nullable(Long.class)))
+                .thenReturn(Optional.empty());
     }
 
     @Test
@@ -369,6 +373,41 @@ class BookingChatServiceTest {
 
         assertNull(view.getRepliedMessageId());
         assertNull(view.getReplyTo());
+    }
+
+    @Test
+    void ownerDirectSendWritesOnTheConversation() {
+        Branch branch = Branch.builder().id(9L).name("Nizami").active(true).build();
+        when(branchRepository.findById(9L)).thenReturn(Optional.of(branch));
+        when(conversationRepository.findByBranch_IdAndCustomerUserId(9L, 42L)).thenReturn(Optional.empty());
+        when(conversationRepository.save(any(BranchDirectConversation.class))).thenAnswer(inv -> {
+            BranchDirectConversation row = inv.getArgument(0);
+            row.setId(70L);
+            return row;
+        });
+        when(messageRepository.findByConversation_IdAndClientMessageId(70L, "c1")).thenReturn(Optional.empty());
+        when(messageRepository.save(any(BookingMessage.class))).thenAnswer(inv -> {
+            BookingMessage message = inv.getArgument(0);
+            message.setId(100L);
+            return message;
+        });
+
+        var view = service.ownerDirectSend(42L, 9L, ChatSendRequest.builder()
+                .clientMessageId("c1")
+                .kind("text")
+                .text("Salam")
+                .build());
+
+        ArgumentCaptor<BookingMessage> saved = ArgumentCaptor.forClass(BookingMessage.class);
+        verify(messageRepository).save(saved.capture());
+        assertNull(saved.getValue().getBooking());
+        assertEquals(70L, saved.getValue().getConversation().getId());
+        assertEquals("customer", saved.getValue().getFromRole());
+        assertEquals("100", view.getServerId());
+        verify(chatLiveService).publishDirectNewMessageAfterCommit(org.mockito.ArgumentMatchers.eq(70L), any());
+        verify(chatLiveService, never()).publishNewMessageAfterCommit(any(), any());
+        verify(bookingPushService, never()).chatNewMessage(any(), any(), any());
+        verify(bookingPushService, never()).chatNewDirectMessage(any(), any(), any(), any(), any(), any());
     }
 
     @Test

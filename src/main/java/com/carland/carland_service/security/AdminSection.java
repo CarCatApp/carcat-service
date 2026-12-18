@@ -25,6 +25,8 @@ public enum AdminSection {
     BOOKING("booking", "Booking", "/admin/booking-partners", false, "/admin/booking-partners"),
     OPS_BOOKINGS("ops-bookings", "Bookings", "/admin/ops/bookings", false, "/admin/ops/bookings"),
     OPS_CHAT("ops-chat", "Chat", "/admin/ops/chat", false, "/admin/ops/chat"),
+    BRANCH_CHAT_CATALOG("branch-chat-catalog", "Branch chat message catalogs", "/admin/branch-chat-catalog", false,
+            "/admin/branch-chat-catalog"),
     OPS_ARRIVALS("ops-arrivals", "Arrivals", "/admin/ops/arrivals", false, "/admin/ops/arrivals"),
     OPS_SLOTS("ops-slots", "Slots", "/admin/ops/slots", false, "/admin/ops/slots"),
     NOTES("notes", "Notes", "/admin/booking-notes", false, "/admin/booking-notes"),

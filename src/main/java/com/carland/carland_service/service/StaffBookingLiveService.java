@@ -118,6 +118,22 @@ public class StaffBookingLiveService {
         afterCommit(() -> deliverEvent(branchId, "chat", payload));
     }
 
+    /**
+     * tr: Birbaşa konuşma kutusu. bookingId yok; panel bu satırı rezervasyon listesine yazmaz.
+     * en: Direct-thread dock event. No bookingId; the panel does not treat the row as a booking chat.
+     */
+    public void publishDirectChatAfterCommit(Long branchId, Long conversationId, String fromRole) {
+        if (branchId == null || conversationId == null) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("branchId", branchId);
+        payload.put("conversationId", conversationId);
+        payload.put("direct", true);
+        payload.put("fromRole", fromRole == null ? "" : fromRole);
+        afterCommit(() -> deliverEvent(branchId, "chat", payload));
+    }
+
     private static void afterCommit(Runnable send) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

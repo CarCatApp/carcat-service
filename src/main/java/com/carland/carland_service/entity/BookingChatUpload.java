@@ -20,6 +20,7 @@ import java.time.OffsetDateTime;
         name = "booking_chat_uploads",
         indexes = {
                 @Index(name = "idx_chat_uploads_booking", columnList = "booking_id"),
+                @Index(name = "idx_chat_uploads_direct", columnList = "conversation_id"),
                 @Index(name = "uk_chat_uploads_public", columnList = "public_id", unique = true)
         }
 )
@@ -33,12 +34,19 @@ public class BookingChatUpload {
     @Column(name = "public_id", nullable = false, length = 40, unique = true)
     String publicId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "booking_id", nullable = false,
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "booking_id",
             foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     Booking booking;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "conversation_id",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    BranchDirectConversation conversation;
 
     /** image | file | audio */
     @Column(nullable = false, length = 16)

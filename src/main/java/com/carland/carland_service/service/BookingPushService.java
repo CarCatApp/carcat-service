@@ -136,6 +136,26 @@ public class BookingPushService {
         }
     }
 
+    /**
+     * tr: Birbaşa şube mesajı. Bildirim listesine yazılmaz. Android tag {@code d:} + konuşma id.
+     * en: Direct branch message. Not written to the notification list. Android tag is {@code d:} plus the conversation id.
+     */
+    public void chatNewDirectMessage(
+            Long customerUserId, Long branchId, String branchName, Long conversationId, String kind, String text) {
+        if (customerUserId == null || branchId == null || conversationId == null) {
+            return;
+        }
+        String name = branchName == null ? "" : branchName.trim();
+        if (name.isEmpty()) {
+            return;
+        }
+        try {
+            runAfterCommit(() -> deliverDirectChat(customerUserId, branchId, name, conversationId, kind, text));
+        } catch (Exception ex) {
+            log.warn("direct chat push schedule skipped conversationId={}", conversationId);
+        }
+    }
+
     private static boolean hasStart(Booking booking) {
         return booking != null && booking.getRange() != null && booking.getRange().getStart() != null;
     }
@@ -224,6 +244,35 @@ public class BookingPushService {
         } catch (Exception ex) {
             log.warn("chat push failed userId={} bookingId={} error={}",
                     notice.customerUserId(), notice.bookingId(), ex.getClass().getSimpleName());
+        }
+    }
+
+    private void deliverDirectChat(
+            Long customerUserId, Long branchId, String branchName, Long conversationId, String kind, String text) {
+        String lang = "az";
+        try {
+            lang = languageOf(customerUserId);
+        } catch (Exception ex) {
+            log.warn("direct chat language lookup failed userId={} conversationId={} error={}",
+                    customerUserId, conversationId, ex.getClass().getSimpleName());
+        }
+        try {
+            DeviceToken row = deviceTokenRepository.findByUserId(customerUserId);
+            if (row == null || row.getDeviceToken() == null || row.getDeviceToken().isBlank()) {
+                log.info("direct chat push skipped, no device token userId={} conversationId={}",
+                        customerUserId, conversationId);
+                return;
+            }
+            String thread = "d:" + conversationId;
+            Map<String, String> data = new LinkedHashMap<>();
+            data.put("type", TYPE_CHAT_NEW_MESSAGE);
+            data.put("direct", "true");
+            data.put("conversationId", Long.toString(conversationId));
+            data.put("branchId", Long.toString(branchId));
+            pushNotificationService.send(branchName, chatBody(lang, kind, text), row.getDeviceToken().trim(), data, thread);
+        } catch (Exception ex) {
+            log.warn("direct chat push failed userId={} conversationId={} error={}",
+                    customerUserId, conversationId, ex.getClass().getSimpleName());
         }
     }
 
