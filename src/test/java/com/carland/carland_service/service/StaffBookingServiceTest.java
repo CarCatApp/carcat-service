@@ -24,6 +24,7 @@ import com.carland.carland_service.repository.BookingIndividualLineRepository;
 import com.carland.carland_service.repository.BookingInspectionRepository;
 import com.carland.carland_service.repository.BookingItemRepository;
 import com.carland.carland_service.dto.booking.BookingRejectRequest;
+import com.carland.carland_service.dto.request.StaffCompleteRequest;
 import com.carland.carland_service.repository.BookingRepository;
 import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.ColorRepository;
@@ -40,6 +41,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 
@@ -510,6 +512,46 @@ class StaffBookingServiceTest {
         verify(bookingPushService).completed(booking, 69L);
         verify(bookingPushService, never()).accepted(any());
         verify(bookingPushService, never()).rejected(any());
+    }
+
+    @Test
+    void completeRejectsBeforeTheBookingDayAndWritesNothing() {
+        booking.setStatus("confirmed");
+        booking.getBranch().setCompletionMode("detailed");
+        LocalDate day = LocalDate.now(StaffSlotWindows.ZONE).plusDays(1);
+        booking.getRange().getCalendar().setDay(day);
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.complete(9L, false, 1L, new StaffCompleteRequest(), "Asia/Baku", "az"));
+
+        assertEquals("Rezerv " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                + " tarixinə yazılıb. Həmin gün hələ gəlməyib, ona görə xidməti tamamlamaq olmaz.",
+                ex.getMessage());
+        assertEquals("confirmed", booking.getStatus());
+        assertNull(booking.getCompletedTime());
+        verify(bookingCompletionService, never()).write(any(), any(), any(), any());
+        verifyNoInteractions(bookingPushService);
+    }
+
+    @Test
+    void adminCompleteRejectsBeforeTheBookingDay() {
+        booking.setStatus("confirmed");
+        booking.getBranch().setCompletionMode("detailed");
+        LocalDate day = LocalDate.now(StaffSlotWindows.ZONE).plusDays(2);
+        booking.getRange().getCalendar().setDay(day);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.adminComplete(1L, new StaffCompleteRequest(), "Asia/Baku", "en"));
+
+        assertEquals("This booking is scheduled for " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                + ". That day has not arrived yet, so the service cannot be completed.",
+                ex.getMessage());
+        assertEquals("confirmed", booking.getStatus());
+        verify(bookingCompletionService, never()).write(any(), any(), any(), any());
     }
 
     @Test

@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 
 /**
- * tr: Hukuki içerik. Mobilde tek ekran. Terms ve privacy aynı v4.0 belgesini döner (madde 1–12, az/en/ru).
- *     Kaynak: CarCat_Sertler_ve_Mexfilik_AZ_EN_RU_v4.0. Flutter hangi path'i çağırırsa aynı gövde gelir.
- * en: Legal content. One mobile screen. Terms and privacy both return the full v4.0 document (sections 1–12, az/en/ru).
- *     Source: CarCat_Sertler_ve_Mexfilik_AZ_EN_RU_v4.0. Either path returns the same body.
+ * tr: Hukuki içerik. Mobilde tek ekran. Terms ve privacy aynı v4.1 belgesini döner (madde 1–12, az/en/ru).
+ *     Bölüm 2'de lisans №613; başlık tarihi 6 Aralık 2026. Flutter hangi path'i çağırırsa aynı gövde gelir.
+ * en: Legal content. One mobile screen. Terms and privacy both return the full v4.1 document (sections 1–12, az/en/ru).
+ *     Section 2 includes licence No. 613; header date is 6 December 2026. Either path returns the same body.
  */
 @RestController
 @RequestMapping("/legal")
@@ -73,15 +73,15 @@ public class LegalController {
     }
 
     // -------------------------------------------------------------------------
-    // Combined Terms + Privacy v4.0 — AZ / EN / RU
+    // Combined Terms + Privacy v4.1 — AZ / EN / RU
     // Full document, sections 1–12. Both endpoints return the same body.
     // -------------------------------------------------------------------------
 
     private static final String DOCUMENT_JSON_AZ = """
             {
               "metadata": {
-                "lastUpdated": "15 noyabr 2026",
-                "version": "4.0",
+                "lastUpdated": "6 dekabr 2026",
+                "version": "4.1",
                 "language": "az",
                 "company": "\\"CarCat\\" MMC",
                 "companyAz": "\\"CarCat\\" Məhdud Məsuliyyətli Cəmiyyəti",
@@ -94,7 +94,7 @@ public class LegalController {
               },
               "header": {
                 "title": "İstifadə şərtləri və Məxfilik siyasəti",
-                "subtitle": "Son yenilənmə tarixi: 15 noyabr 2026 | Versiya: 4.0 | \\"CarCat\\" MMC"
+                "subtitle": "Son yenilənmə tarixi: 6 dekabr 2026 | Versiya: 4.1"
               },
               "sections": [
                 {
@@ -107,7 +107,7 @@ public class LegalController {
                 {
                   "id": 2,
                   "title": "2. Şirkət haqqında məlumat",
-                  "content": "2.1. Tətbiqin və fərdi məlumatların informasiya sisteminin mülkiyyətçisi və operatoru \\"CarCat\\" MMC-dir:\\n• Hüquqi şəxsin adı: \\"CarCat\\" Məhdud Məsuliyyətli Cəmiyyəti\\n• VÖEN: 1309963601\\n• Dövlət reyestri: \\"Nəqliyyat vasitələrinin servis xidmətlərinin elektron idarə edilməsi sistemi (CarCat MİS)\\" informasiya sistemi Azərbaycan Respublikası Rəqəmsal İnkişaf və Nəqliyyat Nazirliyi yanında Milli Kibertəhlükəsizlik Agentliyi tərəfindən 31 iyul 2026-cı il tarixində İS647005001 nömrəsi ilə Fərdi Məlumatların İnformasiya Sistemlərinin Dövlət Reyestrində qeydiyyata alınmışdır.\\n• Ünvan: Bakı şəhəri, Azərbaycan Respublikası\\n• Elektron poçt: info@carcat.app\\n• Telefon: +994 70 575 75 70\\n• Veb-sayt: https://carcat.app",
+                  "content": "2.1. Tətbiqin və fərdi məlumatların informasiya sisteminin mülkiyyətçisi və operatoru \\"CarCat\\" MMC-dir:\\n• Hüquqi şəxsin adı: \\"CarCat\\" Məhdud Məsuliyyətli Cəmiyyəti\\n• VÖEN: 1309963601\\n• Dövlət reyestri: \\"Nəqliyyat vasitələrinin servis xidmətlərinin elektron idarə edilməsi sistemi (CarCat MİS)\\" informasiya sistemi Azərbaycan Respublikası Rəqəmsal İnkişaf və Nəqliyyat Nazirliyi yanında Milli Kibertəhlükəsizlik Agentliyi tərəfindən 31 iyul 2026-cı il tarixində İS647005001 nömrəsi ilə Fərdi Məlumatların İnformasiya Sistemlərinin Dövlət Reyestrində qeydiyyata alınmışdır.\\n• Lisenziya: \\"CarCat\\" MMC Azərbaycan Respublikasının Rəqəmsal İnkişaf və Nəqliyyat Nazirliyi tərəfindən 23 noyabr 2026-cı il tarixində verilmiş 613 qeydiyyat nömrəli lisenziya əsasında fərdi məlumatların informasiya ehtiyatlarının formalaşdırılması və informasiya sistemlərinin yaradılması, onlara xidmətlərin göstərilməsi fəaliyyətini həyata keçirir.\\n• Ünvan: Bakı şəhəri, Azərbaycan Respublikası\\n• Elektron poçt: info@carcat.app\\n• Telefon: +994 70 575 75 70\\n• Veb-sayt: https://carcat.app",
                   "icon": "business_outlined",
                   "highlighted": false
                 },
@@ -206,8 +206,8 @@ public class LegalController {
     private static final String DOCUMENT_JSON_EN = """
             {
               "metadata": {
-                "lastUpdated": "15 November 2026",
-                "version": "4.0",
+                "lastUpdated": "6 December 2026",
+                "version": "4.1",
                 "language": "en",
                 "company": "\\"CarCat\\" LLC",
                 "companyAz": "\\"CarCat\\" Limited Liability Company",
@@ -220,7 +220,7 @@ public class LegalController {
               },
               "header": {
                 "title": "Terms of use and Privacy policy",
-                "subtitle": "Last updated: 15 November 2026 | Version: 4.0 | \\"CarCat\\" LLC"
+                "subtitle": "Last updated: 6 December 2026 | Version: 4.1"
               },
               "sections": [
                 {
@@ -233,7 +233,7 @@ public class LegalController {
                 {
                   "id": 2,
                   "title": "2. Company information",
-                  "content": "2.1. \\"CarCat\\" LLC is the owner and operator of the Application and of the personal data information system:\\n• Legal name: \\"CarCat\\" Limited Liability Company\\n• Taxpayer ID (VÖEN): 1309963601\\n• State register: The information system \\"Digital Management System for Vehicle Maintenance Services (CarCat MİS)\\" was entered in the State Register of Personal Data Information Systems under No. İS647005001 on 31 July 2026 by the National Cybersecurity Agency under the Ministry of Digital Development and Transport of the Republic of Azerbaijan.\\n• Address: Baku, Republic of Azerbaijan\\n• Email: info@carcat.app\\n• Phone: +994 70 575 75 70\\n• Website: https://carcat.app",
+                  "content": "2.1. \\"CarCat\\" LLC is the owner and operator of the Application and of the personal data information system:\\n• Legal name: \\"CarCat\\" Limited Liability Company\\n• Taxpayer ID (VÖEN): 1309963601\\n• State register: The information system \\"Digital Management System for Vehicle Maintenance Services (CarCat MİS)\\" was entered in the State Register of Personal Data Information Systems under No. İS647005001 on 31 July 2026 by the National Cybersecurity Agency under the Ministry of Digital Development and Transport of the Republic of Azerbaijan.\\n• Licence: \\"CarCat\\" LLC carries out the activity of forming personal data information resources, creating information systems and providing services to them under Licence No. 613 issued on 23 November 2026 by the Ministry of Digital Development and Transport of the Republic of Azerbaijan.\\n• Address: Baku, Republic of Azerbaijan\\n• Email: info@carcat.app\\n• Phone: +994 70 575 75 70\\n• Website: https://carcat.app",
                   "icon": "business_outlined",
                   "highlighted": false
                 },
@@ -332,8 +332,8 @@ public class LegalController {
     private static final String DOCUMENT_JSON_RU = """
             {
               "metadata": {
-                "lastUpdated": "15 ноября 2026 г.",
-                "version": "4.0",
+                "lastUpdated": "6 декабря 2026",
+                "version": "4.1",
                 "language": "ru",
                 "company": "ООО «CarCat»",
                 "companyAz": "Общество с ограниченной ответственностью «CarCat»",
@@ -346,7 +346,7 @@ public class LegalController {
               },
               "header": {
                 "title": "Условия использования и Политика конфиденциальности",
-                "subtitle": "Дата последнего обновления: 15 ноября 2026 г. | Версия: 4.0 | ООО «CarCat»"
+                "subtitle": "Дата последнего обновления: 6 декабря 2026 | Версия: 4.1"
               },
               "sections": [
                 {
@@ -359,7 +359,7 @@ public class LegalController {
                 {
                   "id": 2,
                   "title": "2. Сведения о компании",
-                  "content": "2.1. Собственником и оператором Приложения и информационной системы персональных данных является ООО «CarCat»:\\n• Полное наименование: Общество с ограниченной ответственностью «CarCat»\\n• ИНН (VÖEN): 1309963601\\n• Государственный реестр: информационная система «Система электронного управления сервисным обслуживанием транспортных средств (CarCat MİS)» зарегистрирована Национальным агентством кибербезопасности при Министерстве цифрового развития и транспорта Азербайджанской Республики 31 июля 2026 года в Государственном реестре информационных систем персональных данных под номером İS647005001.\\n• Адрес: г. Баку, Азербайджанская Республика\\n• Электронная почта: info@carcat.app\\n• Телефон: +994 70 575 75 70\\n• Веб-сайт: https://carcat.app",
+                  "content": "2.1. Собственником и оператором Приложения и информационной системы персональных данных является ООО «CarCat»:\\n• Полное наименование: Общество с ограниченной ответственностью «CarCat»\\n• ИНН (VÖEN): 1309963601\\n• Государственный реестр: информационная система «Система электронного управления сервисным обслуживанием транспортных средств (CarCat MİS)» зарегистрирована Национальным агентством кибербезопасности при Министерстве цифрового развития и транспорта Азербайджанской Республики 31 июля 2026 года в Государственном реестре информационных систем персональных данных под номером İS647005001.\\n• Лицензия: ООО «CarCat» осуществляет деятельность по формированию информационных ресурсов персональных данных, созданию информационных систем и оказанию им услуг на основании лицензии с регистрационным № 613, выданной Министерством цифрового развития и транспорта Азербайджанской Республики 23 ноября 2026 года.\\n• Адрес: г. Баку, Азербайджанская Республика\\n• Электронная почта: info@carcat.app\\n• Телефон: +994 70 575 75 70\\n• Веб-сайт: https://carcat.app",
                   "icon": "business_outlined",
                   "highlighted": false
                 },

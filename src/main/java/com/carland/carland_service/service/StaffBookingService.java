@@ -87,6 +87,7 @@ public class StaffBookingService {
     private static final LocalDate DAY_MIN = LocalDate.of(1970, 1, 1);
     private static final LocalDate DAY_MAX = LocalDate.of(9999, 12, 31);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DAY_LABEL = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private static final DateTimeFormatter CREATED = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
     private static final List<String> PENDING_STATUSES = List.of(BookingStatus.PENDING.apiValue());
     private static final List<String> CONFIRMED_STATUSES = List.of(
@@ -429,16 +430,19 @@ public class StaffBookingService {
     }
 
     /**
-     * tr: Təsdiqlənmiş booku completed edir. detailed şöbədə gövdə gəlibsə forma eyni tranzaksiyada
-     *     rəqəmsal tarixçəyə (visits) yazılır. webhook şöbəsində gövdə nəzərə alınmır — xidmət sətirləri webhookdan gəlir.
-     * en: Marks a confirmed booking completed. On a detailed branch a body is written to the digital history
-     *     (visits) in the same transaction. On a webhook branch the body is ignored — lines arrive from the webhook.
+     * tr: Təsdiqlənmiş booku completed edir. Rezerv günü gəlməyibsə rədd edir, tarixçə yazılmır.
+     *     detailed şöbədə gövdə gəlibsə forma eyni tranzaksiyada rəqəmsal tarixçəyə (visits) yazılır.
+     *     webhook şöbəsində gövdə nəzərə alınmır — xidmət sətirləri webhookdan gəlir.
+     * en: Marks a confirmed booking completed. Rejects it when the booking day has not arrived, and writes no history.
+     *     On a detailed branch a body is written to the digital history (visits) in the same transaction.
+     *     On a webhook branch the body is ignored — lines arrive from the webhook.
      */
     @Transactional
     public BookingView complete(Long userId, boolean mustChangePassword, Long bookingId, StaffCompleteRequest request,
                                 String timezone, String acceptLanguage) {
+        Booking booking = requireConfirmed(userId, mustChangePassword, bookingId, acceptLanguage);
+        requireBookingDayArrived(booking, acceptLanguage);
         if (request != null) {
-            Booking booking = requireConfirmed(userId, mustChangePassword, bookingId, acceptLanguage);
             String mode = BranchCompletion.shown(booking.getBranch().getCompletionMode());
             if (BranchCompletion.DETAILED.equals(mode)) {
                 bookingCompletionService.write(booking, request, timezone, acceptLanguage);
@@ -555,6 +559,7 @@ public class StaffBookingService {
     public BookingView adminComplete(Long bookingId, StaffCompleteRequest request, String timezone,
                                      String acceptLanguage) {
         Booking booking = operableConfirmed(bookingId, acceptLanguage);
+        requireBookingDayArrived(booking, acceptLanguage);
         String mode = BranchCompletion.shown(booking.getBranch().getCompletionMode());
         if (BranchCompletion.DETAILED.equals(mode)) {
             bookingCompletionService.write(booking,
@@ -595,6 +600,9 @@ public class StaffBookingService {
             if (!BookingStatus.CONFIRMED.apiValue().equals(current)
                     && !BookingStatus.AUTO_ACCEPTED.apiValue().equals(current)) {
                 throw new ConflictException("booking is not confirmed");
+            }
+            if (BookingStatus.COMPLETED.apiValue().equals(nextStatus)) {
+                requireBookingDayArrived(booking, acceptLanguage);
             }
         } else if (!BookingStatus.PENDING.apiValue().equals(current)) {
             throw new ConflictException("booking is not pending");
@@ -645,6 +653,38 @@ public class StaffBookingService {
             }
         }
         return viewOf(booking, timezone, acceptLanguage);
+    }
+
+    /**
+     * tr: Rezerv günü (Asia/Baku) bu gün və ya keçmişdirsə tamamlama açıqdır. Gələcək gün rədd olunur.
+     * en: Completion is open when the booking day (Asia/Baku) is today or earlier. A future day is rejected.
+     */
+    private static void requireBookingDayArrived(Booking booking, String acceptLanguage) {
+        LocalDate day = bookedDay(booking);
+        if (day == null || !day.isAfter(LocalDate.now(StaffSlotWindows.ZONE))) {
+            return;
+        }
+        throw new ConflictException(dayNotArrived(acceptLanguage, day.format(DAY_LABEL)));
+    }
+
+    private static LocalDate bookedDay(Booking booking) {
+        Range range = booking == null ? null : booking.getRange();
+        Calendar calendar = range == null ? null : range.getCalendar();
+        return calendar == null ? null : calendar.getDay();
+    }
+
+    private static String dayNotArrived(String acceptLanguage, String date) {
+        String lang = BookingMineService.langOf(acceptLanguage);
+        if ("en".equals(lang)) {
+            return "This booking is scheduled for " + date
+                    + ". That day has not arrived yet, so the service cannot be completed.";
+        }
+        if ("ru".equals(lang)) {
+            return "Запись назначена на " + date
+                    + ". Этот день ещё не наступил, поэтому услугу завершить нельзя.";
+        }
+        return "Rezerv " + date
+                + " tarixinə yazılıb. Həmin gün hələ gəlməyib, ona görə xidməti tamamlamaq olmaz.";
     }
 
     private Booking operable(Long bookingId, String acceptLanguage) {
