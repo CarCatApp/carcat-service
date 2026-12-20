@@ -190,6 +190,7 @@ public class BookingStaffApiController {
     public StaffBookingFeedbackPage feedbacks(
             HttpServletRequest request,
             @RequestParam(required = false) Long branchId,
+            @RequestParam(required = false) String branchIds,
             @RequestParam(defaultValue = "1") int page,
             @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
     ) {
@@ -197,6 +198,7 @@ public class BookingStaffApiController {
                 bookingStaffRequestAuth.userId(request),
                 bookingStaffRequestAuth.mustChangePassword(request),
                 branchId,
+                branchIds,
                 page,
                 acceptLanguage);
     }

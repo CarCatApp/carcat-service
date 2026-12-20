@@ -773,11 +773,22 @@ public class StaffBookingService {
     @Transactional(readOnly = true)
     public StaffBookingFeedbackPage feedbackPage(Long userId, boolean mustChangePassword, Long branchId,
                                                  int page, String acceptLanguage) {
+        return feedbackPage(userId, mustChangePassword, branchId, null, page, acceptLanguage);
+    }
+
+    public StaffBookingFeedbackPage feedbackPage(Long userId, boolean mustChangePassword, Long branchId,
+                                                 String branchIds, int page, String acceptLanguage) {
         BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
         Collection<Long> branches = List.of();
         Collection<Long> partners = List.of();
+        List<Long> picked = parseBranchIds(branchIds);
         if (BookingStaffRole.HEAD_ADMIN.name().equals(staff.getRole())) {
-            if (branchId != null) {
+            if (!picked.isEmpty()) {
+                for (Long id : picked) {
+                    bookingStaffAccess.requireWritableBranch(staff, id, acceptLanguage);
+                }
+                branches = picked;
+            } else if (branchId != null) {
                 bookingStaffAccess.requireWritableBranch(staff, branchId, acceptLanguage);
                 branches = List.of(branchId);
             }
@@ -795,6 +806,28 @@ public class StaffBookingService {
             partners = List.of(staff.getPartner().getId());
         }
         return bookingFeedbackService.staffPage(branches, partners, page);
+    }
+
+    private static List<Long> parseBranchIds(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        List<Long> ids = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String text = part.trim();
+            if (text.isEmpty()) {
+                continue;
+            }
+            try {
+                Long id = Long.valueOf(text);
+                if (!ids.contains(id)) {
+                    ids.add(id);
+                }
+            } catch (NumberFormatException ex) {
+                throw new ForbiddenException("branch required");
+            }
+        }
+        return ids;
     }
 
     /**
