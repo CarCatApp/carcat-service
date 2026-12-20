@@ -267,7 +267,8 @@ public class BookingAppointmentService {
         booking.setCancelNote(reason);
         notifyCancelled(booking, status);
         Branch ownerBranch = booking.getBranch();
-        staffBookingLiveService.refreshAfterCommit(ownerBranch == null ? null : ownerBranch.getId());
+        staffBookingLiveService.refreshAfterCommit(
+                ownerBranch == null ? null : ownerBranch.getId(), booking.getId());
         return BookingAppointmentCancelResponse.builder()
                 .bookingId(booking.getId())
                 .ref(booking.getRef())

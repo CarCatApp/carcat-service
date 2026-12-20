@@ -496,7 +496,7 @@ class StaffBookingServiceTest {
 
     @Test
     void completeMarksAConfirmedBooking() {
-        booking.setStatus("confirmed");
+        booking.setStatus("processing");
         when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
         when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
@@ -516,7 +516,7 @@ class StaffBookingServiceTest {
 
     @Test
     void completeRejectsBeforeTheBookingDayAndWritesNothing() {
-        booking.setStatus("confirmed");
+        booking.setStatus("processing");
         booking.getBranch().setCompletionMode("detailed");
         LocalDate day = LocalDate.now(StaffSlotWindows.ZONE).plusDays(1);
         booking.getRange().getCalendar().setDay(day);
@@ -530,7 +530,7 @@ class StaffBookingServiceTest {
         assertEquals("Rezerv " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
                 + " tarixinə yazılıb. Həmin gün hələ gəlməyib, ona görə xidməti tamamlamaq olmaz.",
                 ex.getMessage());
-        assertEquals("confirmed", booking.getStatus());
+        assertEquals("processing", booking.getStatus());
         assertNull(booking.getCompletedTime());
         verify(bookingCompletionService, never()).write(any(), any(), any(), any());
         verifyNoInteractions(bookingPushService);
@@ -538,7 +538,7 @@ class StaffBookingServiceTest {
 
     @Test
     void adminCompleteRejectsBeforeTheBookingDay() {
-        booking.setStatus("confirmed");
+        booking.setStatus("processing");
         booking.getBranch().setCompletionMode("detailed");
         LocalDate day = LocalDate.now(StaffSlotWindows.ZONE).plusDays(2);
         booking.getRange().getCalendar().setDay(day);
@@ -550,7 +550,7 @@ class StaffBookingServiceTest {
         assertEquals("This booking is scheduled for " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
                 + ". That day has not arrived yet, so the service cannot be completed.",
                 ex.getMessage());
-        assertEquals("confirmed", booking.getStatus());
+        assertEquals("processing", booking.getStatus());
         verify(bookingCompletionService, never()).write(any(), any(), any(), any());
     }
 

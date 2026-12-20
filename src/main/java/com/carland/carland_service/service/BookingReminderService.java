@@ -65,7 +65,7 @@ public class BookingReminderService {
 
     private int dispatch(ReminderWindow window, boolean dayBefore) {
         List<Booking> rows = bookingRepository.findReadyForReminder(
-                BookingStatus.occupyingCapacity(), window.fromInclusive(), window.toExclusive());
+                BookingStatus.readyForReminder(), window.fromInclusive(), window.toExclusive());
         int sent = 0;
         for (Booking booking : rows) {
             try {

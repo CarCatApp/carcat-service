@@ -92,6 +92,7 @@ public class StaffBookingService {
     private static final List<String> PENDING_STATUSES = List.of(BookingStatus.PENDING.apiValue());
     private static final List<String> CONFIRMED_STATUSES = List.of(
             BookingStatus.CONFIRMED.apiValue(), BookingStatus.AUTO_ACCEPTED.apiValue());
+    private static final List<String> PROCESSING_STATUSES = List.of(BookingStatus.PROCESSING.apiValue());
     private static final List<String> COMPLETED_STATUSES = List.of(BookingStatus.COMPLETED.apiValue());
     private static final List<String> REJECTED_STATUSES = List.of(
             BookingStatus.REJECTED.apiValue(), BookingStatus.CANCELLED.apiValue(), "canceled",
@@ -100,6 +101,7 @@ public class StaffBookingService {
             BookingStatus.PENDING.apiValue(),
             BookingStatus.CONFIRMED.apiValue(),
             BookingStatus.AUTO_ACCEPTED.apiValue(),
+            BookingStatus.PROCESSING.apiValue(),
             BookingStatus.REJECTED.apiValue(),
             BookingStatus.CANCELLED.apiValue(),
             "canceled",
@@ -190,7 +192,7 @@ public class StaffBookingService {
         boolean newestDay = hiddenList || (!board && newestDayFirst(wanted));
         long[] badges = inboxBadgeCounts(scopeBranch, scopePartner);
         return respond(result.getContent(), safePage, safeSize, timezone, acceptLanguage, newestDay,
-                badges[0], badges[1], badges[2], badges[3],
+                badges[0], badges[1], badges[2], badges[3], badges[4],
                 1);
     }
 
@@ -210,7 +212,7 @@ public class StaffBookingService {
                     phoneNeedle(phone),
                     PageRequest.of(0, HEAD_LOAD)).getContent();
             return respond(hidden, 1, Math.max(hidden.size(), 1), timezone, acceptLanguage, true,
-                    0, 0, 0, 0, 1);
+                    0, 0, 0, 0, 0, 1);
         }
         List<String> statuses = statusesOf(wanted);
         boolean newest = newestDayFirst(wanted);
@@ -226,6 +228,7 @@ public class StaffBookingService {
                 PageRequest.of(0, HEAD_LOAD)).getContent();
         long pending = 0;
         long confirmed = 0;
+        long processing = 0;
         long completed = 0;
         long rejected = 0;
         List<Booking> tab = new ArrayList<>();
@@ -235,6 +238,7 @@ public class StaffBookingService {
             switch (rowStatus) {
                 case "pending" -> pending++;
                 case "confirmed", "auto_accepted", "accepted" -> confirmed++;
+                case "processing" -> processing++;
                 case "completed" -> completed++;
                 case "rejected", "cancelled", "canceled", "no_show" -> rejected++;
                 default -> {
@@ -255,7 +259,7 @@ public class StaffBookingService {
         List<Booking> pageRows = new ArrayList<>(tab.subList(fromIndex, toIndex));
         return respond(pageRows, safePage, wholeList ? Math.max(pageRows.size(), 1) : HEAD_PAGE,
                 timezone, acceptLanguage, newest,
-                pending, confirmed, completed, rejected, totalPages);
+                pending, confirmed, processing, completed, rejected, totalPages);
     }
 
     private static int compareBooking(Booking left, Booking right, boolean newest) {
@@ -305,6 +309,7 @@ public class StaffBookingService {
                 : bookingRepository.countPartnerGroupedByStatus(partnerId, BOARD_STATUSES);
         long pending = 0;
         long confirmed = 0;
+        long processing = 0;
         long completed = 0;
         long rejected = 0;
         for (Object[] row : rows) {
@@ -314,18 +319,20 @@ public class StaffBookingService {
                 pending += count;
             } else if (CONFIRMED_STATUSES.contains(status)) {
                 confirmed += count;
+            } else if (PROCESSING_STATUSES.contains(status)) {
+                processing += count;
             } else if (COMPLETED_STATUSES.contains(status)) {
                 completed += count;
             } else if (REJECTED_STATUSES.contains(status)) {
                 rejected += count;
             }
         }
-        return new long[]{pending, confirmed, completed, rejected};
+        return new long[]{pending, confirmed, processing, completed, rejected};
     }
 
     private BookingInboxResponse respond(List<Booking> rows, int page, int pageSize, String timezone,
                                          String acceptLanguage, boolean newestDay,
-                                         long pending, long confirmed, long completed, long rejected,
+                                         long pending, long confirmed, long processing, long completed, long rejected,
                                          int totalPages) {
         Map<Long, List<String>> keys = keysByBooking(rows);
         Map<Long, List<BookingIndividualLine>> lines = linesByBooking(rows);
@@ -344,7 +351,7 @@ public class StaffBookingService {
                     customerStatuses, customers, cars, colorsById));
         }
         items.sort((left, right) -> byAppointment(left, right, newestDay));
-        long total = pending + confirmed + completed + rejected;
+        long total = pending + confirmed + processing + completed + rejected;
         return BookingInboxResponse.builder()
                 .page(page)
                 .pageSize(pageSize)
@@ -352,6 +359,7 @@ public class StaffBookingService {
                 .totalPages(totalPages)
                 .pending(pending)
                 .confirmed(confirmed)
+                .processing(processing)
                 .completed(completed)
                 .rejected(rejected)
                 .items(items)
@@ -361,6 +369,7 @@ public class StaffBookingService {
     private static List<String> statusesOf(String wanted) {
         return switch (wanted) {
             case "confirmed" -> CONFIRMED_STATUSES;
+            case "processing" -> PROCESSING_STATUSES;
             case "completed" -> COMPLETED_STATUSES;
             case "rejected" -> REJECTED_STATUSES;
             case "all", "board" -> BOARD_STATUSES;
@@ -425,22 +434,52 @@ public class StaffBookingService {
     @Transactional(readOnly = true)
     public StaffCompletionDraftView completionDraft(Long userId, boolean mustChangePassword, Long bookingId,
                                                     String acceptLanguage) {
-        Booking booking = requireConfirmed(userId, mustChangePassword, bookingId, acceptLanguage);
+        Booking booking = requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
         return bookingCompletionService.draft(booking, acceptLanguage);
     }
 
     /**
-     * tr: Təsdiqlənmiş booku completed edir. Rezerv günü gəlməyibsə rədd edir, tarixçə yazılmır.
+     * tr: Xidmətə hazır bronu icra edilir edir. Usta aracı təmirə alanda əl ilə basır.
+     * en: Moves a ready booking to processing. Staff does this by hand when the car enters the workshop.
+     */
+    @Transactional
+    public BookingView startProcessing(Long userId, boolean mustChangePassword, Long bookingId,
+                                       String timezone, String acceptLanguage) {
+        Booking booking = requireReady(userId, mustChangePassword, bookingId, acceptLanguage);
+        booking.setStatus(BookingStatus.PROCESSING.apiValue());
+        bookingRepository.saveAndFlush(booking);
+        staffBookingLiveService.refreshAfterCommit(
+                booking.getBranch() == null ? null : booking.getBranch().getId());
+        return viewOf(booking, timezone, acceptLanguage);
+    }
+
+    /**
+     * tr: İcra edilir bronu yenidən xidmətə hazır edir. Ani bron auto_accepted qalır.
+     * en: Returns a processing booking to ready. An instant booking goes back to auto_accepted.
+     */
+    @Transactional
+    public BookingView returnToReady(Long userId, boolean mustChangePassword, Long bookingId,
+                                     String timezone, String acceptLanguage) {
+        Booking booking = requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
+        booking.setStatus(readyStatus(booking));
+        bookingRepository.saveAndFlush(booking);
+        staffBookingLiveService.refreshAfterCommit(
+                booking.getBranch() == null ? null : booking.getBranch().getId());
+        return viewOf(booking, timezone, acceptLanguage);
+    }
+
+    /**
+     * tr: İcra edilir booku completed edir. Rezerv günü gəlməyibsə rədd edir, tarixçə yazılmır.
      *     detailed şöbədə gövdə gəlibsə forma eyni tranzaksiyada rəqəmsal tarixçəyə (visits) yazılır.
      *     webhook şöbəsində gövdə nəzərə alınmır — xidmət sətirləri webhookdan gəlir.
-     * en: Marks a confirmed booking completed. Rejects it when the booking day has not arrived, and writes no history.
+     * en: Marks a processing booking completed. Rejects it when the booking day has not arrived, and writes no history.
      *     On a detailed branch a body is written to the digital history (visits) in the same transaction.
      *     On a webhook branch the body is ignored — lines arrive from the webhook.
      */
     @Transactional
     public BookingView complete(Long userId, boolean mustChangePassword, Long bookingId, StaffCompleteRequest request,
                                 String timezone, String acceptLanguage) {
-        Booking booking = requireConfirmed(userId, mustChangePassword, bookingId, acceptLanguage);
+        Booking booking = requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
         requireBookingDayArrived(booking, acceptLanguage);
         if (request != null) {
             String mode = BranchCompletion.shown(booking.getBranch().getCompletionMode());
@@ -452,7 +491,7 @@ public class StaffBookingService {
                 null, timezone, acceptLanguage);
     }
 
-    private Booking requireConfirmed(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
+    private Booking requireReady(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
         BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
@@ -463,6 +502,27 @@ public class StaffBookingService {
             throw new ConflictException("booking is not confirmed");
         }
         return booking;
+    }
+
+    private Booking requireProcessing(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
+        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
+        bookingStaffAccess.requireWritableBranch(staff, booking.getBranch().getId(), acceptLanguage);
+        String current = booking.getStatus() == null ? "" : booking.getStatus().toLowerCase();
+        if (!BookingStatus.PROCESSING.apiValue().equals(current)) {
+            throw new ConflictException("booking is not processing");
+        }
+        return booking;
+    }
+
+    private static String readyStatus(Booking booking) {
+        Range range = booking.getRange();
+        String mode = range == null ? null : range.getBookingMode();
+        if (BookingMode.INSTANT.apiValue().equals(mode)) {
+            return BookingStatus.AUTO_ACCEPTED.apiValue();
+        }
+        return BookingStatus.CONFIRMED.apiValue();
     }
 
     /**
@@ -595,14 +655,15 @@ public class StaffBookingService {
             if (!BookingStatus.PENDING.apiValue().equals(current)) {
                 throw new ConflictException("booking is not pending");
             }
-        } else if (BookingStatus.COMPLETED.apiValue().equals(nextStatus)
-                || BookingStatus.NO_SHOW.apiValue().equals(nextStatus)) {
+        } else if (BookingStatus.COMPLETED.apiValue().equals(nextStatus)) {
+            if (!BookingStatus.PROCESSING.apiValue().equals(current)) {
+                throw new ConflictException("booking is not processing");
+            }
+            requireBookingDayArrived(booking, acceptLanguage);
+        } else if (BookingStatus.NO_SHOW.apiValue().equals(nextStatus)) {
             if (!BookingStatus.CONFIRMED.apiValue().equals(current)
                     && !BookingStatus.AUTO_ACCEPTED.apiValue().equals(current)) {
                 throw new ConflictException("booking is not confirmed");
-            }
-            if (BookingStatus.COMPLETED.apiValue().equals(nextStatus)) {
-                requireBookingDayArrived(booking, acceptLanguage);
             }
         } else if (!BookingStatus.PENDING.apiValue().equals(current)) {
             throw new ConflictException("booking is not pending");
@@ -704,9 +765,8 @@ public class StaffBookingService {
     private Booking operableConfirmed(Long bookingId, String acceptLanguage) {
         Booking booking = operable(bookingId, acceptLanguage);
         String current = booking.getStatus() == null ? "" : booking.getStatus().toLowerCase();
-        if (!BookingStatus.CONFIRMED.apiValue().equals(current)
-                && !BookingStatus.AUTO_ACCEPTED.apiValue().equals(current)) {
-            throw new ConflictException("booking is not confirmed");
+        if (!BookingStatus.PROCESSING.apiValue().equals(current)) {
+            throw new ConflictException("booking is not processing");
         }
         return booking;
     }

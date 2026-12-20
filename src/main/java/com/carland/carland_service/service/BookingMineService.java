@@ -346,7 +346,8 @@ public class BookingMineService {
         booking.setCancelNote(note);
         notifyCancelled(booking, status);
         Branch ownerBranch = booking.getBranch();
-        staffBookingLiveService.refreshAfterCommit(ownerBranch == null ? null : ownerBranch.getId());
+        staffBookingLiveService.refreshAfterCommit(
+                ownerBranch == null ? null : ownerBranch.getId(), booking.getId());
         return detail(customerUserId, String.valueOf(booking.getId()), timezoneHeader, acceptLanguage);
     }
 
@@ -565,6 +566,7 @@ public class BookingMineService {
         }
         if (wanted.contains(BookingStatus.CONFIRMED.apiValue())) {
             wanted.add(BookingStatus.AUTO_ACCEPTED.apiValue());
+            wanted.add(BookingStatus.PROCESSING.apiValue());
         }
         return List.copyOf(wanted);
     }

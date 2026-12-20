@@ -42,6 +42,7 @@ public class StaffChatBookingContextLoader {
             BookingStatus.PENDING.apiValue(),
             BookingStatus.CONFIRMED.apiValue(),
             BookingStatus.AUTO_ACCEPTED.apiValue(),
+            BookingStatus.PROCESSING.apiValue(),
             "accepted");
 
     private static final DateTimeFormatter SLOT =

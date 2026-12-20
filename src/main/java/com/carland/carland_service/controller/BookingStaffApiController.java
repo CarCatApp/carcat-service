@@ -220,6 +220,32 @@ public class BookingStaffApiController {
                 acceptLanguage);
     }
 
+    @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/processing")
+    public BookingView startProcessing(
+            HttpServletRequest request,
+            @PathVariable Long bookingId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
+            @RequestHeader(value = "X-Client-Timezone", required = false) String timezone
+    ) {
+        return staffBookingService.startProcessing(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                bookingId, timezone, acceptLanguage);
+    }
+
+    @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/ready")
+    public BookingView returnToReady(
+            HttpServletRequest request,
+            @PathVariable Long bookingId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
+            @RequestHeader(value = "X-Client-Timezone", required = false) String timezone
+    ) {
+        return staffBookingService.returnToReady(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                bookingId, timezone, acceptLanguage);
+    }
+
     @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/complete")
     public BookingView complete(
             HttpServletRequest request,

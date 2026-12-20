@@ -228,6 +228,7 @@ class BookingMineServiceTest {
         assertTrue(captor.getValue().contains("pending"));
         assertTrue(captor.getValue().contains("confirmed"));
         assertTrue(captor.getValue().contains("auto_accepted"));
+        assertTrue(captor.getValue().contains("processing"));
     }
 
     @Test
@@ -526,7 +527,7 @@ class BookingMineServiceTest {
         assertEquals("Mən ləğv etdim", out.getCanceledReason().getTitle().get("az"));
         assertEquals(1, out.getCanceledReason().getTitle().size());
         assertEquals("Plan dəyişdi", out.getCanceledReason().getNote());
-        verify(staffBookingLiveService).refreshAfterCommit(7L);
+        verify(staffBookingLiveService).refreshAfterCommit(7L, booking.getId());
         verify(bookingPushService).cancelled(booking, "auto_accepted");
     }
 

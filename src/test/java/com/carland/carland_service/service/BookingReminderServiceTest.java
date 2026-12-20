@@ -51,7 +51,7 @@ class BookingReminderServiceTest {
         ArgumentCaptor<OffsetDateTime> from = ArgumentCaptor.forClass(OffsetDateTime.class);
         ArgumentCaptor<OffsetDateTime> to = ArgumentCaptor.forClass(OffsetDateTime.class);
         verify(bookingRepository, times(2)).findReadyForReminder(
-                eq(BookingStatus.occupyingCapacity()), from.capture(), to.capture());
+                eq(BookingStatus.readyForReminder()), from.capture(), to.capture());
         assertEquals(OffsetDateTime.parse("2026-10-31T07:55:00Z"), from.getAllValues().get(0));
         assertEquals(OffsetDateTime.parse("2026-10-31T08:05:00Z"), to.getAllValues().get(0));
         assertEquals(OffsetDateTime.parse("2026-10-30T10:55:00Z"), from.getAllValues().get(1));

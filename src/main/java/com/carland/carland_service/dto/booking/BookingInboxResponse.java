@@ -18,6 +18,7 @@ public class BookingInboxResponse {
     int totalPages;
     long pending;
     long confirmed;
+    long processing;
     long completed;
     long rejected;
     List<BookingView> items;

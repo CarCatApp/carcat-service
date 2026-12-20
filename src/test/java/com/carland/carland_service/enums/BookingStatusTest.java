@@ -2,6 +2,8 @@ package com.carland.carland_service.enums;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,7 +18,9 @@ class BookingStatusTest {
     void occupyingIncludesAutoAcceptedAndStaffConfirmed() {
         assertTrue(BookingStatus.occupyingCapacity().contains("confirmed"));
         assertTrue(BookingStatus.occupyingCapacity().contains("auto_accepted"));
-        assertEquals(2, BookingStatus.occupyingCapacity().size());
+        assertTrue(BookingStatus.occupyingCapacity().contains("processing"));
+        assertEquals(3, BookingStatus.occupyingCapacity().size());
+        assertEquals(List.of("confirmed", "auto_accepted"), BookingStatus.readyForReminder());
     }
 
     @Test

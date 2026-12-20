@@ -27,7 +27,7 @@ public final class AdminOpsFilters {
     private static final List<String> CONFIRMED = List.of("confirmed", "auto_accepted", "accepted");
     private static final List<String> REJECTED = List.of("rejected", "canceled", "cancelled", "no_show");
     private static final List<String> BOARD = List.of(
-            "pending", "confirmed", "auto_accepted", "accepted",
+            "pending", "confirmed", "auto_accepted", "accepted", "processing",
             "rejected", "canceled", "cancelled", "completed", "no_show");
 
     private AdminOpsFilters() {
@@ -61,7 +61,7 @@ public final class AdminOpsFilters {
         }
         String key = raw.trim().toLowerCase(Locale.ROOT);
         return switch (key) {
-            case "pending", "confirmed", "completed", "rejected", "hidden", "all" -> key;
+            case "pending", "confirmed", "processing", "completed", "rejected", "hidden", "all" -> key;
             default -> "pending";
         };
     }
@@ -74,6 +74,7 @@ public final class AdminOpsFilters {
         return switch (statusKey) {
             case "confirmed" -> CONFIRMED;
             case "rejected" -> REJECTED;
+            case "processing" -> List.of("processing");
             case "completed" -> List.of("completed");
             case "all", "hidden" -> BOARD;
             default -> List.of("pending");

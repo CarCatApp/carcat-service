@@ -12,6 +12,8 @@ public enum BookingStatus {
     CONFIRMED,
     /** Instant slot: no staff click; auto-accepted on create. */
     AUTO_ACCEPTED,
+    /** Car is in the workshop. Staff starts this by hand. */
+    PROCESSING,
     REJECTED,
     CANCELLED,
     COMPLETED,
@@ -24,6 +26,11 @@ public enum BookingStatus {
 
     /** Accepted bookings occupy a place. Pending requests do not. */
     public static List<String> occupyingCapacity() {
+        return List.of(CONFIRMED.apiValue(), AUTO_ACCEPTED.apiValue(), PROCESSING.apiValue());
+    }
+
+    /** Ready bookings that still get an arrival reminder. A car already in the workshop does not. */
+    public static List<String> readyForReminder() {
         return List.of(CONFIRMED.apiValue(), AUTO_ACCEPTED.apiValue());
     }
 
@@ -32,7 +39,7 @@ public enum BookingStatus {
      * en: The same car cannot take this range again. Reject, cancel, completed and no-show release it.
      */
     public static List<String> holdingCarOnRange() {
-        return List.of(PENDING.apiValue(), CONFIRMED.apiValue(), AUTO_ACCEPTED.apiValue());
+        return List.of(PENDING.apiValue(), CONFIRMED.apiValue(), AUTO_ACCEPTED.apiValue(), PROCESSING.apiValue());
     }
 
     /**

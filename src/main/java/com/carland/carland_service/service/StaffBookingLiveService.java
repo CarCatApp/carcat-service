@@ -74,6 +74,7 @@ public class StaffBookingLiveService {
         afterCommit(() -> {
             bookingCreatedMailService.send(arrival);
             deliver(arrival);
+            deliverRefresh(arrival.getBranchId(), null);
         });
     }
 
@@ -82,10 +83,18 @@ public class StaffBookingLiveService {
      * en: Silent refresh for open panels after a cancel. No card and no sound.
      */
     public void refreshAfterCommit(Long branchId) {
+        refreshAfterCommit(branchId, null);
+    }
+
+    /**
+     * tr: İptal veya gizleme sonrası açık panele yenileme. bookingId varsa kart ve zil o rezervasyonda kapanır.
+     * en: Refresh for open panels after a cancel or hide. A bookingId closes that reservation card and ring.
+     */
+    public void refreshAfterCommit(Long branchId, Long bookingId) {
         if (branchId == null) {
             return;
         }
-        afterCommit(() -> deliverRefresh(branchId));
+        afterCommit(() -> deliverRefresh(branchId, bookingId));
     }
 
     /**
@@ -170,10 +179,6 @@ public class StaffBookingLiveService {
     }
 
     private void deliver(StaffBookingArrival arrival) {
-        List<SseEmitter> emitters = open.get(arrival.getBranchId());
-        if (emitters == null || emitters.isEmpty()) {
-            return;
-        }
         String json;
         try {
             json = objectMapper.writeValueAsString(arrival);
@@ -181,18 +186,33 @@ public class StaffBookingLiveService {
             log.warn("BOOKING_LIVE_SKIP | {}", ex.getMessage());
             return;
         }
-        for (SseEmitter emitter : emitters) {
+        List<SseEmitter> emitters = open.get(arrival.getBranchId());
+        if (emitters != null) {
+            for (SseEmitter emitter : emitters) {
+                try {
+                    emitter.send(SseEmitter.event().name("arrival").data(json));
+                    push(emitter);
+                } catch (Exception ex) {
+                    remove(arrival.getBranchId(), emitter);
+                }
+            }
+        }
+        for (SseEmitter emitter : headOpen) {
             try {
                 emitter.send(SseEmitter.event().name("arrival").data(json));
                 push(emitter);
             } catch (Exception ex) {
-                remove(arrival.getBranchId(), emitter);
+                headOpen.remove(emitter);
             }
         }
     }
 
-    private void deliverRefresh(Long branchId) {
-        deliverEvent(branchId, "refresh", Map.of());
+    private void deliverRefresh(Long branchId, Long bookingId) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (bookingId != null) {
+            payload.put("bookingId", bookingId);
+        }
+        deliverEvent(branchId, "refresh", payload);
     }
 
     private void deliverEvent(Long branchId, String name, Map<String, Object> payload) {

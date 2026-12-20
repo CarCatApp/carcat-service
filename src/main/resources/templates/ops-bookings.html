@@ -33,6 +33,7 @@
       <select id="status" name="status">
         <option value="pending" th:selected="${filterStatus == 'pending'}">Gözləyən</option>
         <option value="confirmed" th:selected="${filterStatus == 'confirmed'}">Təsdiq</option>
+        <option value="processing" th:selected="${filterStatus == 'processing'}">İcra edilir</option>
         <option value="completed" th:selected="${filterStatus == 'completed'}">Tamamlanan</option>
         <option value="rejected" th:selected="${filterStatus == 'rejected'}">Rədd / ləğv</option>
         <option value="hidden" th:selected="${filterStatus == 'hidden'}">Gizli</option>

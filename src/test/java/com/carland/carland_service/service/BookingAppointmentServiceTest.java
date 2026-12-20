@@ -216,7 +216,7 @@ class BookingAppointmentServiceTest {
         assertEquals("cancelled", booking.getStatus());
         assertEquals("plan dəyişdi", booking.getCancelNote());
         assertEquals(BookingAppointmentService.CUSTOMER_REASON, booking.getCancelReasonCode());
-        verify(live).refreshAfterCommit(7L);
+        verify(live).refreshAfterCommit(7L, 12L);
         verify(bookingPushService).cancelled(booking, "auto_accepted");
     }
 
