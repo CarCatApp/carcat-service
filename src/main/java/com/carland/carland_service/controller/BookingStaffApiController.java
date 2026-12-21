@@ -1,5 +1,6 @@
 package com.carland.carland_service.controller;
 
+import com.carland.carland_service.dto.booking.BookingHistoryResponse;
 import com.carland.carland_service.dto.booking.BookingInboxResponse;
 import com.carland.carland_service.dto.booking.BookingStaffOrgResponse;
 import com.carland.carland_service.dto.booking.StaffNotesResponse;
@@ -123,6 +124,18 @@ public class BookingStaffApiController {
                 bookingStaffRequestAuth.mustChangePassword(request),
                 status, branchId, page, pageSize, timezone, acceptLanguage,
                 vin, plate, firstName, lastName, phone, dateFrom, dateTo);
+    }
+
+    @GetMapping("/api/v1/booking/staff/bookings/{bookingId}/history")
+    public BookingHistoryResponse history(
+            HttpServletRequest request,
+            @PathVariable Long bookingId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        return staffBookingService.history(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                bookingId, acceptLanguage);
     }
 
     @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/accept")

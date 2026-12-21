@@ -59,6 +59,7 @@ public class BookingTimeOfferService {
     private final BookingChatLiveService chatLiveService;
     private final StaffBookingLiveService staffBookingLiveService;
     private final BookingPushService bookingPushService;
+    private final BookingAuditService bookingAuditService;
 
     @Transactional(readOnly = true)
     public TimeOfferOptions options(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
@@ -181,8 +182,13 @@ public class BookingTimeOfferService {
             if (!offerable(booking.getRange(), target, booking)) {
                 throw new ConflictException("slotFull");
             }
+            Range previous = booking.getRange();
             booking.setRange(target);
             bookingRepository.save(booking);
+            bookingAuditService.recordChange(booking, "appointment",
+                    previous == null || previous.getRangeId() == null ? null : String.valueOf(previous.getRangeId()),
+                    target.getRangeId() == null ? null : String.valueOf(target.getRangeId()),
+                    com.carland.carland_service.dto.booking.BookingActor.customer(customerUserId));
         }
         proposal.setStatus(status);
         proposal.setDecidedAt(OffsetDateTime.now());

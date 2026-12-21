@@ -81,6 +81,7 @@ class StaffBookingServiceTest {
     @Mock BookingPaidAmountService bookingPaidAmountService;
     @Mock CommissionCustomerStatusRepository commissionCustomerStatusRepository;
     @Mock BookingFeedbackService bookingFeedbackService;
+    @Mock BookingAuditService bookingAuditService;
 
     StaffBookingService service;
     BookingStaff staff;
@@ -94,7 +95,8 @@ class StaffBookingServiceTest {
                 individualLineRepository, inspectionRepository, rangeRepository, bookingCapacityService,
                 customerRepository, carRepository, colorRepository, bookingStaffNoteService, brandRepository, bookingPushService,
                 bookingCompletionService, staffBookingLiveService, commissionLedgerService,
-                bookingPaidAmountService, commissionCustomerStatusRepository, bookingFeedbackService);
+                bookingPaidAmountService, commissionCustomerStatusRepository, bookingFeedbackService,
+                bookingAuditService);
         Partner hyper = Partner.builder().id(1L).name("Hyper").active(true).build();
         branch = Branch.builder().id(7L).name("Xeqani").active(true).partner(hyper).build();
         staff = BookingStaff.builder()

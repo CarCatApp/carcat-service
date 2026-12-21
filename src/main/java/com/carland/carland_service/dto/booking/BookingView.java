@@ -87,6 +87,14 @@ public class BookingView {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     String rejectedTime;
 
+    /** tr: Randevu başlanğıcı, UTC. / en: Appointment start, UTC. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    String appointmentAt;
+
+    /** tr: Status zaman xətti. Köhnə sətirdə saat yoxdursa at boş qalır. / en: Status timeline. A missing stamp leaves at empty. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    java.util.List<BookingTimelineItem> timeline;
+
     /**
      * tr: Aracın VIN-indəki cari müştəri durumu. new və ya old. Sətir yoxdursa boş.
      * en: Current customer status on the car VIN. new or old. Empty when that row is missing.

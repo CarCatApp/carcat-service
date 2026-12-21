@@ -1,6 +1,7 @@
 package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.StaffBookingArrival;
+import com.carland.carland_service.dto.booking.BookingActor;
 import com.carland.carland_service.dto.booking.BookingQuoteResponse;
 import com.carland.carland_service.dto.booking.BookingServiceLineView;
 import com.carland.carland_service.dto.booking.BookingView;
@@ -87,6 +88,7 @@ public class BookingCreateService {
     private final BookingVehicleSnapshot vehicleSnapshot;
     private final BookingPushService bookingPushService;
     private final CommissionCustomerStatusService commissionCustomerStatusService;
+    private final BookingAuditService bookingAuditService;
 
     @Transactional(readOnly = true)
     public BookingQuoteResponse quote(BookingWriteRequest request) {
@@ -151,6 +153,7 @@ public class BookingCreateService {
             booking.setPriceMax(max + priced.priceMax());
         }
         booking = bookingRepository.save(booking);
+        bookingAuditService.recordCreated(booking, BookingActor.customer(customerUserId));
         if (BookingStatus.AUTO_ACCEPTED.apiValue().equals(status)) {
             booking.stampAccepted(booking.getCreatedAt());
             bookingCapacityService.closePendingWhenFull(prepared.range);
@@ -248,13 +251,17 @@ public class BookingCreateService {
             throw new ConflictException("This car is already booked for this hour.");
         }
         List<String> keys = normalizeKeys(serviceKeys);
+        List<String> oldKeys = bookingItemRepository.findByBooking_IdOrderByIdAsc(booking.getId()).stream()
+                .map(BookingItem::getServiceKey)
+                .filter(key -> key != null && !key.isBlank())
+                .map(String::trim)
+                .toList();
         if (keys.isEmpty()) {
-            keys = bookingItemRepository.findByBooking_IdOrderByIdAsc(booking.getId()).stream()
-                    .map(BookingItem::getServiceKey)
-                    .filter(key -> key != null && !key.isBlank())
-                    .map(String::trim)
-                    .toList();
+            keys = oldKeys;
         }
+        Long oldSlot = booking.getRange().getRangeId();
+        Integer oldMin = booking.getPriceMin();
+        Integer oldMax = booking.getPriceMax();
         Prepared prepared = prepare(BookingWriteRequest.builder()
                 .branchId(booking.getBranch().getId())
                 .slotId(targetSlot)
@@ -263,6 +270,14 @@ public class BookingCreateService {
         booking.setRange(prepared.range);
         booking.setPriceMin(prepared.priceMin);
         booking.setPriceMax(prepared.priceMax);
+        BookingActor actor = BookingActor.customer(booking.getCustomerUserId());
+        bookingAuditService.recordChange(booking, "appointment",
+                oldSlot == null ? null : String.valueOf(oldSlot),
+                prepared.range.getRangeId() == null ? null : String.valueOf(prepared.range.getRangeId()),
+                actor);
+        bookingAuditService.recordChange(booking, "services", String.join(",", oldKeys), String.join(",", keys), actor);
+        bookingAuditService.recordChange(booking, "price", priceText(oldMin, oldMax),
+                priceText(prepared.priceMin, prepared.priceMax), actor);
         bookingItemRepository.deleteByBooking_Id(booking.getId());
         for (Line line : prepared.lines) {
             bookingItemRepository.save(BookingItem.builder()
@@ -594,6 +609,13 @@ public class BookingCreateService {
             }
         }
         return List.copyOf(parts);
+    }
+
+    private static String priceText(Integer min, Integer max) {
+        if (min == null && max == null) {
+            return null;
+        }
+        return String.valueOf(min) + "-" + String.valueOf(max);
     }
 
     private static String personName(Customer customer) {

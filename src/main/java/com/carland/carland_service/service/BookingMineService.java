@@ -1,5 +1,6 @@
 package com.carland.carland_service.service;
 
+import com.carland.carland_service.dto.booking.BookingActor;
 import com.carland.carland_service.dto.booking.BookingCancelRequest;
 import com.carland.carland_service.dto.booking.BookingCancelReasonView;
 import com.carland.carland_service.dto.booking.BookingCancelReasonsResponse;
@@ -100,6 +101,7 @@ public class BookingMineService {
     private final BookingPushService bookingPushService;
     private final BookingMessageRepository bookingMessageRepository;
     private final BookingFeedbackRepository bookingFeedbackRepository;
+    private final BookingAuditService bookingAuditService;
 
     @Transactional(readOnly = true)
     public BookingMineResponse mine(Long customerUserId, String statusCsv, Long carId,
@@ -344,6 +346,8 @@ public class BookingMineService {
         booking.setStatus(BookingStatus.CANCELLED.apiValue());
         booking.setCancelReasonCode(code);
         booking.setCancelNote(note);
+        bookingAuditService.recordStatus(booking, status, booking.getStatus(),
+                BookingActor.customer(customerUserId), note);
         notifyCancelled(booking, status);
         Branch ownerBranch = booking.getBranch();
         staffBookingLiveService.refreshAfterCommit(

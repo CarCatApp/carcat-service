@@ -27,6 +27,7 @@ class BookingCapacityServiceTest {
 
     @Mock BookingRepository bookingRepository;
     @Mock BookingPushService bookingPushService;
+    @Mock BookingAuditService bookingAuditService;
     @InjectMocks BookingCapacityService service;
 
     @Test

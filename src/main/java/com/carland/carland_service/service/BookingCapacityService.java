@@ -25,6 +25,7 @@ public class BookingCapacityService {
 
     private final BookingRepository bookingRepository;
     private final BookingPushService bookingPushService;
+    private final BookingAuditService bookingAuditService;
 
     /**
      * tr: Qəbul sayı yerə çatıbsa yeni qəbul olmaz.
@@ -54,6 +55,8 @@ public class BookingCapacityService {
             row.stampRejected(OffsetDateTime.now());
             row.setCancelReasonCode(PLACES_FULL);
             row.setCancelNote(note("az"));
+            bookingAuditService.recordStatus(row, BookingStatus.PENDING.apiValue(), row.getStatus(),
+                    com.carland.carland_service.dto.booking.BookingActor.system(), row.getCancelNote());
             notifyRejected(row);
         }
     }

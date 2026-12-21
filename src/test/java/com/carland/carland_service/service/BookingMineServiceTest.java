@@ -74,6 +74,7 @@ class BookingMineServiceTest {
     @Mock BookingPushService bookingPushService;
     @Mock BookingMessageRepository bookingMessageRepository;
     @Mock BookingFeedbackRepository bookingFeedbackRepository;
+    @Mock BookingAuditService bookingAuditService;
 
     BookingMineService service;
     Booking booking;
@@ -85,7 +86,8 @@ class BookingMineServiceTest {
                 bookingRepository, bookingItemRepository, bookingSelectedServiceRepository,
                 individualLineRepository, inspectionRepository, carRepository,
                 bookingCreateService, cancelReasonRepository, partnerPhotoRepository, new ObjectMapper(),
-                staffBookingLiveService, bookingPushService, bookingMessageRepository, bookingFeedbackRepository);
+                staffBookingLiveService, bookingPushService, bookingMessageRepository, bookingFeedbackRepository,
+                bookingAuditService);
         lenient().when(bookingFeedbackRepository.findByBookingId(any())).thenReturn(Optional.empty());
         lenient().when(bookingFeedbackRepository.findByBookingIdIn(any())).thenReturn(List.of());
         Partner hyper = Partner.builder().id(1L).name("Hyper").active(true).build();

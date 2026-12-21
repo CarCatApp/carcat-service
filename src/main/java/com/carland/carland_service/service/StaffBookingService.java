@@ -1,6 +1,9 @@
 package com.carland.carland_service.service;
 
+import com.carland.carland_service.dto.booking.BookingActor;
+import com.carland.carland_service.dto.booking.BookingHistoryResponse;
 import com.carland.carland_service.dto.booking.BookingInboxResponse;
+import com.carland.carland_service.dto.booking.BookingTimelineItem;
 import com.carland.carland_service.dto.booking.CarResponseForSlotPanel;
 import com.carland.carland_service.dto.booking.BookingRejectRequest;
 import com.carland.carland_service.dto.booking.BookingServiceLineView;
@@ -127,6 +130,7 @@ public class StaffBookingService {
     private final BookingPaidAmountService bookingPaidAmountService;
     private final CommissionCustomerStatusRepository commissionCustomerStatusRepository;
     private final BookingFeedbackService bookingFeedbackService;
+    private final BookingAuditService bookingAuditService;
 
     @Transactional(readOnly = true)
     public StaffNotesResponse notes(Long userId, boolean mustChangePassword, String kind, String acceptLanguage) {
@@ -344,11 +348,14 @@ public class StaffBookingService {
         String lang = BookingMineService.langOf(acceptLanguage);
         Map<String, Long> brandIds = new HashMap<>();
         Map<Long, Color> colorsById = colorsById(cars.values());
+        Map<Long, List<BookingTimelineItem>> timelines = bookingAuditService.timelines(rows);
         List<BookingView> items = new ArrayList<>();
         for (Booking booking : rows) {
-            items.add(toView(booking, keys.getOrDefault(booking.getId(), List.of()), tz, lang,
+            BookingView view = toView(booking, keys.getOrDefault(booking.getId(), List.of()), tz, lang,
                     lines.getOrDefault(booking.getId(), List.of()), inspections.get(booking.getId()), brandIds,
-                    customerStatuses, customers, cars, colorsById));
+                    customerStatuses, customers, cars, colorsById);
+            attachTimeline(view, booking, timelines.get(booking.getId()));
+            items.add(view);
         }
         items.sort((left, right) -> byAppointment(left, right, newestDay));
         long total = pending + confirmed + processing + completed + rejected;
@@ -445,9 +452,12 @@ public class StaffBookingService {
     @Transactional
     public BookingView startProcessing(Long userId, boolean mustChangePassword, Long bookingId,
                                        String timezone, String acceptLanguage) {
+        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
         Booking booking = requireReady(userId, mustChangePassword, bookingId, acceptLanguage);
+        String from = booking.getStatus();
         booking.setStatus(BookingStatus.PROCESSING.apiValue());
         bookingRepository.saveAndFlush(booking);
+        bookingAuditService.recordStatus(booking, from, booking.getStatus(), actorOf(staff), null);
         staffBookingLiveService.refreshAfterCommit(
                 booking.getBranch() == null ? null : booking.getBranch().getId());
         return viewOf(booking, timezone, acceptLanguage);
@@ -460,9 +470,12 @@ public class StaffBookingService {
     @Transactional
     public BookingView returnToReady(Long userId, boolean mustChangePassword, Long bookingId,
                                      String timezone, String acceptLanguage) {
+        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
         Booking booking = requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
+        String from = booking.getStatus();
         booking.setStatus(readyStatus(booking));
         bookingRepository.saveAndFlush(booking);
+        bookingAuditService.recordStatus(booking, from, booking.getStatus(), actorOf(staff), null);
         staffBookingLiveService.refreshAfterCommit(
                 booking.getBranch() == null ? null : booking.getBranch().getId());
         return viewOf(booking, timezone, acceptLanguage);
@@ -578,8 +591,10 @@ public class StaffBookingService {
         BookingInspection inspection = found == null ? null : found.orElse(null);
         List<Booking> one = List.of(booking);
         Map<Long, Car> cars = carsById(one);
-        return toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
+        BookingView view = toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
                 customerStatusByVin(one), customersByUserId(one), cars, colorsById(cars.values()));
+        attachTimeline(view, booking, bookingAuditService.timeline(booking));
+        return view;
     }
 
     /**
@@ -589,7 +604,7 @@ public class StaffBookingService {
     @Transactional
     public BookingView adminAccept(Long bookingId, String timezone, String acceptLanguage) {
         return transition(operable(bookingId, acceptLanguage), BookingStatus.CONFIRMED.apiValue(),
-                null, timezone, acceptLanguage);
+                null, timezone, acceptLanguage, BookingActor.admin(null));
     }
 
     @Transactional
@@ -598,7 +613,7 @@ public class StaffBookingService {
         BookingStaffNoteService.Applied applied = bookingStaffNoteService.apply(
                 BookingStaffNote.REJECT, request, acceptLanguage);
         return transition(operable(bookingId, acceptLanguage), BookingStatus.REJECTED.apiValue(),
-                applied, timezone, acceptLanguage);
+                applied, timezone, acceptLanguage, BookingActor.admin(null));
     }
 
     @Transactional
@@ -607,7 +622,7 @@ public class StaffBookingService {
         BookingStaffNoteService.Applied applied = bookingStaffNoteService.apply(
                 BookingStaffNote.NO_SHOW, request, acceptLanguage);
         return transition(operable(bookingId, acceptLanguage), BookingStatus.NO_SHOW.apiValue(),
-                applied, timezone, acceptLanguage);
+                applied, timezone, acceptLanguage, BookingActor.admin(null));
     }
 
     @Transactional(readOnly = true)
@@ -625,7 +640,8 @@ public class StaffBookingService {
             bookingCompletionService.write(booking,
                     request == null ? new StaffCompleteRequest() : request, timezone, acceptLanguage);
         }
-        return transition(booking, BookingStatus.COMPLETED.apiValue(), null, timezone, acceptLanguage);
+        return transition(booking, BookingStatus.COMPLETED.apiValue(), null, timezone, acceptLanguage,
+                BookingActor.admin(null));
     }
 
     @Transactional
@@ -644,11 +660,16 @@ public class StaffBookingService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
         bookingStaffAccess.requireWritableBranch(staff, booking.getBranch().getId(), acceptLanguage);
-        return transition(booking, nextStatus, applied, timezone, acceptLanguage);
+        return transition(booking, nextStatus, applied, timezone, acceptLanguage, actorOf(staff));
     }
 
     private BookingView transition(Booking booking, String nextStatus, BookingStaffNoteService.Applied applied,
                                    String timezone, String acceptLanguage) {
+        return transition(booking, nextStatus, applied, timezone, acceptLanguage, BookingActor.system());
+    }
+
+    private BookingView transition(Booking booking, String nextStatus, BookingStaffNoteService.Applied applied,
+                                   String timezone, String acceptLanguage, BookingActor actor) {
         Long bookingId = booking.getId();
         String current = booking.getStatus() == null ? "" : booking.getStatus().toLowerCase();
         if (BookingStatus.REJECTED.apiValue().equals(nextStatus)) {
@@ -713,6 +734,11 @@ public class StaffBookingService {
                 bookingPaidAmountService.syncBooking(booking);
             }
         }
+        String reason = booking.getCancelNote();
+        if (reason == null || reason.isBlank()) {
+            reason = booking.getCancelReasonCode();
+        }
+        bookingAuditService.recordStatus(booking, current, booking.getStatus(), actor, reason);
         return viewOf(booking, timezone, acceptLanguage);
     }
 
@@ -788,8 +814,48 @@ public class StaffBookingService {
         BookingInspection inspection = found == null ? null : found.orElse(null);
         List<Booking> one = List.of(booking);
         Map<Long, Car> cars = carsById(one);
-        return toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
+        BookingView view = toView(booking, keys, tz, lang, lines == null ? List.of() : lines, inspection, new HashMap<>(),
                 customerStatusByVin(one), customersByUserId(one), cars, colorsById(cars.values()));
+        attachTimeline(view, booking, bookingAuditService.timeline(booking));
+        return view;
+    }
+
+    /**
+     * tr: Tooltip və Tarixçə. Şube işçisi öz şöbəsinin rezervasiyasını oxuyur.
+     * en: Tooltip and history. Staff reads a booking on a branch they can open.
+     */
+    @Transactional(readOnly = true)
+    public BookingHistoryResponse history(Long userId, boolean mustChangePassword, Long bookingId,
+                                          String acceptLanguage) {
+        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
+        if (bookingId == null) {
+            throw new ResourceNotFoundException("booking not found");
+        }
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
+        if (booking.getBranch() == null || booking.getBranch().getId() == null) {
+            throw new ResourceNotFoundException("booking not found");
+        }
+        bookingStaffAccess.requireWritableBranch(staff, booking.getBranch().getId(), acceptLanguage);
+        return bookingAuditService.history(booking);
+    }
+
+    private static void attachTimeline(BookingView view, Booking booking, List<BookingTimelineItem> timeline) {
+        if (view == null) {
+            return;
+        }
+        view.setAppointmentAt(BookingAuditService.appointmentStamp(booking));
+        view.setTimeline(timeline == null ? List.of() : timeline);
+    }
+
+    private static BookingActor actorOf(BookingStaff staff) {
+        if (staff == null) {
+            return BookingActor.system();
+        }
+        if (BookingStaffRole.HEAD_ADMIN.name().equals(staff.getRole())) {
+            return BookingActor.admin(staff.getUserId());
+        }
+        return BookingActor.service(staff.getUserId());
     }
 
     /**

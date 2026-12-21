@@ -1,6 +1,7 @@
 package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.StaffBookingArrival;
+import com.carland.carland_service.dto.booking.BookingActor;
 import com.carland.carland_service.dto.booking.BookingAppointmentCancelRequest;
 import com.carland.carland_service.dto.booking.BookingAppointmentCancelResponse;
 import com.carland.carland_service.dto.booking.BookingAppointmentRequest;
@@ -75,6 +76,7 @@ public class BookingAppointmentService {
     private final BookingPercentageSnapshot percentageSnapshot;
     private final BookingVehicleSnapshot vehicleSnapshot;
     private final CommissionCustomerStatusService commissionCustomerStatusService;
+    private final BookingAuditService bookingAuditService;
 
     /**
      * tr: Range kilitlenir, yeri varsa book ve alt satırları yazılır.
@@ -160,6 +162,7 @@ public class BookingAppointmentService {
                 .build();
         vehicleSnapshot.capture(booking, car, lang);
         booking = bookingRepository.save(booking);
+        bookingAuditService.recordCreated(booking, BookingActor.customer(customerUserId));
         commissionCustomerStatusService.schedule(booking.getId());
         percentageSnapshot.snapshotPackage(booking, car);
         if (priced != null) {
@@ -265,6 +268,8 @@ public class BookingAppointmentService {
         booking.setStatus(BookingStatus.CANCELLED.apiValue());
         booking.setCancelReasonCode(CUSTOMER_REASON);
         booking.setCancelNote(reason);
+        bookingAuditService.recordStatus(booking, status, booking.getStatus(),
+                BookingActor.customer(customerUserId), reason);
         notifyCancelled(booking, status);
         Branch ownerBranch = booking.getBranch();
         staffBookingLiveService.refreshAfterCommit(
