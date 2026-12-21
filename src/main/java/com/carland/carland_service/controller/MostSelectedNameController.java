@@ -27,9 +27,9 @@ public class MostSelectedNameController {
     static final String PATH = "/api/v1/public/most-selected-name";
     private static final MediaType TEXT_UTF8 = MediaType.parseMediaType("text/plain;charset=UTF-8");
     private static final Map<String, String> NAMES = Map.of(
-            "az", "Ən çox seçilən",
-            "en", "Most selected",
-            "ru", "Самые выбираемые"
+            "az", "Ən çox tövsiyə olunan",
+            "en", "Most recommended",
+            "ru", "Чаще всего рекомендуют"
     );
 
     @Operation(summary = "Most selected section name",
@@ -48,7 +48,7 @@ public class MostSelectedNameController {
                 .body(text(acceptLanguage));
     }
 
-    static String text(String acceptLanguage) {
+    private static String text(String acceptLanguage) {
         return NAMES.get(AppAnnouncementHeaders.language(acceptLanguage));
     }
 }

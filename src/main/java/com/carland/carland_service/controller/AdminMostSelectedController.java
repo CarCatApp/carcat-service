@@ -40,9 +40,6 @@ public class AdminMostSelectedController {
             return "redirect:" + ADMIN_URL + "/admin/";
         }
         model.addAttribute("branches", adminMostSelectedService.branches());
-        model.addAttribute("nameAz", MostSelectedNameController.text("az"));
-        model.addAttribute("nameEn", MostSelectedNameController.text("en"));
-        model.addAttribute("nameRu", MostSelectedNameController.text("ru"));
         return "most-selected";
     }
 
