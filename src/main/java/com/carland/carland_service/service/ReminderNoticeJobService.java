@@ -10,11 +10,13 @@ import com.carland.carland_service.entity.ReminderNoticeSend;
 import com.carland.carland_service.entity.ReminderNoticeSettings;
 import com.carland.carland_service.reminder.ReminderNoticeAudience;
 import com.carland.carland_service.reminder.ReminderNoticePlan;
+import com.carland.carland_service.reminder.ReminderNoticeText;
 import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.DeviceTokenRepository;
 import com.carland.carland_service.repository.NotificationRepository;
 import com.carland.carland_service.repository.PercentageRepository;
 import com.carland.carland_service.repository.ReminderNoticeSendRepository;
+import com.carland.carland_service.util.PlateNumbers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,9 +33,11 @@ import java.util.Map;
 
 /**
  * tr: Üç xatırlatma. Testdə yalnız user 53, 54, 55, 92, 93. Düymə bağlıdırsa həmin iş susur.
- *     Token yoxdursa push və siyahı yazılmır. Turun sonunda haqqı çatan, tokeni olan və tokensiz sayılır.
+ *     Token yoxdursa push və siyahı yazılmır. CREATED faiz sətirinə baxım push-u getmir.
+ *     Plaka hər push-da düşür. Turun sonunda haqqı çatan, tokeni olan və tokensiz sayılır.
  * en: Three reminders. The test run reaches only users 53, 54, 55, 92 and 93. A closed switch stays silent.
- *     No token means no push and no list row. The run counts who qualified, who has a token, and who does not.
+ *     No token means no push and no list row. A CREATED percentage gets no maintenance push.
+ *     Every push carries the plate. The run counts who qualified, who has a token, and who does not.
  */
 @Slf4j
 @Service
@@ -75,8 +79,8 @@ public class ReminderNoticeJobService {
                     continue;
                 }
                 String lang = language(car.getCustomer());
-                String title = title(settings, ReminderNoticeSend.KIND_MILEAGE, lang);
-                String body = fill(body(settings, ReminderNoticeSend.KIND_MILEAGE, lang), "", carLabel(car));
+                String title = ReminderNoticeText.fill(title(settings, ReminderNoticeSend.KIND_MILEAGE, lang), "", carLabel(car), plateLabel(car));
+                String body = ReminderNoticeText.fillBody(body(settings, ReminderNoticeSend.KIND_MILEAGE, lang), "", carLabel(car), plateLabel(car));
                 Delivery delivery = deliver(car, title, body, DeepLinkContract.TYPE_MILEAGE_UPDATE,
                         DeepLinkContract.SCREEN_MILEAGE_UPDATE, null);
                 if (delivery == Delivery.SENT) {
@@ -138,8 +142,8 @@ public class ReminderNoticeJobService {
     private Delivery sendMaintenance(Hit hit, String kind, ReminderNoticeSettings settings, String type) {
         String lang = language(hit.car().getCustomer());
         String part = partName(hit.percentage(), lang);
-        String title = fill(title(settings, kind, lang), part, carLabel(hit.car()));
-        String body = fill(body(settings, kind, lang), part, carLabel(hit.car()));
+        String title = ReminderNoticeText.fill(title(settings, kind, lang), part, carLabel(hit.car()), plateLabel(hit.car()));
+        String body = ReminderNoticeText.fillBody(body(settings, kind, lang), part, carLabel(hit.car()), plateLabel(hit.car()));
         String item = hit.percentage().getServiceId() == null ? part : Long.toString(hit.percentage().getServiceId());
         Delivery delivery = deliver(hit.car(), title, body, type, DeepLinkContract.SCREEN_CAR_SERVICES, item);
         if (delivery == Delivery.SENT) {
@@ -212,6 +216,9 @@ public class ReminderNoticeJobService {
         for (Percentage percentage : percentageRepository.findActiveByCarIdIn(ids)) {
             Car car = byId.get(percentage.getCarId());
             if (car == null) {
+                continue;
+            }
+            if (!ReminderNoticePlan.maintenanceAllowed(percentage.getStatus())) {
                 continue;
             }
             Integer shown = shown(percentage, car);
@@ -347,14 +354,15 @@ public class ReminderNoticeJobService {
         if (!label.isEmpty()) {
             return label;
         }
-        return car.getPlateNumber() == null ? "" : car.getPlateNumber().trim();
+        return plateLabel(car);
     }
 
-    private static String fill(String template, String part, String car) {
-        if (template == null) {
+    private static String plateLabel(Car car) {
+        String formatted = PlateNumbers.format(car.getPlateNumber());
+        if (formatted == null || formatted.isBlank()) {
             return "";
         }
-        return template.replace("{part}", part).replace("{car}", car);
+        return formatted.trim();
     }
 
     private record Hit(Car car, Percentage percentage, Integer shown, String cycle) {

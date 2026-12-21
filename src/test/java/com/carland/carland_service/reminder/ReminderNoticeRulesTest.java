@@ -37,13 +37,22 @@ class ReminderNoticeRulesTest {
         assertTrue(ex.getMessage().contains("{part}"));
     }
 
+    @Test
+    void acceptsPlatePlaceholder() {
+        ReminderNoticeSettings row = sample();
+        row.setSoonBodyAz("{part} {car} {plate}");
+        row.setDueBodyEn("{car} {plate}");
+        row.setMileageBodyRu("{plate}");
+        ReminderNoticeRules.check(row);
+    }
+
     private static ReminderNoticeSettings sample() {
         return ReminderNoticeSettings.builder()
                 .soonPercent(10)
                 .duePercent(0)
                 .mileageIntervalDays(34)
                 .soonTitleAz("az").soonTitleEn("en").soonTitleRu("ru")
-                .soonBodyAz("{part} {car}").soonBodyEn("{part}").soonBodyRu("ru")
+                .soonBodyAz("{part} {car} {plate}").soonBodyEn("{part}").soonBodyRu("ru")
                 .dueTitleAz("az").dueTitleEn("en").dueTitleRu("ru")
                 .dueBodyAz("az").dueBodyEn("en").dueBodyRu("ru")
                 .mileageTitleAz("az").mileageTitleEn("en").mileageTitleRu("ru")

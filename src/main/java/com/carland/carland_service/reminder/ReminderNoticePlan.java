@@ -1,5 +1,7 @@
 package com.carland.carland_service.reminder;
 
+import com.carland.carland_service.enums.PercentageStatus;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -19,6 +21,14 @@ public final class ReminderNoticePlan {
     }
 
     private ReminderNoticePlan() {
+    }
+
+    /**
+     * tr: Baxım push-u yalnız müştəri və ya partner yazanda. CREATED və boş status getmir.
+     * en: A maintenance push goes only after a customer or partner write. CREATED and a blank status stay silent.
+     */
+    public static boolean maintenanceAllowed(String storedStatus) {
+        return PercentageStatus.fromStored(storedStatus).isManuallySet();
     }
 
     public static Action maintenance(Integer shown, int soonPercent, int duePercent, boolean soonOn, boolean dueOn) {

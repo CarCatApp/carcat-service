@@ -100,7 +100,7 @@
   <div class="page-head">
     <div>
       <h1>Remind notifications</h1>
-      <p class="lead">Cümleler, yüzdeler ve aç/kapa burada durur. Telefonlara henüz gitmez. Öğlenki iş sonra bu satırı okuyacak. Parça adı için {part}, araba için {car} yazın.</p>
+      <p class="lead">Cümleler, yüzdeler ve aç/kapa burada durur. Telefonlara henüz gitmez. Öğlenki iş sonra bu satırı okuyacak. Parça adı için {part}, araba için {car}, plaka için {plate} yazın.</p>
     </div>
   </div>
   <div class="err" id="errBox" hidden></div>
@@ -261,7 +261,7 @@
         <div class="ttl"></div>
         <div class="msg"></div>
       </div>
-      <p class="hint">{part} örnekte Mühərrik yağı, {car} örnekte Kia Rio olur.</p>
+      <p class="hint">{part} örnekte Mühərrik yağı, {car} örnekte Kia Rio, {plate} örnekte 10 BD 311 olur.</p>
     </section>
 
     <div class="save-row">
@@ -295,8 +295,9 @@
 <script>
   const PART = "Mühərrik yağı";
   const CAR = "Kia Rio";
+  const PLATE = "10 BD 311";
   function fill(text) {
-    return String(text || "").replaceAll("{part}", PART).replaceAll("{car}", CAR);
+    return String(text || "").replaceAll("{part}", PART).replaceAll("{car}", CAR).replaceAll("{plate}", PLATE);
   }
   function paint(key) {
     const box = document.querySelector('.lang[data-preview="' + key + '"]');

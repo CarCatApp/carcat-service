@@ -7,8 +7,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * tr: Xatırlatma ayarının yoxlaması. Boş dil yox. Yer tutan yalnız {part} və {car}.
- * en: Checks reminder settings. No empty language. Placeholders are only {part} and {car}.
+ * tr: Xatırlatma ayarının yoxlaması. Boş dil yox. Yer tutan yalnız {part}, {car} və {plate}.
+ * en: Checks reminder settings. No empty language. Placeholders are only {part}, {car} and {plate}.
  */
 public final class ReminderNoticeRules {
 
@@ -16,7 +16,7 @@ public final class ReminderNoticeRules {
     public static final int BODY_MAX = 500;
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^{}]+)}");
-    private static final Set<String> ALLOWED = Set.of("part", "car");
+    private static final Set<String> ALLOWED = Set.of("part", "car", "plate");
 
     private ReminderNoticeRules() {
     }
@@ -64,7 +64,7 @@ public final class ReminderNoticeRules {
         Matcher matcher = PLACEHOLDER.matcher(value);
         while (matcher.find()) {
             if (!ALLOWED.contains(matcher.group(1))) {
-                throw new IllegalArgumentException(label + " yalnız {part} ve {car} kullanabilir.");
+                throw new IllegalArgumentException(label + " yalnız {part}, {car} ve {plate} kullanabilir.");
             }
         }
     }

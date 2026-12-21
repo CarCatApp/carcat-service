@@ -65,6 +65,17 @@ class ReminderNoticePlanTest {
     }
 
     @Test
+    void createdPercentageDoesNotSendMaintenancePush() {
+        assertFalse(ReminderNoticePlan.maintenanceAllowed("CREATED"));
+        assertFalse(ReminderNoticePlan.maintenanceAllowed(null));
+        assertFalse(ReminderNoticePlan.maintenanceAllowed(""));
+        assertFalse(ReminderNoticePlan.maintenanceAllowed("DEACTIVATED"));
+        assertTrue(ReminderNoticePlan.maintenanceAllowed("EDITED_BY_CUSTOMER"));
+        assertTrue(ReminderNoticePlan.maintenanceAllowed("EDITED_BY_PARTNER"));
+        assertTrue(ReminderNoticePlan.maintenanceAllowed("EDITED"));
+    }
+
+    @Test
     void mockNamesMatchTheThreePeople() {
         assertTrue(ReminderNoticeAudience.allowed(53L));
         assertTrue(ReminderNoticeAudience.allowed(54L));
