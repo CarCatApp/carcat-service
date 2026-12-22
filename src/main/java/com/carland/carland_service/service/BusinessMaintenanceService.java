@@ -7,11 +7,14 @@ import com.carland.carland_service.dto.response.CarServicePercentageResponse;
 import com.carland.carland_service.dto.response.PercentageResponse;
 import com.carland.carland_service.entity.BusinessCustomer;
 import com.carland.carland_service.entity.Car;
+import com.carland.carland_service.enums.MessagesLangValues;
+import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.repository.CarRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -28,6 +31,7 @@ public class BusinessMaintenanceService {
     private final CarService carService;
     private final CarRepository carRepository;
     private final RedisCacheService redisCacheService;
+    private final PhotoService photoService;
 
     public BusinessMaintenancePageResponse listAll(String phoneNumber, String businessUserId, String acceptLanguage,
                                                    Integer page, Integer pageSize) {
@@ -68,6 +72,19 @@ public class BusinessMaintenanceService {
                 car, BusinessCustomerResolver.appUserId(car), acceptLanguage, false);
         redisCacheService.evictBusinessCarListAfterCommit(String.valueOf(owner.getId()));
         return response;
+    }
+
+    public ResponseEntity<byte[]> icon(Long serviceId, String phoneNumber, String businessUserId, String acceptLanguage) {
+        businessCustomerResolver.requireOwner(phoneNumber, businessUserId, acceptLanguage);
+        if (serviceId == null) {
+            throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        }
+        return photoService.getPercentagePhoto(serviceId);
+    }
+
+    public ResponseEntity<byte[]> emptyIcon(String phoneNumber, String businessUserId, String acceptLanguage) {
+        businessCustomerResolver.requireOwner(phoneNumber, businessUserId, acceptLanguage);
+        return photoService.getPercentageEmptyPhoto();
     }
 
     public CarServicePercentageResponse edit(Long carId, Long percentageId, BusinessMaintenanceEditRequest request,
