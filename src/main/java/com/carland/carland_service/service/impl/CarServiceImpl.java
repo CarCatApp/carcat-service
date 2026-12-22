@@ -733,6 +733,7 @@ public class CarServiceImpl implements CarService {
         responseList.sort(Comparator
                 .comparingInt(this::remainingServiceScore)
                 .thenComparing(CarServicePercentageResponse::getServiceName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
+        MaintenanceItemVisibility.apply(responseList, car);
         log.info("[hist-debug] percentages done | carId={} itemCount={}", car.getCarId(), responseList.size());
         return PercentageResponse.builder()
                 .carId(car.getCarId())
@@ -841,6 +842,8 @@ public class CarServiceImpl implements CarService {
                 .important(percentage.isImportant())
                 .build();
         log.info("response: {}", response);
+        response.setVisible(MaintenanceItemVisibility.from(response, car.getTimingBeltChoice() != null
+                && !car.getTimingBeltChoice().isBlank()));
         return response;
     }
 
@@ -1237,6 +1240,7 @@ public class CarServiceImpl implements CarService {
                 car.getCarId(), recomputeSavedCount, manualPreservedCount, Thread.currentThread().getName());
 
         redisCacheService.evictCarListAfterCommit(userIdHeader);
+        MaintenanceItemVisibility.apply(responseList, car);
         return PercentageResponse.builder()
                 .carId(car.getCarId())
                 .vin(car.getVin())
@@ -1296,6 +1300,7 @@ public class CarServiceImpl implements CarService {
                             .build()
             );
         }
+        MaintenanceItemVisibility.apply(responseList, car);
         return PercentageResponse.builder()
                 .carId(car.getCarId())
                 .vin(car.getVin())

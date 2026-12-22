@@ -43,4 +43,5 @@ public class CarServicePercentageResponse {
     Boolean editable;
     String servicedStatus;
     boolean important;
+    MaintenanceItemVisibility visible;
 }
