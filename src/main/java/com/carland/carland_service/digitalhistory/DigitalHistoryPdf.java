@@ -209,9 +209,10 @@ public class DigitalHistoryPdf {
             float col = CONTENT_W / 3f;
             vline(LEFT + col, card + 13.8f, card + 63.8f);
             vline(LEFT + col * 2f, card + 13.8f, card + 63.8f);
-            stat(LEFT, card, copy.mileage(), report.mileage(), copy.mileageOn(report.mileageUpdatedOn()));
-            stat(LEFT + col, card, copy.serviceRecords(), Integer.toString(report.serviceCount()), report.period());
-            stat(LEFT + col * 2f, card, copy.centers(), Integer.toString(report.centerCount()), report.centerCities());
+            float statMax = col - 24f;
+            stat(LEFT, card, copy.mileage(), report.mileage(), copy.mileageOn(report.mileageUpdatedOn()), statMax);
+            stat(LEFT + col, card, copy.serviceRecords(), Integer.toString(report.serviceCount()), report.period(), statMax);
+            stat(LEFT + col * 2f, card, copy.centers(), Integer.toString(report.centerCount()), report.centerCities(), statMax);
 
             text(copy.technical(), bold, 11f, LEFT, 362.9f + shift, INK_R, INK_G, INK_B);
             specs(shift);
@@ -239,9 +240,22 @@ public class DigitalHistoryPdf {
             raw(value, bold, size, textX, baseline, INK_R, INK_G, INK_B);
         }
 
-        private void stat(float x, float card, String label, String value, String sub) throws IOException {
+        private void stat(float x, float card, String label, String value, String sub, float maxW) throws IOException {
             text(label, regular, 8.5f, x + 14.8f, card + 15f, MUTED_R, MUTED_G, MUTED_B);
-            text(blank(value) ? "—" : value, bold, 18f, x + 14.8f, card + 30.1f, INK_R, INK_G, INK_B);
+            String shown = blank(value) ? "—" : value;
+            String[] parts = splitKmMile(shown);
+            if (!parts[1].isEmpty() && width(shown, bold, 18f) > maxW) {
+                float kmSize = fitSize(parts[0], bold, 14f, maxW);
+                float mileSize = fitSize(parts[1], bold, 12f, maxW);
+                text(parts[0], bold, kmSize, x + 14.8f, card + 28f, INK_R, INK_G, INK_B);
+                text(parts[1], bold, mileSize, x + 14.8f, card + 43f, INK_R, INK_G, INK_B);
+                if (!blank(sub)) {
+                    text(sub, regular, 8.5f, x + 14.8f, card + 58f, MUTED_R, MUTED_G, MUTED_B);
+                }
+                return;
+            }
+            float size = fitSize(shown, bold, 18f, maxW);
+            text(shown, bold, size, x + 14.8f, card + 30.1f, INK_R, INK_G, INK_B);
             if (!blank(sub)) {
                 text(sub, regular, 8.5f, x + 14.8f, card + 54.1f, MUTED_R, MUTED_G, MUTED_B);
             }
@@ -363,14 +377,17 @@ public class DigitalHistoryPdf {
             int index = 0;
             boolean first = true;
             while (first || index < rows.size()) {
+                float chunkHeaderH = first && !blank(visit.mileage())
+                        ? Math.max(headerH, 48f)
+                        : headerH;
                 float room = FLOW_LIMIT - top;
-                float need = headerH + foot + (rows.isEmpty() ? 0 : 22f);
+                float need = chunkHeaderH + foot + (rows.isEmpty() ? 0 : 22f);
                 if (room < need && top > FLOW_TOP + 8f) {
                     open(true);
                     room = FLOW_LIMIT - top;
                 }
                 int take = 0;
-                float used = headerH;
+                float used = chunkHeaderH;
                 while (index + take < rows.size()) {
                     float rowH = rowHeight(rows.get(index + take));
                     if (used + rowH + foot > room && take > 0) {
@@ -382,7 +399,7 @@ public class DigitalHistoryPdf {
                         break;
                     }
                 }
-                float height = headerH + foot;
+                float height = chunkHeaderH + foot;
                 for (int i = 0; i < take; i++) {
                     height += rowHeight(rows.get(index + i));
                 }
@@ -399,7 +416,7 @@ public class DigitalHistoryPdf {
                     text(line, bold, 11f, textX, lineTop, INK_R, INK_G, INK_B);
                     lineTop += 15f;
                 }
-                lineTop = cardTop + headerH;
+                lineTop = cardTop + chunkHeaderH;
                 for (int i = 0; i < take; i++) {
                     Row row = rows.get(index + i);
                     float rowH = rowHeight(row);
@@ -429,11 +446,22 @@ public class DigitalHistoryPdf {
                 if (first) {
                     String km = blank(visit.mileage()) ? "" : visitMileageLabel(visit.mileage());
                     String date = blank(visit.date()) ? "" : visit.date();
-                    if (!km.isEmpty()) {
-                        text(km, bold, 11f, 132f - width(km, bold, 11f), cardTop + 8f, INK_R, INK_G, INK_B);
+                    String[] parts = splitKmMile(km);
+                    float railRight = 132f;
+                    float railMax = railRight - LEFT;
+                    if (!parts[0].isEmpty()) {
+                        float kmSize = fitSize(parts[0], bold, 10f, railMax);
+                        text(parts[0], bold, kmSize, railRight - width(parts[0], bold, kmSize), cardTop + 6f,
+                                INK_R, INK_G, INK_B);
+                    }
+                    if (!parts[1].isEmpty()) {
+                        float mileSize = fitSize(parts[1], bold, 9f, railMax);
+                        text(parts[1], bold, mileSize, railRight - width(parts[1], bold, mileSize), cardTop + 18f,
+                                INK_R, INK_G, INK_B);
                     }
                     if (!date.isEmpty()) {
-                        text(date, regular, 7.5f, 132f - width(date, regular, 7.5f), cardTop + 24f,
+                        float dateTop = parts[1].isEmpty() ? 24f : 31f;
+                        text(date, regular, 7.5f, railRight - width(date, regular, 7.5f), cardTop + dateTop,
                                 MUTED_R, MUTED_G, MUTED_B);
                     }
                 }
@@ -1059,6 +1087,17 @@ public class DigitalHistoryPdf {
     private static String number(long value) {
         String raw = DigitalHistoryFormat.km(value);
         return raw.endsWith(" km") ? raw.substring(0, raw.length() - 3) : raw;
+    }
+
+    private static String[] splitKmMile(String label) {
+        if (blank(label)) {
+            return new String[] {"", ""};
+        }
+        int split = label.indexOf('·');
+        if (split < 0) {
+            return new String[] {label.trim(), ""};
+        }
+        return new String[] {label.substring(0, split).trim(), label.substring(split + 1).trim()};
     }
 
     private static String visitMileageLabel(String kmLabel) {
