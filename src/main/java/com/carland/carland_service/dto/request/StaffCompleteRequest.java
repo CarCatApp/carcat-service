@@ -19,8 +19,10 @@ import lombok.NoArgsConstructor;
 public class StaffCompleteRequest {
     /** Visit date. Defaults to today (branch time zone). */
     LocalDate date;
-    /** Car mileage on arrival. Required. */
+    /** Car mileage on arrival in km. Required when {@code mileageMile} is empty. */
     Integer mileage;
+    /** Car mileage on arrival in miles. Required when {@code mileage} is empty. */
+    Integer mileageMile;
     /** Overall discount % applied after line discounts (0–100). */
     BigDecimal discountPercent;
     /** One operator note for the whole visit. */
@@ -47,8 +49,10 @@ public class StaffCompleteRequest {
         String title;
         LocalDate date;
         Integer mileage;
+        Integer mileageMile;
         LocalDate nextDate;
         Integer nextMileage;
+        Integer nextMileageMile;
         /** brand_models id. */
         Long brandModelId;
         /** Free-text product name. Required on non-package lines. Package lines may still use the catalog. */

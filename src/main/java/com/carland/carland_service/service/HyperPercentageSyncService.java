@@ -164,9 +164,12 @@ public class HyperPercentageSyncService {
         reminderNoticeLedger.forgetMaintenance(percentage.getId());
         percentage.setLastServiceDate(null);
         percentage.setLastServiceKm(null);
+        percentage.setLastServiceMile(null);
         percentage.setNextServiceDate(null);
         percentage.setNextServiceKm(null);
+        percentage.setNextServiceMile(null);
         percentage.setRemainingKm(null);
+        percentage.setRemainingMile(null);
         percentage.setRemainingMonths(null);
         percentage.setKmPercentage(null);
         percentage.setMonthPercentage(null);
@@ -473,7 +476,7 @@ public class HyperPercentageSyncService {
             percentage.setLastServiceDate(lastServiceDate);
         }
         if (lastServiceKm != null) {
-            percentage.setLastServiceKm(lastServiceKm);
+            PercentageDistance.lastKm(percentage, lastServiceKm);
         }
 
         Long intervalKm = percentage.getIntervalKm();
@@ -481,7 +484,7 @@ public class HyperPercentageSyncService {
 
         Integer nextServiceKm = resolveNextServiceKm(line.getNextServiceMileage(), lastServiceKm, intervalKm);
         if (nextServiceKm != null) {
-            percentage.setNextServiceKm(nextServiceKm);
+            PercentageDistance.nextKm(percentage, nextServiceKm);
         }
 
         LocalDate nextServiceDate = usableNextDate(line.getNextServiceDate(), lastServiceDate, intervalMonth);
@@ -495,7 +498,7 @@ public class HyperPercentageSyncService {
         if (lastServiceKm != null && nextServiceKm != null && carMileage != null) {
             long totalKm = nextServiceKm - lastServiceKm;
             long remainingKmRaw = nextServiceKm - carMileage;
-            percentage.setRemainingKm((int) Math.max(remainingKmRaw, 0));
+            PercentageDistance.remainingKm(percentage, (int) Math.max(remainingKmRaw, 0));
             if (totalKm > 0) {
                 int kmPct = (int) Math.round((remainingKmRaw * 100.0) / totalKm);
                 percentage.setKmPercentage(Math.max(0, Math.min(100, kmPct)));

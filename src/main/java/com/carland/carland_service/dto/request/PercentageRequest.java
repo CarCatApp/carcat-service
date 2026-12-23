@@ -19,6 +19,8 @@ public class PercentageRequest {
     Long percentageId;
     LocalDate lastServiceDate;
     Integer lastServiceKm;
+    Integer lastServiceMile;
     LocalDate nextServiceDate;
     Integer nextServiceKm;
+    Integer nextServiceMile;
 }

@@ -63,7 +63,7 @@
           <th>Vehicle</th>
           <td th:text="|${car.brand} ${car.model} · ${car.modelYear} · ${car.engineType} · ${car.bodyType}|">—</td>
         </tr>
-        <tr><th>Mileage</th><td th:text="${car.mileage != null ? car.mileage + ' km' : '—'}">—</td></tr>
+        <tr><th>Mileage</th><td th:text="${car.mileage != null ? car.mileage + ' km' + (car.mileageMile != null ? ' · ' + car.mileageMile + ' mi' : '') : '—'}">—</td></tr>
         <tr>
           <th>Customer</th>
           <td th:text="${'#' + (car.customer != null ? car.customer.userId : '—') + ' · ' + (customerPhone != null ? customerPhone : '—')}">—</td>

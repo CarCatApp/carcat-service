@@ -91,6 +91,9 @@ public class Visit {
 
     private Integer lastServiceMileage;
 
+    @Column(name = "last_service_mileage_mile")
+    private Integer lastServiceMileageMile;
+
     private String invoiceNumber;
 
     private String dealer;

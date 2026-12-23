@@ -19,4 +19,6 @@ public class CarVinServiceHistoryResponse {
     private String vin;
     private String source;
     private List<ServiceHistoryItemResponse> items;
+    /** New history JSON sets this. Old cache without it is dropped. */
+    private Boolean distanceUnits;
 }

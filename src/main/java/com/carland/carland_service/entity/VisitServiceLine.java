@@ -57,6 +57,9 @@ public class VisitServiceLine {
 
     private Integer nextServiceMileage;
 
+    @Column(name = "next_service_mileage_mile")
+    private Integer nextServiceMileageMile;
+
     /*
      * tr: Aşağıdakiler yalnız panel ("Xidməti tamamla") satırlarında dolar. costAmount = xidmət + məhsul (endirimsiz).
      * en: Fields below are filled only for panel ("Complete service") lines. costAmount = service + product (pre-discount).
@@ -79,6 +82,9 @@ public class VisitServiceLine {
     /** Mileage when this line was done. Falls back to the visit mileage when null. */
     @Column(name = "done_km")
     private Integer doneKm;
+
+    @Column(name = "done_mile")
+    private Integer doneMile;
 
     /** Service (labour) price, AZN, pre-discount. */
     @Column(name = "service_amount", precision = 12, scale = 2)

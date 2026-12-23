@@ -19,6 +19,7 @@ import com.carland.carland_service.hyper.CarByVin;
 import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.VisitRepository;
 import com.carland.carland_service.service.BookingPaidAmountService;
+import com.carland.carland_service.service.DistanceUnits;
 import com.carland.carland_service.service.HyperPercentageSyncService;
 import com.carland.carland_service.service.ServicedBadgeIds;
 import com.carland.carland_service.service.PartnerLookupService;
@@ -192,6 +193,7 @@ public class PartnerServiceVisitIngestServiceImpl implements PartnerServiceVisit
                 .serviceType(item.getType())
                 .lastServiceDate(item.getDate())
                 .lastServiceMileage(item.getMileage())
+                .lastServiceMileageMile(DistanceUnits.kmToMile(item.getMileage()))
                 .dealer(item.getDealer())
                 .branchId(item.getBranchId())
                 .invoiceNumber(item.getInvoiceNumber())

@@ -30,7 +30,9 @@ import com.carland.carland_service.repository.BranchRepository;
 import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.CustomerRepository;
 import com.carland.carland_service.repository.VisitRepository;
+import com.carland.carland_service.service.DistanceUnits;
 import com.carland.carland_service.service.HyperMileageGuard;
+import com.carland.carland_service.service.VisitDistance;
 import com.carland.carland_service.service.HyperPercentageSyncService;
 import com.carland.carland_service.service.ServicedBadgeIds;
 import com.carland.carland_service.service.PartnerLookupService;
@@ -270,6 +272,7 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
                 .source(source)
                 .summary(buildSummary(items))
                 .items(items)
+                .distanceUnits(true)
                 .build();
     }
 
@@ -437,6 +440,9 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
                 .services(mapServiceLines(visit.getServices(), acceptLanguage))
                 .date(visit.getLastServiceDate())
                 .mileage(visit.getLastServiceMileage())
+                .mileageMile(visit.getLastServiceMileageMile() != null
+                        ? visit.getLastServiceMileageMile()
+                        : DistanceUnits.kmToMile(visit.getLastServiceMileage()))
                 .serviceCenterId(partnerId)
                 .serviceCenterName(partnerName)
                 .partner(partnerLookupService.toDataResponse(partnerById.get(partnerId), enumPartner))
@@ -500,9 +506,15 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
                             .cost(toMoney(line.getCostAmount(), line.getCostCurrency()))
                             .nextServiceDate(line.getNextServiceDate())
                             .nextServiceMileage(line.getNextServiceMileage())
+                            .nextServiceMileageMile(line.getNextServiceMileageMile() != null
+                                    ? line.getNextServiceMileageMile()
+                                    : DistanceUnits.kmToMile(line.getNextServiceMileage()))
                             .kind(line.getKind())
                             .doneDate(line.getDoneDate())
                             .doneKm(line.getDoneKm())
+                            .doneMile(line.getDoneMile() != null
+                                    ? line.getDoneMile()
+                                    : DistanceUnits.kmToMile(line.getDoneKm()))
                             .serviceAmount(line.getServiceAmount() == null ? null : toMoney(line.getServiceAmount(), line.getCostCurrency()))
                             .productName(line.getProductName())
                             .productQty(line.getProductQty())
@@ -687,7 +699,7 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
             log.info("Keeping higher visit mileage over Hyper snapshot | recordId={} storedKm={} hyperKm={}",
                     item.getRecordId(), keptMileage, incomingMileage);
         }
-        visit.setLastServiceMileage(keptMileage);
+        VisitDistance.visitKm(visit, keptMileage);
         visit.setInvoiceNumber(item.getInvoiceNumber());
         visit.setDealer(item.getDealer());
         if (item.getBranchId() != null) {
@@ -769,6 +781,7 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
                 .serviceType(item.getServiceType())
                 .lastServiceDate(item.getLastServiceDate())
                 .lastServiceMileage(item.getLastServiceMileage())
+                .lastServiceMileageMile(DistanceUnits.kmToMile(item.getLastServiceMileage()))
                 .invoiceNumber(item.getInvoiceNumber())
                 .dealer(item.getDealer())
                 .branchId(item.getBranchId())
@@ -809,6 +822,7 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
                 .costCurrency(line.getCost() != null ? line.getCost().getCurrency() : null)
                 .nextServiceDate(line.getNextServiceDate())
                 .nextServiceMileage(line.getNextServiceMileage())
+                .nextServiceMileageMile(DistanceUnits.kmToMile(line.getNextServiceMileage()))
                 .build();
     }
 

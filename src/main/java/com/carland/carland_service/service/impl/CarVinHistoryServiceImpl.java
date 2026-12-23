@@ -26,6 +26,7 @@ import com.carland.carland_service.repository.ServiceHistoryPartRepository;
 import com.carland.carland_service.repository.ServiceHistoryRepository;
 import com.carland.carland_service.service.PartnerLookupService;
 import com.carland.carland_service.service.CarVinHistoryService;
+import com.carland.carland_service.service.DistanceUnits;
 import com.carland.carland_service.service.RedisCacheService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -147,6 +148,7 @@ public class CarVinHistoryServiceImpl implements CarVinHistoryService {
                 .vin(vin)
                 .source(source)
                 .items(rows.stream().map(row -> mapServiceHistory(row, partnerById, acceptLanguage)).toList())
+                .distanceUnits(true)
                 .build();
     }
 
@@ -225,12 +227,14 @@ public class CarVinHistoryServiceImpl implements CarVinHistoryService {
                     .actionType(groups)
                     .doneDate(item.getLastServiceDate())
                     .doneKm(item.getLastServiceMileage())
+                    .doneMile(DistanceUnits.kmToMile(item.getLastServiceMileage()))
                     .serviceCenter(partnerName)
                     .serviceCenterId(HYPER_PARTNER.getId())
                     .serviceAmount(serviceAmount)
                     .dealer(item.getDealer())
                     .nextServiceDate(item.getNextServiceDate())
                     .nextServiceMileage(item.getNextServiceMileage())
+                    .nextServiceMileageMile(DistanceUnits.kmToMile(item.getNextServiceMileage()))
                     .source(HYPERSERVICE_SOURCE)
                     .build();
 
@@ -305,6 +309,7 @@ public class CarVinHistoryServiceImpl implements CarVinHistoryService {
                 .actionType(actionType)
                 .doneDate(history.getDoneDate())
                 .doneKM(history.getDoneKm())
+                .doneMile(history.getDoneMile() != null ? history.getDoneMile() : DistanceUnits.kmToMile(history.getDoneKm()))
                 .serviceCenter(partnerName)
                 .serviceCenterId(partnerId)
                 .partner(partnerLookupService.toDataResponse(partnerById.get(partnerId), enumPartner))
@@ -313,6 +318,9 @@ public class CarVinHistoryServiceImpl implements CarVinHistoryService {
                 .parts(parts)
                 .nextServiceDate(history.getNextServiceDate())
                 .nextServiceMileage(history.getNextServiceMileage())
+                .nextServiceMileageMile(history.getNextServiceMileageMile() != null
+                        ? history.getNextServiceMileageMile()
+                        : DistanceUnits.kmToMile(history.getNextServiceMileage()))
                 .build();
     }
 }

@@ -18,6 +18,7 @@ public class ServiceResponse {
     String serviceName;
     String actionType;
     Long intervalKm;
+    Long intervalMile;
     Integer intervalMonth;
     Double amount;
     String nameAz;//    name_az

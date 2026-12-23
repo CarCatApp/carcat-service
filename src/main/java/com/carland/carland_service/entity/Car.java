@@ -69,6 +69,17 @@ public class Car {
     private String bodyType;
     private Long mileage;
 
+    /** Mile counterpart of {@link #mileage}. Filled on every mileage write. */
+    @Column(name = "mileage_mile")
+    private Long mileageMile;
+
+    /**
+     * tr: Add car ve sonraki müşteri yürüyüş yazımında seçilen birim {@code KM|MILE}.
+     * en: Unit chosen on add car and later customer mileage writes {@code KM|MILE}.
+     */
+    @Column(name = "add_car_mileage_unit", length = 8)
+    private String addCarMileageUnit;
+
     /**
      * tr: Kia çekiş tipi {@code FWD|RWD|AWD}. Null = henüz seçilmedi. Bir kez set; geri alma SQL.
      * en: Kia drive type {@code FWD|RWD|AWD}. Null = not chosen yet. Set once; revert via SQL.

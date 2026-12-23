@@ -22,8 +22,14 @@ public class BusinessMaintenanceEditRequest {
     @Min(0)
     Integer lastServiceKm;
 
+    @Min(0)
+    Integer lastServiceMile;
+
     LocalDate nextServiceDate;
 
     @Min(0)
     Integer nextServiceKm;
+
+    @Min(0)
+    Integer nextServiceMile;
 }

@@ -37,9 +37,11 @@ public class BusinessCarRequest {
     String transmissionType;
     String bodyType;
 
-    @NotNull
     @Min(0)
     Long mileage;
+
+    @Min(0)
+    Long mileageMile;
 
     List<String> vinProvidedFields;
 }

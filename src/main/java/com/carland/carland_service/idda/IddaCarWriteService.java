@@ -24,6 +24,7 @@ import com.carland.carland_service.repository.MaintenanceTemplateRepository;
 import com.carland.carland_service.repository.PercentageRepository;
 import com.carland.carland_service.service.CarIddaColor;
 import com.carland.carland_service.service.CarMileage;
+import com.carland.carland_service.service.DistanceUnits;
 import com.carland.carland_service.service.RedisCacheService;
 import com.carland.carland_service.service.technicalprofile.KiaBrand;
 import com.carland.carland_service.service.technicalprofile.KiaPercentageProfileService;
@@ -70,9 +71,9 @@ public class IddaCarWriteService {
             throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         }
         Customer customer = requireCustomer(phoneNumber, userIdHeader, acceptLanguage);
-        if (carRequest.getMileage() == null || carRequest.getMileage() < 0) {
-            throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
-        }
+        DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         String plateKey = IddaPlateKey.of(carRequest.getPlateNumber());
         if (plateKey.isEmpty()) {
             throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
@@ -95,7 +96,7 @@ public class IddaCarWriteService {
         Car vinCar = findVin(snapshot.getVin());
         orphanOthers(carRepository.findByPlateKey(plateKey), vinCar == null ? null : vinCar.getCarId());
         if (vinCar != null) {
-            claim(vinCar, snapshot, carRequest, customer);
+            claim(vinCar, snapshot, carRequest, customer, acceptLanguage);
             redisCacheService.evictCarListAfterCommit(String.valueOf(customer.getUserId()));
             log.info("IDDA add claimed carId={} vin={}", vinCar.getCarId(), vinCar.getVin());
             return new IddaAddResult(vinCar, false);
@@ -106,7 +107,7 @@ public class IddaCarWriteService {
         return new IddaAddResult(created, true);
     }
 
-    private void claim(Car car, IddaPlateCheck snapshot, CarRequest carRequest, Customer customer) {
+    private void claim(Car car, IddaPlateCheck snapshot, CarRequest carRequest, Customer customer, String acceptLanguage) {
         Customer previous = car.getCustomer();
         if (previous != null && previous.getUserId() != null
                 && !previous.getUserId().equals(customer.getUserId())) {
@@ -120,11 +121,9 @@ public class IddaCarWriteService {
         car.setModel(snapshot.getModel());
         car.setModelYear(snapshot.getModelYear());
         car.setEngineVolume(snapshot.getEngineCapacity());
-        if (carRequest.getMileage() != null) {
-            CarMileage.writtenByCustomer(car, carRequest.getMileage());
-        } else {
-            car.setMileage(null);
-        }
+        CarMileage.writtenByCustomer(car, DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)));
         if (carRequest.getBodyType() != null && !carRequest.getBodyType().isBlank()) {
             car.setBodyType(carRequest.getBodyType().trim());
         }
@@ -157,6 +156,9 @@ public class IddaCarWriteService {
             throw new ResourceNotFoundException(MessagesLangValues.TEMPLATE_NOT_FOUND.getMessageByLang(acceptLanguage));
         }
         LocalDateTime now = LocalDateTime.now();
+        DistanceUnits.Distance distance = DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         Car car = Car.builder()
                 .vin(snapshot.getVin().trim().toUpperCase(Locale.ROOT))
                 .plateNumber(snapshot.getPlateNumber())
@@ -169,8 +171,10 @@ public class IddaCarWriteService {
                 .engineTypeId(engineType.getEngineTypeId())
                 .engineVolume(snapshot.getEngineCapacity())
                 .bodyType(blankToNull(carRequest.getBodyType()))
-                .mileage(carRequest.getMileage())
-                .lastMileageUpdateAt(carRequest.getMileage() == null ? null : LocalDateTime.now(CarMileage.BAKU))
+                .mileage(distance.km())
+                .mileageMile(distance.mile())
+                .addCarMileageUnit(distance.unit().name())
+                .lastMileageUpdateAt(LocalDateTime.now(CarMileage.BAKU))
                 .createdAt(now)
                 .updatedAt(now)
                 .customer(customer)
@@ -191,6 +195,9 @@ public class IddaCarWriteService {
             }
             percentageRepository.save(Percentage.builder()
                     .intervalKm(serviceEntity.getIntervalKm())
+                    .intervalMile(serviceEntity.getIntervalMile() != null
+                            ? serviceEntity.getIntervalMile()
+                            : DistanceUnits.kmToMile(serviceEntity.getIntervalKm()))
                     .intervalMonth(serviceEntity.getIntervalMonth())
                     .serviceName(serviceEntity.getServiceName())
                     .serviceNameAz(serviceEntity.getNameAz())

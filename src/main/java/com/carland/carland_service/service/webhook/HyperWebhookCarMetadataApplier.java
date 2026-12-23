@@ -3,6 +3,7 @@ package com.carland.carland_service.service.webhook;
 import com.carland.carland_service.dto.response.hyper.HyperVehicleByVinResponse;
 import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.repository.CarRepository;
+import com.carland.carland_service.service.CarMileage;
 import com.carland.carland_service.service.technicalprofile.KiaBrand;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -30,7 +31,7 @@ public class HyperWebhookCarMetadataApplier {
         }
         if (hyper.getCurrentMileage() != null) {
             // Müştəri tarixi lastMileageUpdateAt burada dəyişmir.
-            car.setMileage(hyper.getCurrentMileage().longValue());
+            CarMileage.writtenKm(car, hyper.getCurrentMileage().longValue());
             changed = true;
         }
         if (hyper.getBrand() != null && !hyper.getBrand().isBlank()) {

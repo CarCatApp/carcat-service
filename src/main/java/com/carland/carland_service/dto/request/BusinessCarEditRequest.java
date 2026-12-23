@@ -27,4 +27,7 @@ public class BusinessCarEditRequest {
 
     @Min(0)
     Long mileage;
+
+    @Min(0)
+    Long mileageMile;
 }

@@ -17,6 +17,8 @@ import com.carland.carland_service.service.AfterAddCarSyncService;
 import com.carland.carland_service.service.CarAiPhotoGenerateLock;
 import com.carland.carland_service.service.CarIddaColor;
 import com.carland.carland_service.service.CarMileage;
+import com.carland.carland_service.service.DistanceUnits;
+import com.carland.carland_service.service.PercentageDistance;
 import com.carland.carland_service.service.HyperPercentageSyncService;
 import com.carland.carland_service.service.PercentageLifeService;
 import com.carland.carland_service.service.CarService;
@@ -159,6 +161,9 @@ public class CarServiceImpl implements CarService {
                     .plateNumber(carFromDb != null ? PlateNumbers.format(carFromDb.getPlateNumber()) : null)
                     .engineTypeId(carFromDb.getEngineTypeId())
                     .mileage(carFromDb != null ? carFromDb.getMileage() : null)
+                    .mileageMile(carFromDb != null ? carFromDb.getMileageMile() : null)
+                    .addCarMileageUnit(carFromDb != null ? carFromDb.getAddCarMileageUnit() : null)
+                    .distanceUnits(true)
                     .build();
         } else {
 
@@ -297,6 +302,7 @@ public class CarServiceImpl implements CarService {
                         .actionType(record.getActionType())
                         .doneDate(record.getDoneDate())
                         .doneKm(record.getDoneKm())
+                        .doneMile(record.getDoneMile())
                         .build())
                 .toList();
         log.info("responses: {}", responses);
@@ -357,8 +363,11 @@ public class CarServiceImpl implements CarService {
         }
 
 
-        if (carRequest.getMileage() != null) {
-            CarMileage.writtenByCustomer(car, carRequest.getMileage());
+        DistanceUnits.Distance editDistance = DistanceUnits.optionalOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        if (editDistance != null) {
+            CarMileage.writtenByCustomer(car, editDistance);
         }
 
         if (carRequest.getPlateNumber() != null) {
@@ -734,12 +743,9 @@ public class CarServiceImpl implements CarService {
                 .comparingInt(this::remainingServiceScore)
                 .thenComparing(CarServicePercentageResponse::getServiceName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
         MaintenanceItemVisibility.apply(responseList, car);
+        fillPercentageMiles(responseList);
         log.info("[hist-debug] percentages done | carId={} itemCount={}", car.getCarId(), responseList.size());
-        return PercentageResponse.builder()
-                .carId(car.getCarId())
-                .vin(car.getVin())
-                .responseList(responseList)
-                .build();
+        return percentageEnvelope(car, responseList);
     }
 
     /**
@@ -792,11 +798,17 @@ public class CarServiceImpl implements CarService {
             throw new ConflictException(MessagesLangValues.PARTNER_LAST_SERVICE_LOCKED.getMessageByLang(acceptLanguage));
         }
 
-        if (request.getLastServiceKm() != null) {
-            percentage.setLastServiceKm(request.getLastServiceKm());
+        DistanceUnits.Distance lastDistance = DistanceUnits.optionalOne(
+                request.getLastServiceKm(), request.getLastServiceMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        if (lastDistance != null) {
+            PercentageDistance.last(percentage, lastDistance);
         }
-        if (request.getNextServiceKm() != null) {
-            percentage.setNextServiceKm(request.getNextServiceKm());
+        DistanceUnits.Distance nextDistance = DistanceUnits.optionalOne(
+                request.getNextServiceKm(), request.getNextServiceMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        if (nextDistance != null) {
+            PercentageDistance.next(percentage, nextDistance);
         }
         if (request.getLastServiceDate() != null) {
             percentage.setLastServiceDate(request.getLastServiceDate());
@@ -844,6 +856,7 @@ public class CarServiceImpl implements CarService {
         log.info("response: {}", response);
         response.setVisible(MaintenanceItemVisibility.from(response, car.getTimingBeltChoice() != null
                 && !car.getTimingBeltChoice().isBlank()));
+        fillPercentageMiles(response);
         return response;
     }
 
@@ -1001,8 +1014,10 @@ public class CarServiceImpl implements CarService {
                     percentage.setMonthPercentage(monthPercentage);
                 }
                 if (remainingKm != null) {
-                    percentage.setRemainingKm(remainingKm);
+                    PercentageDistance.remainingKm(percentage, remainingKm);
                 }
+                PercentageDistance.lastKm(percentage, lastServiceKm);
+                PercentageDistance.nextKm(percentage, nextServiceKm);
 
                 responseList.add(
                         CarServicePercentageResponse.builder()
@@ -1103,10 +1118,10 @@ public class CarServiceImpl implements CarService {
                 );
 
                 percentage.setLastServiceDate(lastServiceDate);
-                percentage.setLastServiceKm(lastServiceKm);
+                PercentageDistance.lastKm(percentage, lastServiceKm);
                 percentage.setNextServiceDate(nextServiceDate);
-                percentage.setNextServiceKm(nextServiceKm);
-                percentage.setRemainingKm(remainingKm);
+                PercentageDistance.nextKm(percentage, nextServiceKm);
+                PercentageDistance.remainingKm(percentage, remainingKm);
                 if (nextServiceDate != null) {
                     percentage.setRemainingMonths(nextServiceDate);
                 }
@@ -1215,10 +1230,10 @@ public class CarServiceImpl implements CarService {
 
             /* ===== SAVE BACK TO PERCENTAGE ===== */
             percentage.setLastServiceDate(lastServiceDate);
-            percentage.setLastServiceKm(lastServiceKm);
+            PercentageDistance.lastKm(percentage, lastServiceKm);
             percentage.setNextServiceDate(nextServiceDate);
-            percentage.setNextServiceKm(nextServiceKm);
-            percentage.setRemainingKm(remainingKm);
+            PercentageDistance.nextKm(percentage, nextServiceKm);
+            PercentageDistance.remainingKm(percentage, remainingKm);
             percentage.setRemainingMonths(nextServiceDate);
             percentage.setKmPercentage(remainingKmPercentage);
             percentage.setMonthPercentage(remainingMonthPercentage);
@@ -1241,11 +1256,8 @@ public class CarServiceImpl implements CarService {
 
         redisCacheService.evictCarListAfterCommit(userIdHeader);
         MaintenanceItemVisibility.apply(responseList, car);
-        return PercentageResponse.builder()
-                .carId(car.getCarId())
-                .vin(car.getVin())
-                .responseList(responseList)
-                .build();
+        fillPercentageMiles(responseList);
+        return percentageEnvelope(car, responseList);
     }
 
     private PercentageResponse percentageResponseFromStored(
@@ -1301,11 +1313,8 @@ public class CarServiceImpl implements CarService {
             );
         }
         MaintenanceItemVisibility.apply(responseList, car);
-        return PercentageResponse.builder()
-                .carId(car.getCarId())
-                .vin(car.getVin())
-                .responseList(responseList)
-                .build();
+        fillPercentageMiles(responseList);
+        return percentageEnvelope(car, responseList);
     }
 
 
@@ -1414,15 +1423,16 @@ public class CarServiceImpl implements CarService {
                         new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)));
             }
 
-            if (carRequest.getMileage() == null) {
+            DistanceUnits.Distance addDistance = null;
+            try {
+                addDistance = DistanceUnits.requireOne(
+                        carRequest.getMileage(), carRequest.getMileageMile(),
+                        MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+            } catch (MissingFieldException ex) {
                 throwAddCarFailure(logUserId,
-                        "mileage is null",
-                        new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)));
-            }
-            if (carRequest.getMileage() < 0) {
-                throwAddCarFailure(logUserId,
-                        "mileage is negative | mileage=" + carRequest.getMileage(),
-                        new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)));
+                        "mileage missing, both units, or negative | km=" + carRequest.getMileage()
+                                + ", mile=" + carRequest.getMileageMile(),
+                        ex);
             }
 
             Long userId = parseAddCarUserId(userIdHeader, logUserId, acceptLanguage);
@@ -1544,8 +1554,10 @@ public class CarServiceImpl implements CarService {
                     .engineVolume(carRequest.getEngineVolume())
                     .transmissionType(carRequest.getTransmissionType())
                     .bodyType(carRequest.getBodyType())
-                    .mileage(carRequest.getMileage())
-                    .lastMileageUpdateAt(carRequest.getMileage() == null ? null : LocalDateTime.now(CarMileage.BAKU))
+                    .mileage(addDistance.km())
+                    .mileageMile(addDistance.mile())
+                    .addCarMileageUnit(addDistance.unit().name())
+                    .lastMileageUpdateAt(LocalDateTime.now(CarMileage.BAKU))
                     .createdAt(LocalDateTime.now())
                     .updatedAt(LocalDateTime.now())
                     .customer(customer)
@@ -1587,6 +1599,9 @@ public class CarServiceImpl implements CarService {
 
                 percentagesToCreate.add(Percentage.builder()
                         .intervalKm(serviceEntity.getIntervalKm())
+                        .intervalMile(serviceEntity.getIntervalMile() != null
+                                ? serviceEntity.getIntervalMile()
+                                : DistanceUnits.kmToMile(serviceEntity.getIntervalKm()))
                         .intervalMonth(serviceEntity.getIntervalMonth())
                         .serviceName(serviceEntity.getServiceName())
                         .serviceNameAz(serviceEntity.getNameAz())
@@ -1697,11 +1712,10 @@ public class CarServiceImpl implements CarService {
             car.setModelYear(carRequest.getModelYear());
         }
         CarIddaColor.apply(car, carRequest.getColorId(), carRequest.getIddaColor());
-        if (carRequest.getMileage() != null) {
-            CarMileage.writtenByCustomer(car, carRequest.getMileage());
-        } else {
-            car.setMileage(null);
-        }
+        DistanceUnits.Distance reclaimDistance = DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        CarMileage.writtenByCustomer(car, reclaimDistance);
         car.setEngineType(engineType.getEngineType());
         car.setEngineTypeId(engineType.getEngineTypeId());
         if (carRequest.getEngineVolume() != null) {
@@ -1902,10 +1916,13 @@ public class CarServiceImpl implements CarService {
     @Override
     public CarResponse updateMileage(CarRequest carRequest, String phoneNumber, String userIdHeader, String timezone,
                                      String acceptLanguage) {
-        if (carRequest == null || carRequest.getVin() == null || carRequest.getMileage() == null || phoneNumber == null
+        if (carRequest == null || carRequest.getVin() == null || phoneNumber == null
                 || userIdHeader == null) {
             throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         }
+        DistanceUnits.Distance mileageDistance = DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
 
         Long userId = Long.valueOf(userIdHeader);
         Car car;
@@ -1931,9 +1948,9 @@ public class CarServiceImpl implements CarService {
         }
 
         if (customer != null) {
-            CarMileage.writtenByCustomer(car, carRequest.getMileage());
+            CarMileage.writtenByCustomer(car, mileageDistance);
         } else {
-            car.setMileage(carRequest.getMileage());
+            CarMileage.written(car, mileageDistance);
         }
         // tr: UTC. Panel Bakü için +4 ekler. İstemci saati burada ikinci +4 üretiyordu.
         // en: UTC. The admin list adds +4 for Baku. The client zone here produced a second +4.
@@ -1996,7 +2013,8 @@ public class CarServiceImpl implements CarService {
                 .actionType(serviceEntity.getActionType())
                 .serviceId(serviceEntity.getId())
                 .doneDate(request.getDoneDate())
-                .doneKm(request.getDoneKm())
+                .doneKm(recordDoneKm(request, acceptLanguage))
+                .doneMile(recordDoneMile(request, acceptLanguage))
                 .car(car)
                 .build();
         customerServiceRecordRepository.save(record);
@@ -2011,6 +2029,7 @@ public class CarServiceImpl implements CarService {
                 .actionType(record.getActionType())
                 .doneDate(record.getDoneDate())
                 .doneKm(record.getDoneKm())
+                .doneMile(record.getDoneMile())
                 .message(MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage))
                 .build();
     }
@@ -2059,10 +2078,13 @@ public class CarServiceImpl implements CarService {
             log.info("Request done date null deyil ve set olundu");
         }
 
-        if (request.getDoneKm() != null) {
-            record.setDoneKm(request.getDoneKm());
+        DistanceUnits.Distance doneDistance = DistanceUnits.optionalOne(
+                request.getDoneKm(), request.getDoneMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        if (doneDistance != null) {
+            record.setDoneKm(doneDistance.kmInt());
+            record.setDoneMile(doneDistance.mileInt());
             log.info("Request done km null deyil ve set olundu");
-
         }
         record.setServicedStatus(request.getServicedStatus());
         log.info("Request.getServicedStatus budur : {}", request.getServicedStatus());
@@ -2083,6 +2105,7 @@ public class CarServiceImpl implements CarService {
                 .actionType(record.getActionType())
                 .doneDate(record.getDoneDate())
                 .doneKm(record.getDoneKm())
+                .doneMile(record.getDoneMile())
                 .servicedStatus(record.getServicedStatus())
                 .message(MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage))
                 .build();
@@ -2126,6 +2149,7 @@ public class CarServiceImpl implements CarService {
                 .actionType(record.getActionType())
                 .doneDate(record.getDoneDate())
                 .doneKm(record.getDoneKm())
+                .doneMile(record.getDoneMile())
                 .message(MessagesLangValues.SUCCESS.getMessageByLang(acceptLanguage))
                 .build();
     }
@@ -2223,8 +2247,9 @@ public class CarServiceImpl implements CarService {
     }
 
     private static boolean isLastServiceKmChanging(PercentageRequest request, Percentage percentage) {
-        return request.getLastServiceKm() != null
-                && !Objects.equals(request.getLastServiceKm(), percentage.getLastServiceKm());
+        DistanceUnits.Distance last = DistanceUnits.optionalOne(
+                request.getLastServiceKm(), request.getLastServiceMile(), "missing");
+        return last != null && !Objects.equals(last.kmInt(), percentage.getLastServiceKm());
     }
 
     private static boolean isLastServiceDateChanging(PercentageRequest request, Percentage percentage) {
@@ -2337,6 +2362,9 @@ public class CarServiceImpl implements CarService {
                 .engineTypeId(car.getEngineTypeId())
                 .transmissionType(car.getTransmissionType())
                 .mileage(car.getMileage())
+                .mileageMile(car.getMileageMile())
+                .addCarMileageUnit(car.getAddCarMileageUnit())
+                .distanceUnits(true)
                 .updatedAt(car.getUpdatedAt())
                 .createdAt(car.getCreatedAt())  // added getCreatedAt into  response json from entity
                 .bodyType(BodyTypeTranslation.translate(car.getBodyType(), acceptLanguage))
@@ -2618,6 +2646,60 @@ public class CarServiceImpl implements CarService {
         }
     }
 
+    private PercentageResponse percentageEnvelope(Car car, List<CarServicePercentageResponse> responseList) {
+        return PercentageResponse.builder()
+                .carId(car.getCarId())
+                .vin(car.getVin())
+                .mileage(car.getMileage())
+                .mileageMile(car.getMileageMile())
+                .addCarMileageUnit(car.getAddCarMileageUnit())
+                .responseList(responseList)
+                .build();
+    }
+
+    private static void fillPercentageMiles(List<CarServicePercentageResponse> items) {
+        if (items == null) {
+            return;
+        }
+        for (CarServicePercentageResponse item : items) {
+            fillPercentageMiles(item);
+        }
+    }
+
+    private static void fillPercentageMiles(CarServicePercentageResponse item) {
+        if (item == null) {
+            return;
+        }
+        item.setRemainingMile(DistanceUnits.kmToMile(item.getRemainingKm()));
+        if (item.getLastServiceMile() == null) {
+            item.setLastServiceMile(DistanceUnits.kmToMile(item.getLastServiceKm()));
+        }
+        if (item.getNextServiceMile() == null) {
+            item.setNextServiceMile(DistanceUnits.kmToMile(item.getNextServiceKm()));
+        }
+        if (item.getIntervalMile() == null) {
+            item.setIntervalMile(DistanceUnits.kmToMile(item.getIntervalKm()));
+        }
+    }
+
+    private static DistanceUnits.Distance recordDone(RecordRequest request, String acceptLanguage) {
+        if (request == null) {
+            return null;
+        }
+        return DistanceUnits.optionalOne(
+                request.getDoneKm(), request.getDoneMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+    }
+
+    private static Integer recordDoneKm(RecordRequest request, String acceptLanguage) {
+        DistanceUnits.Distance done = recordDone(request, acceptLanguage);
+        return done == null ? null : done.kmInt();
+    }
+
+    private static Integer recordDoneMile(RecordRequest request, String acceptLanguage) {
+        DistanceUnits.Distance done = recordDone(request, acceptLanguage);
+        return done == null ? null : done.mileInt();
+    }
 
 }
 

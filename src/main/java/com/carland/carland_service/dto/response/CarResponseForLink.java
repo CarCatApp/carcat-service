@@ -33,6 +33,8 @@ public class CarResponseForLink {
     private Integer engineVolume;
     private String transmissionType;
     private Long mileage;
+    private Long mileageMile;
+    private String addCarMileageUnit;
     private LocalDateTime updatedAt;
     private String bodyType;
 

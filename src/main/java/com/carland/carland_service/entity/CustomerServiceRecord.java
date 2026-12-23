@@ -28,6 +28,7 @@ public class CustomerServiceRecord {
     String actionType;
     LocalDate doneDate;
     Integer doneKm;
+    Integer doneMile;
     Long serviceId;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "car_id")

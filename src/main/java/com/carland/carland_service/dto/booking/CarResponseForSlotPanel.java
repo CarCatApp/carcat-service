@@ -31,6 +31,7 @@ public class CarResponseForSlotPanel {
     Integer modelYear;
     Integer engineVolume;
     Long mileage;
+    Long mileageMile;
     String color;
 
     /** tr: Görüntü formatı. / en: Display format. */

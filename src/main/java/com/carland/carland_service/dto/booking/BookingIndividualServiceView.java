@@ -31,6 +31,7 @@ public class BookingIndividualServiceView {
     String percentageNote;
     /** Kalan km. Percentages ile aynı: nextServiceKm − araç km, 0’ın altına inmez. Araç veya kayıt yoksa null. */
     Integer remainingKm;
+    Integer remainingMile;
     /** Sonraki servise kalan gün. Percentages remainingMonths ile aynı sayı. Araç veya tarih yoksa null. */
     Integer remainingMonth;
     /** CAR_SERVICE eşleşmesinde true. Alan yoksa istemci false okur. */

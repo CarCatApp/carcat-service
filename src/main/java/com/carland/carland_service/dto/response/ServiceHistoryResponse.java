@@ -23,6 +23,7 @@ public class ServiceHistoryResponse {
     String actionType;
     LocalDate doneDate;
     Integer doneKm;
+    Integer doneMile;
     BigDecimal serviceAmount;
     String serviceCenter;
     Long serviceCenterId;

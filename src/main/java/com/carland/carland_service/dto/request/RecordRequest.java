@@ -24,5 +24,6 @@ public class RecordRequest {
     String actionType;
     LocalDate doneDate;
     Integer doneKm;
+    Integer doneMile;
     String servicedStatus;
 }

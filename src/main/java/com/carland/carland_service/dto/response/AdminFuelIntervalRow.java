@@ -19,6 +19,7 @@ public class AdminFuelIntervalRow {
     String titleEn;
     String titleRu;
     Long intervalKm;
+    Long intervalMile;
     Integer intervalMonth;
     /** tr: Aynı kataloq sətirinin durduğu digər yakıtlar. / en: Other fuels that already have this catalog row. */
     String otherFuels;

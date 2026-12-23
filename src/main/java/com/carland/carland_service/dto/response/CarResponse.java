@@ -43,6 +43,11 @@ public class CarResponse {
     private Integer engineVolume;
     private String transmissionType;
     private Long mileage;
+    private Long mileageMile;
+    /** {@code KM} or {@code MILE}. Last customer mileage write. */
+    private String addCarMileageUnit;
+    /** New carlist JSON sets this. Old cache without it is dropped. */
+    private Boolean distanceUnits;
     private LocalDateTime updatedAt;
     private LocalDateTime createdAt;
     private String bodyType;

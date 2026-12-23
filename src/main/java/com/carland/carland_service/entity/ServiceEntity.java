@@ -34,6 +34,9 @@ public class ServiceEntity {
 
     Long intervalKm;//    standard interval km
 
+    @Column(name = "interval_mile")
+    Long intervalMile;
+
     Integer intervalMonth;  //    standard interval time
 
     @Column(nullable = false)

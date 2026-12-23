@@ -25,6 +25,7 @@ public class VisitServiceLineResponse {
     private MoneyResponse cost;
     private LocalDate nextServiceDate;
     private Integer nextServiceMileage;
+    private Integer nextServiceMileageMile;
 
     /* Partner panel lines only (null for Hyper). cost = service + product before discount. */
 
@@ -32,6 +33,7 @@ public class VisitServiceLineResponse {
     private String kind;
     private LocalDate doneDate;
     private Integer doneKm;
+    private Integer doneMile;
     private MoneyResponse serviceAmount;
     private String productName;
     private BigDecimal productQty;

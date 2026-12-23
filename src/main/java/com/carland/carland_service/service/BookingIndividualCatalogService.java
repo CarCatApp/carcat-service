@@ -301,6 +301,7 @@ public class BookingIndividualCatalogService {
                 .individualServiceMappedPercentage(percentage)
                 .percentageNote(percentageNote)
                 .remainingKm(remainingKm)
+                .remainingMile(DistanceUnits.kmToMile(remainingKm))
                 .remainingMonth(remainingMonth)
                 .build();
     }

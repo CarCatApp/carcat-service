@@ -27,6 +27,7 @@ public class RecordResponse {
     String actionType;
     LocalDate doneDate;
     Integer doneKm;
+    Integer doneMile;
     String message;
     String servicedStatus;
 }

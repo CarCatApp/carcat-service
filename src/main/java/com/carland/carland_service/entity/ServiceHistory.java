@@ -31,6 +31,7 @@ public class ServiceHistory {
     List<String> actionType;
     LocalDate doneDate;
     Integer doneKm;
+    Integer doneMile;
     String serviceCenter;
     @Column(name = "service_center_id")
     Long serviceCenterId;
@@ -38,6 +39,7 @@ public class ServiceHistory {
     String dealer;
     LocalDate nextServiceDate;
     Integer nextServiceMileage;
+    Integer nextServiceMileageMile;
     String source;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "car_id")

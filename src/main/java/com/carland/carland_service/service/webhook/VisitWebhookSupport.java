@@ -10,6 +10,7 @@ import com.carland.carland_service.entity.VisitPart;
 import com.carland.carland_service.entity.VisitServiceLine;
 import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.VisitRepository;
+import com.carland.carland_service.service.DistanceUnits;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -52,6 +53,9 @@ public class VisitWebhookSupport {
                 .costCurrency(cost != null ? cost.getCurrency() : null)
                 .nextServiceDate(line.getNextServiceDate())
                 .nextServiceMileage(line.getNextServiceMileage())
+                .nextServiceMileageMile(DistanceUnits.kmToMile(line.getNextServiceMileage()))
+                .doneKm(line.getDoneKm())
+                .doneMile(line.getDoneMile() != null ? line.getDoneMile() : DistanceUnits.kmToMile(line.getDoneKm()))
                 .build();
     }
 

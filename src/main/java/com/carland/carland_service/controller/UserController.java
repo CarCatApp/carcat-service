@@ -93,6 +93,8 @@ public class UserController {
                                 responseForLink.setEngineVolume(car.getEngineVolume());
                                 responseForLink.setTransmissionType(car.getTransmissionType());
                                 responseForLink.setMileage(car.getMileage());
+                                responseForLink.setMileageMile(car.getMileageMile());
+                                responseForLink.setAddCarMileageUnit(car.getAddCarMileageUnit());
                                 responseForLink.setUpdatedAt(car.getUpdatedAt());
                                 responseForLink.setBodyType(car.getBodyType());
 

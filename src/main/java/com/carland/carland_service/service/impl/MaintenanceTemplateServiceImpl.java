@@ -18,6 +18,7 @@ import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BrandRepository;
 import com.carland.carland_service.repository.MaintenanceTemplateRepository;
 import com.carland.carland_service.repository.ServiceEntityRepository;
+import com.carland.carland_service.service.DistanceUnits;
 import com.carland.carland_service.service.MaintenanceTemplateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -120,7 +121,7 @@ public class MaintenanceTemplateServiceImpl implements MaintenanceTemplateServic
             throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         }
 
-        if (request.getIntervalKm() == null && request.getIntervalMonth() == null) {
+        if (request.getIntervalKm() == null && request.getIntervalMile() == null && request.getIntervalMonth() == null) {
             throw new MissingFieldException("zaman ve km intervallarinin en azi biri daxil edilmelidir");
         }
 //        if (!phoneNumber.equals(superAdminPhoneNumber) || !role.equals(UserRoles.BOSS.name()) || !userIdHeader.equals("1")) {
@@ -142,7 +143,14 @@ public class MaintenanceTemplateServiceImpl implements MaintenanceTemplateServic
                 .serviceName(request.getServiceName())
                 .actionType(request.getActionType())
                 .intervalMonth(request.getIntervalMonth())
-                .intervalKm(request.getIntervalKm())
+                .intervalKm(request.getIntervalKm() != null || request.getIntervalMile() != null
+                        ? DistanceUnits.requireOne(request.getIntervalKm(), request.getIntervalMile(),
+                        MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)).km()
+                        : null)
+                .intervalMile(request.getIntervalKm() != null || request.getIntervalMile() != null
+                        ? DistanceUnits.requireOne(request.getIntervalKm(), request.getIntervalMile(),
+                        MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)).mile()
+                        : null)
                 .maintenanceTemplate(template)
                 .nameAz(request.getNameAz())
                 .nameEn(request.getNameEn())
@@ -193,6 +201,7 @@ public class MaintenanceTemplateServiceImpl implements MaintenanceTemplateServic
                 .nameRu(service.getNameRu())
                 .intervalMonth(service.getIntervalMonth())
                 .intervalKm(service.getIntervalKm())
+                .intervalMile(service.getIntervalMile())
                 .important(service.isImportant())
                 .build();
     }

@@ -22,6 +22,7 @@ public class StaffCompletionDraftView {
     String completionMode;
     /** Car mileage on file. The arrival field starts empty; the operator types it. */
     Long carMileage;
+    Long carMileageMile;
     /** Package currently stored on the booking. Null when the booking has none. */
     Long carePackageId;
     String packageName;

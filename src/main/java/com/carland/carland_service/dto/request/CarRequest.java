@@ -30,6 +30,7 @@ public class CarRequest {
     String transmissionType;
     String bodyType;
     Long mileage;
+    Long mileageMile;
     List<String> vinProvidedFields;
     /** tr: idda ise kayıt son başarılı plaka check'inden yazılır. / en: idda writes the car from the latest successful plate check. */
     String resource;

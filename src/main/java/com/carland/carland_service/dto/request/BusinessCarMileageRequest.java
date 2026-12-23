@@ -20,7 +20,9 @@ public class BusinessCarMileageRequest {
     @NotBlank
     String vin;
 
-    @NotNull
     @Min(0)
     Long mileage;
+
+    @Min(0)
+    Long mileageMile;
 }

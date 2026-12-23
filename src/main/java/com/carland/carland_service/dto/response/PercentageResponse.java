@@ -19,5 +19,8 @@ import java.util.List;
 public class PercentageResponse {
     Long carId;
     String vin;
+    Long mileage;
+    Long mileageMile;
+    String addCarMileageUnit;
     List<CarServicePercentageResponse> responseList;
 }

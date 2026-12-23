@@ -36,7 +36,7 @@ public final class HyperMileageGuard {
         }
         for (VisitServiceLine line : visit.getServices()) {
             if (line.getDoneKm() == null || line.getDoneKm() <= incomingMileage) {
-                line.setDoneKm(kept);
+                VisitDistance.lineDoneKm(line, kept);
             }
         }
     }
@@ -51,11 +51,11 @@ public final class HyperMileageGuard {
         }
         boolean changed = false;
         if (visit.getLastServiceMileage() == null || visit.getLastServiceMileage() < keptKm) {
-            visit.setLastServiceMileage(keptKm);
+            VisitDistance.visitKm(visit, keptKm);
             changed = true;
         }
         if (line != null && line.getDoneKm() != null && line.getDoneKm() < keptKm) {
-            line.setDoneKm(keptKm);
+            VisitDistance.lineDoneKm(line, keptKm);
             changed = true;
         }
         return changed;

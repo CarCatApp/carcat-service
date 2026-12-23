@@ -145,7 +145,7 @@ class DigitalHistoryReportLoaderTest {
         assertEquals("A25A4729361", report.engineNumber());
         assertEquals("Ağ", report.color());
         assertEquals("2 487 sm³", report.engineVolume());
-        assertEquals("89 128 km", report.mileage());
+        assertEquals("89 128 km · 55 382 mi", report.mileage());
         assertEquals(2, report.serviceCount());
         assertEquals(2, report.centerCount());
         assertEquals(2, report.centers().size());

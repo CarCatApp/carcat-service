@@ -136,10 +136,11 @@ public class AdminFuelIntervalService {
         if (body == null || body.getServiceId() == null) {
             throw MissingFieldException.required("serviceId");
         }
-        Intervals intervals = requireIntervals(body.getIntervalKm(), body.getIntervalMonth());
+        Intervals intervals = requireIntervals(body.getIntervalKm(), body.getIntervalMile(), body.getIntervalMonth());
         ServiceEntity service = serviceEntityRepository.findById(body.getServiceId())
                 .orElseThrow(() -> new ResourceNotFoundException("xidmət tapılmadı"));
         service.setIntervalKm(intervals.km());
+        service.setIntervalMile(intervals.mile());
         service.setIntervalMonth(intervals.month());
         return toRow(serviceEntityRepository.save(service), null, "");
     }
@@ -158,7 +159,7 @@ public class AdminFuelIntervalService {
         if (body.getIndividualServiceId() == null) {
             throw MissingFieldException.required("individualServiceId");
         }
-        Intervals intervals = requireIntervals(body.getIntervalKm(), body.getIntervalMonth());
+        Intervals intervals = requireIntervals(body.getIntervalKm(), body.getIntervalMile(), body.getIntervalMonth());
         EngineType engine = engineTypeRepository.findByEngineTypeId(body.getEngineTypeId());
         if (engine == null || !"ACTIVE".equals(engine.getStatus())) {
             throw new ResourceNotFoundException("yakıt növü tapılmadı");
@@ -190,6 +191,7 @@ public class AdminFuelIntervalService {
                 .nameEn(nameEn)
                 .nameRu(nameRu)
                 .intervalKm(intervals.km())
+                .intervalMile(intervals.mile())
                 .intervalMonth(intervals.month())
                 .important(sibling != null && sibling.isImportant())
                 .maintenanceTemplate(template)
@@ -378,6 +380,7 @@ public class AdminFuelIntervalService {
                 .titleEn(firstText(service.getNameEn(), title.get("en")))
                 .titleRu(firstText(service.getNameRu(), title.get("ru")))
                 .intervalKm(service.getIntervalKm())
+                .intervalMile(service.getIntervalMile())
                 .intervalMonth(service.getIntervalMonth())
                 .otherFuels(otherFuels == null ? "" : otherFuels)
                 .build();
@@ -418,17 +421,27 @@ public class AdminFuelIntervalService {
                 service.getMaintenanceTemplate().getEngineType().getEngineType(), "az"));
     }
 
-    private static Intervals requireIntervals(Long km, Integer month) {
-        if (km == null && month == null) {
-            throw new MissingFieldException("km və ya ay lazımdır");
+    private static Intervals requireIntervals(Long km, Long mile, Integer month) {
+        if (km == null && mile == null && month == null) {
+            throw new MissingFieldException("km, mil və ya ay lazımdır");
         }
-        if (km != null && (km < 1 || km > KM_MAX)) {
-            throw new MissingFieldException("km 1 ilə 2000000 arasında olmalıdır");
+        Long storedKm = km;
+        Long storedMile = mile;
+        if (km != null || mile != null) {
+            DistanceUnits.Distance distance = DistanceUnits.requireOne(km, mile, "km və mil eyni anda göndərilə bilməz");
+            storedKm = distance.km();
+            storedMile = distance.mile();
+            if (storedKm < 1 || storedKm > KM_MAX) {
+                throw new MissingFieldException("km 1 ilə 2000000 arasında olmalıdır");
+            }
+            if (storedMile < 1 || storedMile > DistanceUnits.TEMPLATE_MILE_MAX) {
+                throw new MissingFieldException("mil 1 ilə 1242742 arasında olmalıdır");
+            }
         }
         if (month != null && (month < 1 || month > MONTH_MAX)) {
             throw new MissingFieldException("ay 1 ilə 240 arasında olmalıdır");
         }
-        return new Intervals(km, month);
+        return new Intervals(storedKm, storedMile, month);
     }
 
     private static long idOf(ServiceEntity service) {
@@ -456,5 +469,5 @@ public class AdminFuelIntervalService {
         return trimmed.length() <= max ? trimmed : trimmed.substring(0, max);
     }
 
-    private record Intervals(Long km, Integer month) {}
+    private record Intervals(Long km, Long mile, Integer month) {}
 }

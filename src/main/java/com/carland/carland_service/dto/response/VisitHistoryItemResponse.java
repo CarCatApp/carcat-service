@@ -26,6 +26,7 @@ public class VisitHistoryItemResponse {
     private List<VisitServiceLineResponse> services;
     private LocalDate date;
     private Integer mileage;
+    private Integer mileageMile;
     /** Same as {@link #partner}.{@code id} — kept for mobile contract compatibility. */
     private Long serviceCenterId;
     private String serviceCenterName;

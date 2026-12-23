@@ -29,6 +29,25 @@ final class DigitalHistoryFormat {
         return grouped(mileage.longValue()) + " km";
     }
 
+    static String mile(Number mileage) {
+        if (mileage == null) {
+            return "";
+        }
+        return grouped(mileage.longValue()) + " mi";
+    }
+
+    static String kmAndMile(Number km, Number mile) {
+        String kmText = km(km);
+        String mileText = mile(mile);
+        if (kmText.isEmpty()) {
+            return mileText;
+        }
+        if (mileText.isEmpty()) {
+            return kmText;
+        }
+        return kmText + " · " + mileText;
+    }
+
     static String volume(Integer cm3) {
         if (cm3 == null) {
             return "";

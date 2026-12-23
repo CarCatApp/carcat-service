@@ -17,5 +17,6 @@ public class AdminFuelIntervalAddRequest {
     Long engineTypeId;
     Long individualServiceId;
     Long intervalKm;
+    Long intervalMile;
     Integer intervalMonth;
 }

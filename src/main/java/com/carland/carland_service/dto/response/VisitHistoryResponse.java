@@ -20,4 +20,6 @@ public class VisitHistoryResponse {
     private String source;
     private VisitHistorySummaryResponse summary;
     private List<VisitHistoryItemResponse> items;
+    /** New history JSON sets this. Old cache without it is dropped. */
+    private Boolean distanceUnits;
 }

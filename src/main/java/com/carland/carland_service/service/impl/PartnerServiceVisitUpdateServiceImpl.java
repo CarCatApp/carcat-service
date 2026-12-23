@@ -18,6 +18,7 @@ import com.carland.carland_service.hyper.CarByVin;
 import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.VisitRepository;
 import com.carland.carland_service.service.BookingPaidAmountService;
+import com.carland.carland_service.service.VisitDistance;
 import com.carland.carland_service.service.HyperMileageGuard;
 import com.carland.carland_service.service.HyperPercentageSyncService;
 import com.carland.carland_service.service.ServicedBadgeIds;
@@ -167,7 +168,7 @@ public class PartnerServiceVisitUpdateServiceImpl implements PartnerServiceVisit
         }
         Integer keptMileage = HyperMileageGuard.keepIfNotLower(visit.getLastServiceMileage(), item.getMileage());
         if (!Objects.equals(visit.getLastServiceMileage(), keptMileage)) {
-            visit.setLastServiceMileage(keptMileage);
+            VisitDistance.visitKm(visit, keptMileage);
             changed++;
         }
         if (!Objects.equals(visit.getDealer(), item.getDealer())) {
@@ -366,7 +367,7 @@ public class PartnerServiceVisitUpdateServiceImpl implements PartnerServiceVisit
             changed++;
         }
         if (!Objects.equals(target.getNextServiceMileage(), source.getNextServiceMileage())) {
-            target.setNextServiceMileage(source.getNextServiceMileage());
+            VisitDistance.lineNextKm(target, source.getNextServiceMileage());
             changed++;
         }
 

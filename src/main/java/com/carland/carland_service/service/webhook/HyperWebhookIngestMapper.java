@@ -11,6 +11,7 @@ import com.carland.carland_service.dto.response.MoneyResponse;
 import com.carland.carland_service.dto.response.VisitServiceLineResponse;
 import com.carland.carland_service.dto.response.VisitPartResponse;
 import com.carland.carland_service.dto.response.VisitHistoryItemResponse;
+import com.carland.carland_service.service.DistanceUnits;
 
 import java.util.Collections;
 import java.util.List;
@@ -57,6 +58,7 @@ public final class HyperWebhookIngestMapper {
                 .type(item.getServiceType())
                 .date(item.getLastServiceDate())
                 .mileage(item.getLastServiceMileage())
+                .mileageMile(DistanceUnits.kmToMile(item.getLastServiceMileage()))
                 .dealer(item.getDealer())
                 .branchId(item.getBranchId())
                 .serviceGroups(item.getServiceGroups())
@@ -83,6 +85,7 @@ public final class HyperWebhookIngestMapper {
                         .cost(toMoney(line.getCost()))
                         .nextServiceDate(line.getNextServiceDate())
                         .nextServiceMileage(line.getNextServiceMileage())
+                        .nextServiceMileageMile(DistanceUnits.kmToMile(line.getNextServiceMileage()))
                         .build())
                 .toList();
     }

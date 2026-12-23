@@ -202,6 +202,7 @@ public class BookingCompletionService {
                 .ref(booking.getRef())
                 .completionMode(BranchCompletion.shown(branch.getCompletionMode()))
                 .carMileage(car == null ? null : car.getMileage())
+                .carMileageMile(car == null ? null : car.getMileageMile())
                 .carePackageId(booking.getCarePackageId())
                 .packageName(blankToNull(booking.getPackageName()))
                 .packagePrice(resolvedPackagePrice(booking))
@@ -228,9 +229,9 @@ public class BookingCompletionService {
         if (car == null) {
             throw new ConflictException("booking has no car");
         }
-        if (request.getMileage() == null || request.getMileage() < 0) {
-            throw MissingFieldException.required("mileage");
-        }
+        DistanceUnits.Distance visitDistance = DistanceUnits.requireOne(
+                request.getMileage(), request.getMileageMile(), "mileage");
+        Integer visitKm = visitDistance.kmInt();
         Branch branch = booking.getBranch();
         Partner partner = branch.getPartner();
         LocalDate visitDate = request.getDate() != null ? request.getDate() : LocalDate.now(zone(timezone));
@@ -244,7 +245,8 @@ public class BookingCompletionService {
                 .bookingId(booking.getId())
                 .branchId(branch.getId())
                 .lastServiceDate(visitDate)
-                .lastServiceMileage(request.getMileage())
+                .lastServiceMileage(visitKm)
+                .lastServiceMileageMile(visitDistance.mileInt())
                 .invoiceNumber(booking.getRef())
                 .serviceCenterId(partner == null ? null : partner.getId())
                 .serviceCenterName(partner == null ? branch.getName() : partner.getName())
@@ -262,7 +264,7 @@ public class BookingCompletionService {
         BigDecimal net = gross;
         List<StaffCompleteLine> lines = request.getLines() == null ? List.of() : request.getLines();
         for (int i = 0; i < lines.size(); i++) {
-            BuiltLine built = toLine(lines.get(i), i, visitDate, request.getMileage(), lang);
+            BuiltLine built = toLine(lines.get(i), i, visitDate, visitKm, lang);
             VisitServiceLine line = built.line();
             visit.addService(line);
             gross = gross.add(line.getCostAmount());
@@ -283,7 +285,8 @@ public class BookingCompletionService {
                         .offeredServiceId(info.getId())
                         .serviceName(text(info.getTitleJson(), lang))
                         .doneDate(visitDate)
-                        .doneKm(request.getMileage())
+                        .doneKm(visitKm)
+                        .doneMile(visitDistance.mileInt())
                         .costAmount(BigDecimal.ZERO)
                         .costCurrency(CURRENCY)
                         .finalAmount(BigDecimal.ZERO)
@@ -300,9 +303,9 @@ public class BookingCompletionService {
         visitRepository.saveAndFlush(visit);
         bookingPaidAmountService.syncBooking(booking);
 
-        if (car.getMileage() == null || car.getMileage() < request.getMileage()) {
+        if (car.getMileage() == null || car.getMileage() < visitKm) {
             // Müştəri tarixi lastMileageUpdateAt burada dəyişmir.
-            car.setMileage(request.getMileage().longValue());
+            CarMileage.writtenKm(car, visitKm.longValue());
         }
         visitWebhookSupport.recalculateAllTimeCost(car);
         refreshServicedPartnerIds(car);
@@ -421,9 +424,11 @@ public class BookingCompletionService {
                 .serviceName(title)
                 .universalServiceId(maintenanceCode)
                 .doneDate(in.getDate() != null ? in.getDate() : visitDate)
-                .doneKm(in.getMileage() != null ? in.getMileage() : visitKm)
+                .doneKm(lineDoneKm(in, visitKm))
+                .doneMile(DistanceUnits.kmToMile(lineDoneKm(in, visitKm)))
                 .nextServiceDate(kind.periodic() ? in.getNextDate() : null)
-                .nextServiceMileage(kind.periodic() ? in.getNextMileage() : null)
+                .nextServiceMileage(kind.periodic() ? lineNextKm(in) : null)
+                .nextServiceMileageMile(kind.periodic() ? DistanceUnits.kmToMile(lineNextKm(in)) : null)
                 .serviceAmount(money(servicePrice))
                 .productGoodId(brandModelId)
                 .productName(productName)
@@ -435,6 +440,18 @@ public class BookingCompletionService {
                 .discountPercent(serviceDiscount)
                 .finalAmount(money(finalAmount))
                 .build(), productUnit);
+    }
+
+    private static Integer lineDoneKm(StaffCompleteLine in, Integer visitKm) {
+        DistanceUnits.Distance line = DistanceUnits.optionalOne(
+                in.getMileage(), in.getMileageMile(), "mileage");
+        return line == null ? visitKm : line.kmInt();
+    }
+
+    private static Integer lineNextKm(StaffCompleteLine in) {
+        DistanceUnits.Distance next = DistanceUnits.optionalOne(
+                in.getNextMileage(), in.getNextMileageMile(), "nextMileage");
+        return next == null ? null : next.kmInt();
     }
 
     // ================= HELPERS =================

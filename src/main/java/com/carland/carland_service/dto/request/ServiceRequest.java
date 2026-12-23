@@ -25,6 +25,7 @@ public class ServiceRequest {
     String nameRu;
 
     Long intervalKm;
+    Long intervalMile;
 
     Integer intervalMonth;
 

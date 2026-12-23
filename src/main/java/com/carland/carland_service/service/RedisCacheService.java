@@ -65,6 +65,11 @@ public class RedisCacheService {
             evictCarList(userId);
             hit = null;
         }
+        if (hit != null && missingDistanceUnits(hit)) {
+            log.info("REDIS_EVICT carlist userId={} reason=distanceUnits", userId);
+            evictCarList(userId);
+            hit = null;
+        }
         if (hit != null) {
             refreshLockCountdowns(hit);
             return hit;
@@ -91,6 +96,16 @@ public class RedisCacheService {
     private static boolean missingServicedBranchIds(List<CarResponse> cars) {
         for (CarResponse car : cars) {
             if (car != null && car.getServicedBranchIds() == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Old carlist JSON has no distanceUnits marker. Drop it so mile fields come from the database. */
+    private static boolean missingDistanceUnits(List<CarResponse> cars) {
+        for (CarResponse car : cars) {
+            if (car != null && !Boolean.TRUE.equals(car.getDistanceUnits())) {
                 return true;
             }
         }
@@ -300,6 +315,11 @@ public class RedisCacheService {
     public VisitHistoryResponse getOrLoadHistoryV2(String vin, String lang, Supplier<VisitHistoryResponse> loader) {
         String key = "history:v2:" + vinKey(vin) + ":" + langKey(lang);
         VisitHistoryResponse hit = getJson(key, new TypeReference<>() {}, "history-v2 vin=" + vin);
+        if (hit != null && !Boolean.TRUE.equals(hit.getDistanceUnits())) {
+            log.info("REDIS_EVICT history-v2 vin={} reason=distanceUnits", vin);
+            evictHistory(vin);
+            hit = null;
+        }
         if (hit != null) {
             capHistoryV2Ttl(key);
             return hit;
@@ -332,6 +352,11 @@ public class RedisCacheService {
                                                            Supplier<CarVinServiceHistoryResponse> loader) {
         String key = "history:v1:" + vinKey(vin) + ":" + langKey(lang);
         CarVinServiceHistoryResponse hit = getJson(key, new TypeReference<>() {}, "history-v1 vin=" + vin);
+        if (hit != null && !Boolean.TRUE.equals(hit.getDistanceUnits())) {
+            log.info("REDIS_EVICT history-v1 vin={} reason=distanceUnits", vin);
+            evictHistory(vin);
+            hit = null;
+        }
         if (hit != null) {
             return hit;
         }

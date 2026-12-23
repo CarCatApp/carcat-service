@@ -221,11 +221,11 @@ public class DetailedPercentageService {
             percentage.setLastServiceDate(doneDate);
         }
         if (doneKm != null) {
-            percentage.setLastServiceKm(doneKm);
+            PercentageDistance.lastKm(percentage, doneKm);
         }
         Integer nextKm = resolveNextKm(requestedNextKm, percentage.getLastServiceKm(), percentage.getIntervalKm());
         if (nextKm != null) {
-            percentage.setNextServiceKm(nextKm);
+            PercentageDistance.nextKm(percentage, nextKm);
         }
         LocalDate nextDate = requestedNextDate;
         Integer intervalMonth = percentage.getIntervalMonth();
@@ -243,7 +243,7 @@ public class DetailedPercentageService {
         Integer remainingKm = PercentageLifeService.remainingKm(
                 percentage.getLastServiceKm(), percentage.getNextServiceKm(), car.getMileage());
         if (remainingKm != null) {
-            percentage.setRemainingKm(remainingKm);
+            PercentageDistance.remainingKm(percentage, remainingKm);
         }
         Integer monthPercentage = PercentageLifeService.monthPercentage(
                 percentage.getLastServiceDate(), percentage.getNextServiceDate());
@@ -271,7 +271,7 @@ public class DetailedPercentageService {
             return;
         }
         if (percentage.getIntervalKm() == null && entity.getIntervalKm() != null) {
-            percentage.setIntervalKm(entity.getIntervalKm());
+            PercentageDistance.intervalFromTemplate(percentage, entity);
         }
         if (percentage.getIntervalMonth() == null && entity.getIntervalMonth() != null) {
             percentage.setIntervalMonth(entity.getIntervalMonth());
@@ -331,7 +331,7 @@ public class DetailedPercentageService {
             changed = true;
         }
         if (remaining != null && !remaining.equals(percentage.getRemainingKm())) {
-            percentage.setRemainingKm(remaining);
+            PercentageDistance.remainingKm(percentage, remaining);
             changed = true;
         }
         return changed;

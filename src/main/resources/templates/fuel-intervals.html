@@ -75,7 +75,7 @@
   <div class="table-wrap" th:if="${!screen.templateMissing}">
     <table class="data-table">
       <thead>
-      <tr><th>Xidmət</th><th>Km</th><th>Ay</th><th>Digər yakıtlar</th><th></th></tr>
+      <tr><th>Xidmət</th><th>Km</th><th>Mil</th><th>Ay</th><th>Digər yakıtlar</th><th></th></tr>
       </thead>
       <tbody>
       <tr th:each="row : ${screen.rows}">
@@ -85,6 +85,7 @@
           <div class="name-line" th:text="|serviceId ${row.serviceId}|">serviceId</div>
         </td>
         <td th:text="${row.intervalKm != null ? row.intervalKm : '—'}">20000</td>
+        <td th:text="${row.intervalMile != null ? row.intervalMile : '—'}">12427</td>
         <td th:text="${row.intervalMonth != null ? row.intervalMonth : '—'}">24</td>
         <td th:text="${row.otherFuels == null or row.otherFuels.isBlank()} ? '—' : row.otherFuels">Benzin</td>
         <td>
@@ -95,6 +96,7 @@
                     th:data-title-en="${row.titleEn}"
                     th:data-title-ru="${row.titleRu}"
                     th:data-interval-km="${row.intervalKm}"
+                    th:data-interval-mile="${row.intervalMile}"
                     th:data-interval-month="${row.intervalMonth}">Düzəlt</button>
             <button type="button" class="btn btn-danger js-remove"
                     th:data-service-id="${row.serviceId}"
@@ -103,7 +105,7 @@
         </td>
       </tr>
       <tr th:if="${screen.rows == null or screen.rows.isEmpty()}">
-        <td colspan="5">Bu yakıtda xidmət yoxdur.</td>
+        <td colspan="6">Bu yakıtda xidmət yoxdur.</td>
       </tr>
       </tbody>
     </table>
@@ -117,6 +119,7 @@
     <div class="editor-grid">
       <div class="field full"><div class="readout" id="eTitle">Buji</div></div>
       <div class="field"><label for="eKm">Km</label><input id="eKm" inputmode="numeric" maxlength="7" placeholder="10000"></div>
+      <div class="field"><label for="eMile">Mil</label><input id="eMile" inputmode="numeric" maxlength="7" placeholder="6214"></div>
       <div class="field"><label for="eMonth">Ay</label><input id="eMonth" inputmode="numeric" maxlength="3" placeholder="12"></div>
     </div>
     <div style="display:flex; gap:8px; margin-top:16px;">
@@ -140,6 +143,7 @@
         <p class="note" th:if="${screen.catalogOptions == null or screen.catalogOptions.isEmpty()}">Əlavə olunacaq aktiv kataloq sətri qalmayıb. Yenisini Individual səhifəsində yarat.</p>
       </div>
       <div class="field"><label for="aKm">Km</label><input id="aKm" inputmode="numeric" maxlength="7" placeholder="10000"></div>
+      <div class="field"><label for="aMile">Mil</label><input id="aMile" inputmode="numeric" maxlength="7" placeholder="6214"></div>
       <div class="field"><label for="aMonth">Ay</label><input id="aMonth" inputmode="numeric" maxlength="3" placeholder="12"></div>
     </div>
     <div style="display:flex; gap:8px; margin-top:16px;">
@@ -164,18 +168,23 @@
     if (!/^\d+$/.test(raw)) return Number.NaN;
     return Number(raw);
   }
-  function intervals(kmId, monthId) {
+  function intervals(kmId, mileId, monthId) {
     const km = optionalNumber(kmId);
+    const mile = optionalNumber(mileId);
     const month = optionalNumber(monthId);
-    if (Number.isNaN(km) || Number.isNaN(month)) {
-      showErr("Km və ay rəqəm olmalıdır");
+    if (Number.isNaN(km) || Number.isNaN(mile) || Number.isNaN(month)) {
+      showErr("Km, mil və ay rəqəm olmalıdır");
       return null;
     }
-    if (km == null && month == null) {
-      showErr("Km və ya ay lazımdır");
+    if (km != null && mile != null) {
+      showErr("Km və mil eyni anda yazılmasın");
       return null;
     }
-    return { intervalKm: km, intervalMonth: month };
+    if (km == null && mile == null && month == null) {
+      showErr("Km, mil və ya ay lazımdır");
+      return null;
+    }
+    return { intervalKm: km, intervalMile: mile, intervalMonth: month };
   }
   async function postJson(url, body) {
     const res = await fetch(url, {
@@ -199,6 +208,7 @@
       const lines = [data.titleAz, data.titleEn, data.titleRu].filter((line) => line);
       document.getElementById("eTitle").textContent = lines.join(" · ");
       document.getElementById("eKm").value = data.intervalKm || "";
+      document.getElementById("eMile").value = "";
       document.getElementById("eMonth").value = data.intervalMonth || "";
       editEditor.hidden = false;
     });
@@ -206,11 +216,12 @@
   document.getElementById("editCancel").addEventListener("click", () => { editEditor.hidden = true; });
   document.getElementById("editForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const span = intervals("eKm", "eMonth");
+    const span = intervals("eKm", "eMile", "eMonth");
     if (!span) return;
     const saved = await postJson("/admin/fuel-intervals/interval", {
       serviceId: Number(document.getElementById("eServiceId").value),
       intervalKm: span.intervalKm,
+      intervalMile: span.intervalMile,
       intervalMonth: span.intervalMonth
     });
     if (saved) window.location.reload();
@@ -224,13 +235,14 @@
     e.preventDefault();
     const catalog = document.getElementById("aCatalog").value;
     if (!catalog) { showErr("Kataloq seç"); return; }
-    const span = intervals("aKm", "aMonth");
+    const span = intervals("aKm", "aMile", "aMonth");
     if (!span) return;
     const engineTypeId = Number(document.getElementById("main").dataset.engineTypeId);
     const saved = await postJson("/admin/fuel-intervals/add", {
       engineTypeId: engineTypeId,
       individualServiceId: Number(catalog),
       intervalKm: span.intervalKm,
+      intervalMile: span.intervalMile,
       intervalMonth: span.intervalMonth
     });
     if (saved) window.location.reload();

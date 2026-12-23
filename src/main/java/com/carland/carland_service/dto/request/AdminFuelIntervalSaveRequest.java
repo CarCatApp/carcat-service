@@ -16,5 +16,6 @@ import lombok.NoArgsConstructor;
 public class AdminFuelIntervalSaveRequest {
     Long serviceId;
     Long intervalKm;
+    Long intervalMile;
     Integer intervalMonth;
 }

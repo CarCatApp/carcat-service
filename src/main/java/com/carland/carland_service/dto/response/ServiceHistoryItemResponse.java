@@ -23,6 +23,7 @@ public class ServiceHistoryItemResponse {
     private List<String> actionType;
     private LocalDate doneDate;
     private Integer doneKM;
+    private Integer doneMile;
     private String serviceCenter;
     private Long serviceCenterId;
     private PartnerDataResponse partner;
@@ -31,4 +32,5 @@ public class ServiceHistoryItemResponse {
     private List<ServiceHistoryPartResponse> parts;
     private LocalDate nextServiceDate;
     private Integer nextServiceMileage;
+    private Integer nextServiceMileageMile;
 }

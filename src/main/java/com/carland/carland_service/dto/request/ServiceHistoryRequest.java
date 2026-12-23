@@ -23,6 +23,7 @@ public class ServiceHistoryRequest {
     String serviceName;
     LocalDate doneDate;
     Integer doneKm;
+    Integer doneMile;
     BigDecimal serviceAmount;
 
 }

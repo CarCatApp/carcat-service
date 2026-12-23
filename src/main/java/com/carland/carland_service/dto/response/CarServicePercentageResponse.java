@@ -26,18 +26,22 @@ public class CarServicePercentageResponse {
     String actionType;
 
     Long intervalKm;
+    Long intervalMile;
     Integer intervalMonth;
 
     Integer kmPercentage;
     Integer monthPercentage;
     Integer monthPercentageDigit; // yeni faiz ile tarix faizini gosteren field elave etmisem
     Integer remainingKm;
+    Integer remainingMile;
     String  remainingMonths;
 
     Integer lastServiceKm;
+    Integer lastServiceMile;
     String lastServiceDate;
 
     Integer nextServiceKm;
+    Integer nextServiceMile;
     String nextServiceDate;
     String status;
     Boolean editable;

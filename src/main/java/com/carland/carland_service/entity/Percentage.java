@@ -32,15 +32,19 @@ public class Percentage {
     String serviceNameEn;
 
     Long intervalKm;
+    Long intervalMile;
     Integer intervalMonth;
 
     LocalDate lastServiceDate;
     Integer lastServiceKm;
+    Integer lastServiceMile;
 
     LocalDate nextServiceDate;
     Integer nextServiceKm;
+    Integer nextServiceMile;
 
     Integer remainingKm;
+    Integer remainingMile;
     LocalDate remainingMonths;
 
     Integer kmPercentage;

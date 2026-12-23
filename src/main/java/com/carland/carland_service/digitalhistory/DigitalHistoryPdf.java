@@ -427,7 +427,7 @@ public class DigitalHistoryPdf {
                             barTop + 8f, INK_R, INK_G, INK_B);
                 }
                 if (first) {
-                    String km = blank(visit.mileage()) ? "" : visit.mileage();
+                    String km = blank(visit.mileage()) ? "" : visitMileageLabel(visit.mileage());
                     String date = blank(visit.date()) ? "" : visit.date();
                     if (!km.isEmpty()) {
                         text(km, bold, 11f, 132f - width(km, bold, 11f), cardTop + 8f, INK_R, INK_G, INK_B);
@@ -1061,13 +1061,26 @@ public class DigitalHistoryPdf {
         return raw.endsWith(" km") ? raw.substring(0, raw.length() - 3) : raw;
     }
 
+    private static String visitMileageLabel(String kmLabel) {
+        int km = kilometers(kmLabel);
+        if (km < 0) {
+            return kmLabel;
+        }
+        return DigitalHistoryFormat.kmAndMile(km, com.carland.carland_service.service.DistanceUnits.kmToMile(km));
+    }
+
     private static int kilometers(String label) {
         if (label == null) {
             return -1;
         }
+        String kmOnly = label;
+        int split = label.indexOf('·');
+        if (split >= 0) {
+            kmOnly = label.substring(0, split);
+        }
         StringBuilder digits = new StringBuilder();
-        for (int i = 0; i < label.length(); i++) {
-            char c = label.charAt(i);
+        for (int i = 0; i < kmOnly.length(); i++) {
+            char c = kmOnly.charAt(i);
             if (c >= '0' && c <= '9') {
                 digits.append(c);
             }

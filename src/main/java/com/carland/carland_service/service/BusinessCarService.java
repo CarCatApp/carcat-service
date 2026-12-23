@@ -123,7 +123,9 @@ public class BusinessCarService {
         if (car == null) {
             throw new ResourceNotFoundException(MessagesLangValues.CAR_NOT_FOUND.getMessageByLang(acceptLanguage));
         }
-        CarMileage.writtenByCustomer(car, request.getMileage());
+        CarMileage.writtenByCustomer(car, DistanceUnits.requireOne(
+                request.getMileage(), request.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)));
         car.setUpdatedAt(LocalDateTime.now());
         carRepository.save(car);
         evictLists(owner, car);
@@ -144,6 +146,9 @@ public class BusinessCarService {
             throw new ResourceNotFoundException(MessagesLangValues.COLOR_NOT_FOUND.getMessageByLang(acceptLanguage));
         }
 
+        DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         Car existingCar = carRepository.findByVin(vin);
         if (existingCar != null && existingCar.getBusinessCustomer() != null) {
             throw new AlreadyExistsException(MessagesLangValues.CAR_ALREADY_EXISTS.getMessageByLang(acceptLanguage));
@@ -160,6 +165,9 @@ public class BusinessCarService {
             return toResponse(existingCar, owner.getId(), acceptLanguage, "fromDb");
         }
 
+        DistanceUnits.Distance distance = DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
         EngineType engineType = engineTypeRepository.findByEngineTypeId(carRequest.getEngineTypeId());
         if (engineType == null) {
             throw new ResourceNotFoundException(MessagesLangValues.ENGINE_TYPE_NOT_FOUND.getMessageByLang(acceptLanguage));
@@ -183,7 +191,9 @@ public class BusinessCarService {
                 .engineVolume(carRequest.getEngineVolume())
                 .transmissionType(carRequest.getTransmissionType())
                 .bodyType(carRequest.getBodyType())
-                .mileage(carRequest.getMileage())
+                .mileage(distance.km())
+                .mileageMile(distance.mile())
+                .addCarMileageUnit(distance.unit().name())
                 .lastMileageUpdateAt(LocalDateTime.now(CarMileage.BAKU))
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
@@ -213,6 +223,9 @@ public class BusinessCarService {
             }
             percentagesToCreate.add(Percentage.builder()
                     .intervalKm(serviceEntity.getIntervalKm())
+                    .intervalMile(serviceEntity.getIntervalMile() != null
+                            ? serviceEntity.getIntervalMile()
+                            : DistanceUnits.kmToMile(serviceEntity.getIntervalKm()))
                     .intervalMonth(serviceEntity.getIntervalMonth())
                     .serviceName(serviceEntity.getServiceName())
                     .serviceNameAz(serviceEntity.getNameAz())
@@ -330,8 +343,11 @@ public class BusinessCarService {
         if (bodyType != null) {
             car.setBodyType(bodyType);
         }
-        if (request.getMileage() != null) {
-            CarMileage.writtenByCustomer(car, request.getMileage());
+        DistanceUnits.Distance editDistance = DistanceUnits.optionalOne(
+                request.getMileage(), request.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        if (editDistance != null) {
+            CarMileage.writtenByCustomer(car, editDistance);
         }
     }
 
@@ -368,7 +384,9 @@ public class BusinessCarService {
             car.setIddaProvidedFields(null);
             car.setPath(Car.PATH_VIN);
         }
-        CarMileage.writtenByCustomer(car, carRequest.getMileage());
+        CarMileage.writtenByCustomer(car, DistanceUnits.requireOne(
+                carRequest.getMileage(), carRequest.getMileageMile(),
+                MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage)));
         car.setEngineType(engineType.getEngineType());
         car.setEngineTypeId(engineType.getEngineTypeId());
         if (carRequest.getEngineVolume() != null) {
@@ -407,6 +425,9 @@ public class BusinessCarService {
                 .engineVolume(car.getEngineVolume())
                 .transmissionType(car.getTransmissionType())
                 .mileage(car.getMileage())
+                .mileageMile(car.getMileageMile())
+                .addCarMileageUnit(car.getAddCarMileageUnit())
+                .distanceUnits(true)
                 .updatedAt(car.getUpdatedAt())
                 .createdAt(car.getCreatedAt())
                 .bodyType(BodyTypeTranslation.translate(car.getBodyType(), acceptLanguage))

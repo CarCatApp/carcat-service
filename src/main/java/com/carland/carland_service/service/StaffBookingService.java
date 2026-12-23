@@ -1222,6 +1222,7 @@ public class StaffBookingService {
                 .modelYear(snap ? booking.getCarModelYear() : (car == null ? null : car.getModelYear()))
                 .engineVolume(snap ? booking.getCarEngineVolume() : (car == null ? null : car.getEngineVolume()))
                 .mileage(snap ? booking.getCarMileage() : (car == null ? null : car.getMileage()))
+                .mileageMile(snap ? booking.getCarMileageMile() : (car == null ? null : car.getMileageMile()))
                 .color(snap ? textOrNull(booking.getCarColor()) : colorName(car, lang, colorsById))
                 .build();
     }

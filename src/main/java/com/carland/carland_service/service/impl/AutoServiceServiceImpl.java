@@ -15,6 +15,7 @@ import com.carland.carland_service.repository.CarRepository;
 import com.carland.carland_service.repository.ServiceEntityRepository;
 import com.carland.carland_service.repository.ServiceHistoryRepository;
 import com.carland.carland_service.service.AutoServiceService;
+import com.carland.carland_service.service.DistanceUnits;
 import com.carland.carland_service.service.BookingStaffAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -60,7 +61,8 @@ public class AutoServiceServiceImpl implements AutoServiceService {
                 .serviceCenter(centerName)
                 .serviceCenterId(centerId)
                 .doneDate(request.getDoneDate())
-                .doneKm(request.getDoneKm())
+                .doneKm(autoDone(request) == null ? null : autoDone(request).kmInt())
+                .doneMile(autoDone(request) == null ? null : autoDone(request).mileInt())
                 .car(car)
                 .build();
         serviceHistoryRepository.save(serviceHistory);
@@ -70,11 +72,19 @@ public class AutoServiceServiceImpl implements AutoServiceService {
                 .serviceName(serviceHistory.getServiceName())
                 .actionType(serviceHistory.getActionType() == null ? null : String.join(", ", serviceHistory.getActionType()))
                 .doneKm(serviceHistory.getDoneKm())
+                .doneMile(serviceHistory.getDoneMile())
                 .doneDate(serviceHistory.getDoneDate())
                 .serviceAmount(serviceHistory.getServiceAmount())
                 .serviceCenter(serviceHistory.getServiceCenter())
                 .serviceCenterId(serviceHistory.getServiceCenterId() != null ? serviceHistory.getServiceCenterId() : 1L)
                 .build();
+    }
+
+    private static DistanceUnits.Distance autoDone(ServiceHistoryRequest request) {
+        if (request == null) {
+            return null;
+        }
+        return DistanceUnits.optionalOne(request.getDoneKm(), request.getDoneMile(), "doneKm");
     }
 
     @Override

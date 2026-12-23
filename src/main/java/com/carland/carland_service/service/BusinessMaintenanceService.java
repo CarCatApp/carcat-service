@@ -96,8 +96,10 @@ public class BusinessMaintenanceService {
                 .percentageId(percentageId)
                 .lastServiceDate(request.getLastServiceDate())
                 .lastServiceKm(request.getLastServiceKm())
+                .lastServiceMile(request.getLastServiceMile())
                 .nextServiceDate(request.getNextServiceDate())
                 .nextServiceKm(request.getNextServiceKm())
+                .nextServiceMile(request.getNextServiceMile())
                 .build();
         CarServicePercentageResponse response = carService.editMaintenance(
                 car, percentageRequest, BusinessCustomerResolver.appUserId(car), acceptLanguage);

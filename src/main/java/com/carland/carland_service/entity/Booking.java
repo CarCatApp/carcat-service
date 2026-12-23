@@ -133,6 +133,9 @@ public class Booking {
     @Column(name = "car_mileage")
     Long carMileage;
 
+    @Column(name = "car_mileage_mile")
+    Long carMileageMile;
+
     /** Şubenin care paketi. İçerik satırları cevapta yok; ad ve fiyat kopyası. */
     @Column(name = "care_package_id")
     Long carePackageId;

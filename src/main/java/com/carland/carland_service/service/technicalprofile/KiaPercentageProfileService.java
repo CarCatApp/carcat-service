@@ -246,6 +246,9 @@ public class KiaPercentageProfileService {
         }
         Percentage created = percentageRepository.save(Percentage.builder()
                 .intervalKm(source.getIntervalKm())
+                .intervalMile(source.getIntervalMile() != null
+                        ? source.getIntervalMile()
+                        : com.carland.carland_service.service.DistanceUnits.kmToMile(source.getIntervalKm()))
                 .intervalMonth(source.getIntervalMonth())
                 .serviceName(source.getServiceName())
                 .serviceNameAz(source.getNameAz())

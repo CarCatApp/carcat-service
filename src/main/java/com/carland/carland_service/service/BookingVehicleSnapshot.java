@@ -33,6 +33,9 @@ public class BookingVehicleSnapshot {
         booking.setCarModelYear(car.getModelYear());
         booking.setCarEngineVolume(car.getEngineVolume());
         booking.setCarMileage(car.getMileage());
+        booking.setCarMileageMile(car.getMileageMile() != null
+                ? car.getMileageMile()
+                : DistanceUnits.kmToMile(car.getMileage()));
     }
 
     private String colorName(Car car, String lang) {

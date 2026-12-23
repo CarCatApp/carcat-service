@@ -177,7 +177,7 @@
                th:text="|IDDA fields (${iddaCount})|">IDDA fields</a>
             <span class="muted" th:if="${iddaCount == null}">—</span>
           </td>
-          <td th:text="${car.mileage}"></td>
+          <td th:text="${car.mileage != null ? car.mileage + (car.mileageMile != null ? ' km / ' + car.mileageMile + ' mi' : ' km') : ''}"></td>
           <td class="muted"
               th:text="${car.createdAt != null ? #temporals.format(car.createdAt.plusHours(4), 'dd MMM yyyy, HH:mm') : ''}"></td>
           <td class="muted"
