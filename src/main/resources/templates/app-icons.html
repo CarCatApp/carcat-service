@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Uygulama ikonu — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
+  <style>
+    .icon-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .icon-grid .field label { color: #5f5f68; }
+    .icon-grid input, .icon-grid select {
+      color: #111; background: #fff; width: 100%;
+    }
+    .icon-time { display: flex; gap: 8px; }
+    .icon-time select { min-width: 96px; }
+    .hint { margin: 8px 0 0; font-size: 12px; color: #5f5f68; }
+    .icon-switch {
+      display: flex; align-items: center; gap: 10px;
+      color: #111; font-weight: 700; font-size: 14px;
+    }
+    .show-switch { position: relative; display: inline-block; width: 44px; height: 26px; }
+    .show-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    .show-switch i {
+      position: absolute; inset: 0; border-radius: 999px; background: #d4d4d8; pointer-events: none;
+    }
+    .show-switch i::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+      background: #fff; transition: transform 0.15s ease;
+    }
+    .show-switch input:checked + i { background: #111; }
+    .show-switch input:checked + i::after { transform: translateX(18px); }
+    table.icon-table { width: 100%; border-collapse: collapse; margin-top: 18px; background: #fff; }
+    table.icon-table th, table.icon-table td {
+      text-align: left; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; color: #111; font-size: 14px;
+    }
+    table.icon-table th { color: #5f5f68; font-weight: 700; }
+    .row-actions { display: flex; gap: 8px; }
+    #saveBtn { margin-top: 18px; color: #fff; }
+    @media (max-width: 800px) {
+      .icon-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">İçeriğe geç</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='app-icons')}"></nav>
+  </div>
+  <a class="btn btn-logout" href="/admin/logout">Logout</a>
+</header>
+
+<main class="container" id="main">
+  <div class="page-head">
+    <div>
+      <h1>Uygulama ikonu</h1>
+      <p class="muted">Açık kampanya uygulama ikonunu değiştirir. Saat 24 saat, Bakü. Silme yok; kapatılan kayıt durur. APP_ICON flag kapalıysa uygulama kendi ikonunda kalır.</p>
+    </div>
+  </div>
+
+  <div class="err" id="errBox" hidden></div>
+  <p class="ok-box" id="okBox" hidden role="status"></p>
+
+  <section class="create-card">
+    <h2 id="formTitle">Yeni kampanya</h2>
+    <div class="icon-grid">
+      <div class="field">
+        <label for="iconKey">İkon</label>
+        <select id="iconKey">
+          <option value="NOVRUZ">NOVRUZ</option>
+          <option value="NEW_YEAR">NEW_YEAR</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="icon-switch" for="enabled">
+          <span id="switchLabel">Açık</span>
+          <span class="show-switch">
+            <input id="enabled" type="checkbox" checked aria-label="Kampanya açık">
+            <i></i>
+          </span>
+        </label>
+      </div>
+      <div class="field">
+        <label for="startDate">Başlangıç günü</label>
+        <input id="startDate" type="date" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="startHour">Başlangıç saati</label>
+        <div class="icon-time">
+          <select id="startHour" aria-label="Başlangıç saat"></select>
+          <select id="startMinute" aria-label="Başlangıç dakika"></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="endDate">Bitiş günü</label>
+        <input id="endDate" type="date" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="endHour">Bitiş saati</label>
+        <div class="icon-time">
+          <select id="endHour" aria-label="Bitiş saat"></select>
+          <select id="endMinute" aria-label="Bitiş dakika"></select>
+        </div>
+        <p class="hint">Başlangıç dahil, bitiş hariç. Açık kampanyalar çakışamaz.</p>
+      </div>
+    </div>
+    <button class="btn btn-primary" type="button" id="saveBtn">Kaydet</button>
+    <button class="btn" type="button" id="resetBtn">Yeni kayıt</button>
+  </section>
+
+  <table class="icon-table">
+    <thead>
+      <tr>
+        <th>İkon</th>
+        <th>Başlangıç</th>
+        <th>Bitiş</th>
+        <th>Durum</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<script>
+  const errBox = document.getElementById("errBox");
+  const okBox = document.getElementById("okBox");
+  const iconKey = document.getElementById("iconKey");
+  const enabled = document.getElementById("enabled");
+  const switchLabel = document.getElementById("switchLabel");
+  const startDate = document.getElementById("startDate");
+  const startHour = document.getElementById("startHour");
+  const startMinute = document.getElementById("startMinute");
+  const endDate = document.getElementById("endDate");
+  const endHour = document.getElementById("endHour");
+  const endMinute = document.getElementById("endMinute");
+  const saveBtn = document.getElementById("saveBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const formTitle = document.getElementById("formTitle");
+  const rows = document.getElementById("rows");
+  let editingId = null;
+
+  function fillSelect(select, limit) {
+    for (let i = 0; i < limit; i++) {
+      const value = String(i).padStart(2, "0");
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
+    }
+  }
+  fillSelect(startHour, 24);
+  fillSelect(startMinute, 60);
+  fillSelect(endHour, 24);
+  fillSelect(endMinute, 60);
+
+  function showErr(msg) {
+    okBox.hidden = true;
+    if (!msg) {
+      errBox.hidden = true;
+      errBox.textContent = "";
+      return;
+    }
+    errBox.hidden = false;
+    errBox.textContent = msg;
+  }
+
+  function showOk(msg) {
+    errBox.hidden = true;
+    okBox.hidden = false;
+    okBox.textContent = msg;
+  }
+
+  function paintSwitch() {
+    switchLabel.textContent = enabled.checked ? "Açık" : "Kapalı";
+  }
+
+  function timeValue(hour, minute) {
+    if (!hour.value || !minute.value) return null;
+    return hour.value + ":" + minute.value;
+  }
+
+  function setTime(hour, minute, value) {
+    const parts = (value || "").split(":");
+    hour.value = parts.length === 2 ? parts[0] : "00";
+    minute.value = parts.length === 2 ? parts[1] : "00";
+  }
+
+  async function api(url, options) {
+    const headers = { Accept: "application/json", ...(options && options.headers ? options.headers : {}) };
+    const res = await fetch(url, { credentials: "same-origin", ...(options || {}), headers });
+    if (res.status === 401 || res.status === 403) {
+      window.location.href = "/admin/";
+      return null;
+    }
+    const raw = await res.text();
+    let body = {};
+    try { body = raw ? JSON.parse(raw) : {}; } catch (e) { body = { error: raw.slice(0, 180) }; }
+    if (!res.ok) {
+      showErr(body.error || body.message || ("Kayıt olmadı HTTP " + res.status));
+      return null;
+    }
+    return body;
+  }
+
+  function resetForm() {
+    editingId = null;
+    formTitle.textContent = "Yeni kampanya";
+    iconKey.value = "NOVRUZ";
+    enabled.checked = true;
+    paintSwitch();
+    startDate.value = "";
+    endDate.value = "";
+    setTime(startHour, startMinute, "00:00");
+    setTime(endHour, endMinute, "00:00");
+  }
+
+  function edit(row) {
+    editingId = row.id;
+    formTitle.textContent = "Kampanya #" + row.id;
+    iconKey.value = row.iconKey;
+    enabled.checked = !!row.enabled;
+    paintSwitch();
+    startDate.value = row.startDate || "";
+    endDate.value = row.endDate || "";
+    setTime(startHour, startMinute, row.startTime);
+    setTime(endHour, endMinute, row.endTime);
+    showErr("");
+  }
+
+  function paint(list) {
+    rows.innerHTML = "";
+    (list || []).forEach(function (row) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td></td><td></td><td></td><td></td><td class=\"row-actions\"></td>";
+      tr.children[0].textContent = row.iconKey;
+      tr.children[1].textContent = (row.startDate || "") + " " + (row.startTime || "");
+      tr.children[2].textContent = (row.endDate || "") + " " + (row.endTime || "");
+      tr.children[3].textContent = row.enabled ? "Açık" : "Kapalı";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn";
+      editBtn.textContent = "Düzenle";
+      editBtn.addEventListener("click", function () { edit(row); });
+      tr.children[4].appendChild(editBtn);
+      if (row.enabled) {
+        const offBtn = document.createElement("button");
+        offBtn.type = "button";
+        offBtn.className = "btn";
+        offBtn.textContent = "Kapat";
+        offBtn.addEventListener("click", function () { disable(row); });
+        tr.children[4].appendChild(offBtn);
+      }
+      rows.appendChild(tr);
+    });
+  }
+
+  async function load() {
+    const body = await api("/admin/app-icons");
+    if (body) paint(body);
+  }
+
+  async function save() {
+    const start = timeValue(startHour, startMinute);
+    const end = timeValue(endHour, endMinute);
+    if (!startDate.value || !endDate.value || !start || !end) {
+      showErr("Başlangıç ve bitiş için gün, saat ve dakika seçilir.");
+      return;
+    }
+    saveBtn.disabled = true;
+    const payload = {
+      iconKey: iconKey.value,
+      enabled: enabled.checked,
+      startDate: startDate.value,
+      startTime: start,
+      endDate: endDate.value,
+      endTime: end
+    };
+    const url = editingId ? ("/admin/app-icons/" + editingId) : "/admin/app-icons";
+    const body = await api(url, {
+      method: editingId ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    saveBtn.disabled = false;
+    if (!body) return;
+    resetForm();
+    await load();
+    showOk("Kaydedildi");
+  }
+
+  async function disable(row) {
+    const body = await api("/admin/app-icons/" + row.id, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        iconKey: row.iconKey,
+        enabled: false,
+        startDate: row.startDate,
+        startTime: row.startTime,
+        endDate: row.endDate,
+        endTime: row.endTime
+      })
+    });
+    if (!body) return;
+    if (editingId === row.id) resetForm();
+    await load();
+    showOk("Kampanya kapatıldı");
+  }
+
+  enabled.addEventListener("change", paintSwitch);
+  saveBtn.addEventListener("click", save);
+  resetBtn.addEventListener("click", function () {
+    resetForm();
+    showErr("");
+  });
+  resetForm();
+  load();
+</script>
+</body>
+</html>

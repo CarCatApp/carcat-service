@@ -20,6 +20,7 @@ public enum AdminSection {
             "/admin/feature-flags", "/admin/available-endpoints", "/admin/endpoints", "/admin/audit"),
     ANNOUNCEMENTS("app-announcements", "Duyurular", "/admin/app-announcements", false, "/admin/app-announcements"),
     MAINTENANCE("maintenance", "Bakım", "/admin/maintenance", false, "/admin/maintenance"),
+    APP_ICONS("app-icons", "Uygulama ikonu", "/admin/app-icons", false, "/admin/app-icons"),
     PUSH("push", "Push", "/admin/push-notifications", false, "/admin/push-notifications"),
     REMIND("remind", "Remind notifications", "/admin/remind-notifications", false, "/admin/remind-notifications"),
     BOOKING("booking", "Booking", "/admin/booking-partners", false, "/admin/booking-partners"),
