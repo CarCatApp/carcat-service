@@ -16,6 +16,7 @@ import com.carland.carland_service.enums.BodyTypeTranslation;
 import com.carland.carland_service.enums.EngineTypeTranslation;
 import com.carland.carland_service.enums.MessagesLangValues;
 import com.carland.carland_service.enums.PercentageStatus;
+import com.carland.carland_service.enums.TimingBeltChoice;
 import com.carland.carland_service.enums.UserStatus;
 import com.carland.carland_service.exceptions.AlreadyExistsException;
 import com.carland.carland_service.exceptions.MissingFieldException;
@@ -385,6 +386,10 @@ public class BusinessCarService {
         car.setUpdatedAt(LocalDateTime.now());
     }
 
+    public CarResponse carResponse(Car car, Long businessCustomerId, String acceptLanguage) {
+        return toResponse(car, businessCustomerId, acceptLanguage, "null");
+    }
+
     private CarResponse toResponse(Car car, Long businessCustomerId, String acceptLanguage, String resource) {
         Color color = car.getColorId() == null ? null : colorRepository.findByColorId(car.getColorId());
         return CarResponse.builder()
@@ -410,6 +415,26 @@ public class BusinessCarService {
                 .resource(resource)
                 .isKia(Boolean.TRUE.equals(car.getIsKia()))
                 .isHyundai(Boolean.TRUE.equals(car.getIsHyundai()))
+                .driveIsSet(car.getDriveType() != null && !car.getDriveType().isBlank())
+                .driveType(blankToNull(car.getDriveType()))
+                .transmissionVariantIsSet(car.getTransmissionVariant() != null
+                        && !car.getTransmissionVariant().isBlank())
+                .transmissionVariant(blankToNull(car.getTransmissionVariant()))
+                .timingBeltChoiceIsSet(car.getTimingBeltChoice() != null
+                        && !car.getTimingBeltChoice().isBlank())
+                .hasTimingBelt(hasTimingBeltFlag(car.getTimingBeltChoice()))
                 .build();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static Boolean hasTimingBeltFlag(String timingBeltChoice) {
+        TimingBeltChoice choice = TimingBeltChoice.fromStored(timingBeltChoice);
+        if (choice == null) {
+            return null;
+        }
+        return choice == TimingBeltChoice.BELT;
     }
 }

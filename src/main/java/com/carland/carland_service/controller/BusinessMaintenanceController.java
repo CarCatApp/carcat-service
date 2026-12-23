@@ -7,6 +7,8 @@ import com.carland.carland_service.dto.response.PercentageResponse;
 import com.carland.carland_service.service.BusinessMaintenanceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -22,6 +24,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class BusinessMaintenanceController {
 
     private final BusinessMaintenanceService businessMaintenanceService;
+
+    @GetMapping(value = "/maintenance/icon/empty", produces = MediaType.ALL_VALUE)
+    public ResponseEntity<byte[]> emptyIcon(@RequestHeader("phoneNumber") String phoneNumber,
+                                            @RequestHeader("X-Business-User-Id") String businessUserId,
+                                            @RequestHeader("Accept-Language") String acceptLanguage) {
+        return businessMaintenanceService.emptyIcon(phoneNumber, businessUserId, acceptLanguage);
+    }
+
+    @GetMapping(value = "/maintenance/icon/{serviceId}", produces = MediaType.ALL_VALUE)
+    public ResponseEntity<byte[]> icon(@PathVariable Long serviceId,
+                                       @RequestHeader("phoneNumber") String phoneNumber,
+                                       @RequestHeader("X-Business-User-Id") String businessUserId,
+                                       @RequestHeader("Accept-Language") String acceptLanguage) {
+        return businessMaintenanceService.icon(serviceId, phoneNumber, businessUserId, acceptLanguage);
+    }
 
     @GetMapping("/maintenance")
     public BusinessMaintenancePageResponse listAll(@RequestParam(required = false) Integer page,
