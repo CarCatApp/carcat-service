@@ -62,6 +62,13 @@ public class BranchDirectConversation {
     @Column(name = "created_at", nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     OffsetDateTime createdAt;
 
+    /**
+     * tr: Müşteri sohbeti listeden sildi. Partner tarafı ve mesajlar durur. Yeni mesajda boşalır.
+     * en: Customer removed the chat from their list. Partner side and messages stay. Cleared on a new message.
+     */
+    @Column(name = "customer_hidden_at", columnDefinition = "TIMESTAMP WITH TIME ZONE")
+    OffsetDateTime customerHiddenAt;
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) {

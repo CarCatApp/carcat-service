@@ -581,6 +581,101 @@ class BookingChatServiceTest {
     }
 
     @Test
+    void ownerHideChatMarksConversationWithoutDeletingMessages() {
+        Branch branch = Branch.builder().id(9L).active(true).build();
+        BranchDirectConversation conversation = BranchDirectConversation.builder()
+                .id(70L)
+                .branch(branch)
+                .customerUserId(42L)
+                .build();
+        when(branchRepository.findById(9L)).thenReturn(Optional.of(branch));
+        when(conversationRepository.findByBranch_IdAndCustomerUserId(9L, 42L)).thenReturn(Optional.of(conversation));
+
+        service.ownerHideChat(42L, 9L);
+
+        ArgumentCaptor<BranchDirectConversation> saved = ArgumentCaptor.forClass(BranchDirectConversation.class);
+        verify(conversationRepository).save(saved.capture());
+        assertEquals(70L, saved.getValue().getId());
+        org.junit.jupiter.api.Assertions.assertNotNull(saved.getValue().getCustomerHiddenAt());
+        verify(messageRepository, never()).delete(any());
+        verify(staffBookingLiveService, never()).publishDirectChatAfterCommit(any(), any(), any());
+        verify(staffBookingLiveService, never()).publishChatAfterCommit(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void ownerHideChatCreatesConversationWhenOnlyBookingMessagesExist() {
+        Branch branch = Branch.builder().id(9L).active(true).build();
+        BookingMessage existing = BookingMessage.builder().id(100L).build();
+        when(branchRepository.findById(9L)).thenReturn(Optional.of(branch));
+        when(conversationRepository.findByBranch_IdAndCustomerUserId(9L, 42L)).thenReturn(Optional.empty());
+        when(messageRepository.findLatestThread(org.mockito.ArgumentMatchers.eq(9L),
+                org.mockito.ArgumentMatchers.eq(42L), any())).thenReturn(List.of(existing));
+        when(branchRepository.getReferenceById(9L)).thenReturn(branch);
+        when(conversationRepository.save(any(BranchDirectConversation.class))).thenAnswer(inv -> {
+            BranchDirectConversation row = inv.getArgument(0);
+            if (row.getId() == null) {
+                row.setId(70L);
+            }
+            return row;
+        });
+
+        service.ownerHideChat(42L, 9L);
+
+        ArgumentCaptor<BranchDirectConversation> saved = ArgumentCaptor.forClass(BranchDirectConversation.class);
+        verify(conversationRepository, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        BranchDirectConversation last = saved.getValue();
+        org.junit.jupiter.api.Assertions.assertNotNull(last.getCustomerHiddenAt());
+        verify(messageRepository, never()).delete(any());
+    }
+
+    @Test
+    void ownerHideMissingChatIsNotFound() {
+        Branch branch = Branch.builder().id(9L).active(true).build();
+        when(branchRepository.findById(9L)).thenReturn(Optional.of(branch));
+        when(conversationRepository.findByBranch_IdAndCustomerUserId(9L, 42L)).thenReturn(Optional.empty());
+        when(messageRepository.findLatestThread(org.mockito.ArgumentMatchers.eq(9L),
+                org.mockito.ArgumentMatchers.eq(42L), any())).thenReturn(List.of());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.ownerHideChat(42L, 9L));
+        verify(conversationRepository, never()).save(any());
+    }
+
+    @Test
+    void ownerSendRevealsHiddenChat() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = Booking.builder()
+                .id(5L)
+                .status("pending")
+                .customerUserId(42L)
+                .branch(branch)
+                .build();
+        BranchDirectConversation conversation = BranchDirectConversation.builder()
+                .id(70L)
+                .branch(branch)
+                .customerUserId(42L)
+                .customerHiddenAt(OffsetDateTime.parse("2026-12-23T10:00:00Z"))
+                .build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findByBooking_IdAndClientMessageId(5L, "c2")).thenReturn(Optional.empty());
+        when(messageRepository.save(any(BookingMessage.class))).thenAnswer(inv -> {
+            BookingMessage m = inv.getArgument(0);
+            m.setId(101L);
+            return m;
+        });
+        when(conversationRepository.findByBranch_IdAndCustomerUserId(9L, 42L)).thenReturn(Optional.of(conversation));
+
+        service.ownerSend(42L, "5", ChatSendRequest.builder()
+                .clientMessageId("c2")
+                .kind("text")
+                .text("yine")
+                .build());
+
+        ArgumentCaptor<BranchDirectConversation> saved = ArgumentCaptor.forClass(BranchDirectConversation.class);
+        verify(conversationRepository).save(saved.capture());
+        assertNull(saved.getValue().getCustomerHiddenAt());
+    }
+
+    @Test
     void stampUtcUsesZulu() {
         OffsetDateTime at = OffsetDateTime.parse("2026-11-13T12:01:02.345+04:00");
         assertEquals("2026-11-13T08:01:02.345Z", BookingChatService.stampUtc(at));

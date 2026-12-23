@@ -225,6 +225,45 @@ public class BookingChatService {
                 .toList();
     }
 
+    /**
+     * tr: Sohbeti müşteri listesinden kaldırır. Mesaj silinmez, partner kutusu değişmez.
+     * en: Removes the chat from the customer's list. Messages stay. Partner inbox is unchanged.
+     */
+    @Transactional
+    public void ownerHideChat(Long customerUserId, Long branchId) {
+        if (customerUserId == null) {
+            throw MissingFieldException.required("X-User-Id");
+        }
+        loadActiveBranch(branchId);
+        Optional<BranchDirectConversation> existing =
+                conversationRepository.findByBranch_IdAndCustomerUserId(branchId, customerUserId);
+        if (existing.isEmpty()
+                && messageRepository.findLatestThread(branchId, customerUserId, PageRequest.of(0, 1)).isEmpty()) {
+            throw new ResourceNotFoundException("chat not found");
+        }
+        BranchDirectConversation conversation = existing.orElseGet(() -> ensureConversation(customerUserId, branchId));
+        if (conversation.getCustomerHiddenAt() == null) {
+            conversation.setCustomerHiddenAt(OffsetDateTime.now());
+            conversationRepository.save(conversation);
+        }
+    }
+
+    /**
+     * tr: Gizlenmiş müşteri sohbetini yeni mesajda listeye geri alır.
+     * en: Puts a hidden customer chat back on the list when a new message arrives.
+     */
+    public void revealCustomerChat(Long customerUserId, Long branchId) {
+        if (customerUserId == null || branchId == null) {
+            return;
+        }
+        conversationRepository.findByBranch_IdAndCustomerUserId(branchId, customerUserId)
+                .filter(row -> row.getCustomerHiddenAt() != null)
+                .ifPresent(row -> {
+                    row.setCustomerHiddenAt(null);
+                    conversationRepository.save(row);
+                });
+    }
+
     @Transactional(readOnly = true)
     public ChatMessagesPage staffMessages(
             Long userId, boolean mustChangePassword, Long bookingId, String cursor, Integer limit, String acceptLanguage) {
@@ -609,6 +648,7 @@ public class BookingChatService {
             }
         }
         BookingMessage row = messageRepository.save(builder.build());
+        revealCustomerChat(scope.customerUserId(), scope.branchId());
         if (upload != null) {
             upload.setMessageId(row.getId());
             if (row.getWidth() != null) {

@@ -391,6 +391,7 @@ public interface BookingMessageRepository extends JpaRepository<BookingMessage, 
             left join branch_direct_conversations conv
                    on conv.branch_id = x.branch_id
                   and conv.customer_user_id = :customerUserId
+            where conv.customer_hidden_at is null
             order by lm.created_at desc
             """, nativeQuery = true)
     List<Object[]> summarizeForCustomer(@Param("customerUserId") Long customerUserId);

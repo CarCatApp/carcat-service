@@ -146,6 +146,7 @@ public class BookingTimeOfferService {
         ChatMessageView view = bookingChatService.toView(message);
         chatLiveService.publishNewMessageAfterCommit(booking.getId(), view);
         Long branchId = booking.getBranch() == null ? null : booking.getBranch().getId();
+        bookingChatService.revealCustomerChat(booking.getCustomerUserId(), branchId);
         staffBookingLiveService.publishChatAfterCommit(branchId, booking.getId(), "branch");
         if (!peerOnline) {
             bookingPushService.chatNewMessage(booking, "time_proposal", text);

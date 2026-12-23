@@ -51,6 +51,15 @@ public class BookingChatController {
         return bookingChatService.ownerChats(parseUserId(userIdHeader));
     }
 
+    @DeleteMapping("/api/v1/booking/chats/{branchId}")
+    public ResponseEntity<Void> ownerHideChat(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId
+    ) {
+        bookingChatService.ownerHideChat(parseUserId(userIdHeader), branchId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/api/v1/booking/bookings/{bookingId}/messages")
     public ChatMessagesPage ownerMessages(
             @RequestHeader("X-User-Id") String userIdHeader,

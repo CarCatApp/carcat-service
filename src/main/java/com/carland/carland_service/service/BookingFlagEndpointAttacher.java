@@ -89,6 +89,7 @@ public class BookingFlagEndpointAttacher {
             new OwnerRoute("POST", FEEDBACK_REJECT_PATH),
             new OwnerRoute("POST", FEEDBACK_SUBMIT_PATH),
             new OwnerRoute("GET", "/api/v1/booking/chats"),
+            new OwnerRoute("DELETE", "/api/v1/booking/chats/{branchId}"),
             new OwnerRoute("GET", CHAT_CATALOG_PATH),
             new OwnerRoute("GET", DIRECT_MESSAGES_PATH),
             new OwnerRoute("POST", DIRECT_MESSAGES_PATH),
