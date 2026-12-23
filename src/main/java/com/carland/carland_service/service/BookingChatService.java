@@ -78,6 +78,7 @@ public class BookingChatService {
     private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
     private static final Set<String> FILE_EXT = Set.of("pdf", "doc", "docx", "xls", "xlsx", "txt");
+    private static final Set<String> DELETABLE_KINDS = Set.of("text", "image", "file", "audio");
     private static final DateTimeFormatter UTC_MILLIS =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(java.time.ZoneOffset.UTC);
 
@@ -135,6 +136,12 @@ public class BookingChatService {
     public ChatMessageView ownerSend(Long customerUserId, String bookingKey, ChatSendRequest request) {
         Booking booking = loadOwned(customerUserId, bookingKey);
         return send(bookingScope(booking), "customer", customerUserId, request);
+    }
+
+    @Transactional
+    public void ownerDelete(Long customerUserId, String bookingKey, Long messageId) {
+        Booking booking = loadOwned(customerUserId, bookingKey);
+        deleteOwn(bookingScope(booking), "customer", customerUserId, messageId);
     }
 
     /**
@@ -232,6 +239,13 @@ public class BookingChatService {
         return send(bookingScope(booking), "branch", userId, request);
     }
 
+    @Transactional
+    public void staffDelete(
+            Long userId, boolean mustChangePassword, Long bookingId, Long messageId, String acceptLanguage) {
+        Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
+        deleteOwn(bookingScope(booking), "branch", userId, messageId);
+    }
+
     /**
      * tr: Auth + delivered kısa TX; SseEmitter TX dışında — stream Hikari tutmaz.
      * en: Auth + delivered in a short TX; SseEmitter outside TX — stream does not hold Hikari.
@@ -302,6 +316,82 @@ public class BookingChatService {
             String acceptLanguage) {
         Booking booking = loadStaffBooking(userId, mustChangePassword, bookingId, acceptLanguage);
         return download(bookingScope(booking), uploadId, rangeHeader);
+    }
+
+    /**
+     * tr: Kendi text/image/file/audio satırını ve dosyasını siler. system ve saat teklifi kalır.
+     *     Kapalı rezervasyonda da geçmiş temizlenebilir.
+     * en: Deletes the caller's own text/image/file/audio row and file. system and time offers stay.
+     *     History can still be cleared on a closed booking.
+     */
+    private void deleteOwn(ChatScope scope, String fromRole, Long userId, Long messageId) {
+        if (messageId == null || messageId <= 0) {
+            throw MissingFieldException.required("messageId");
+        }
+        BookingMessage row = loadThreadMessage(scope, messageId);
+        if (!fromRole.equals(row.getFromRole())
+                || row.getAuthorUserId() == null
+                || !userId.equals(row.getAuthorUserId())) {
+            throw new ForbiddenException("message is not yours");
+        }
+        String kind = row.getKind() == null ? "" : row.getKind().trim().toLowerCase(Locale.ROOT);
+        if (!DELETABLE_KINDS.contains(kind)) {
+            throw new ConflictException("messageCannotDelete");
+        }
+        deleteUploadOf(scope, row);
+        String clientMessageId = row.getClientMessageId();
+        String serverId = String.valueOf(row.getId());
+        messageRepository.delete(row);
+        publishDeleted(scope, row, clientMessageId, serverId);
+        notifyDock(scope, fromRole);
+    }
+
+    private BookingMessage loadThreadMessage(ChatScope scope, Long messageId) {
+        Optional<BookingMessage> found;
+        if (scope.branchId() != null && scope.customerUserId() != null) {
+            found = messageRepository.findThreadById(scope.branchId(), scope.customerUserId(), messageId);
+        } else if (scope.direct()) {
+            found = messageRepository.findByIdAndConversation_Id(messageId, scope.scopeId());
+        } else {
+            found = messageRepository.findByIdAndBooking_Id(messageId, scope.booking().getId());
+        }
+        return found.orElseThrow(() -> new ResourceNotFoundException("message not found"));
+    }
+
+    private void deleteUploadOf(ChatScope scope, BookingMessage row) {
+        BookingChatUpload upload = null;
+        if (row.getUploadId() != null && !row.getUploadId().isBlank()) {
+            upload = findUpload(scope, row.getUploadId()).orElse(null);
+        }
+        if (upload == null && row.getId() != null) {
+            upload = uploadRepository.findByMessageId(row.getId()).orElse(null);
+        }
+        if (upload != null) {
+            uploadRepository.delete(upload);
+        }
+    }
+
+    private void publishDeleted(ChatScope scope, BookingMessage row, String clientMessageId, String serverId) {
+        Long bookingId = row.getBooking() != null ? row.getBooking().getId() : null;
+        if (bookingId == null && scope.booking() != null) {
+            bookingId = scope.booking().getId();
+        }
+        if (bookingId != null) {
+            chatLiveService.publishDeletedAfterCommit(bookingId, clientMessageId, serverId);
+        }
+        Long conversationId = row.getConversation() != null ? row.getConversation().getId() : null;
+        if (conversationId == null && scope.conversation() != null) {
+            conversationId = scope.conversation().getId();
+        }
+        if (conversationId == null && scope.branchId() != null && scope.customerUserId() != null) {
+            conversationId = conversationRepository
+                    .findByBranch_IdAndCustomerUserId(scope.branchId(), scope.customerUserId())
+                    .map(BranchDirectConversation::getId)
+                    .orElse(null);
+        }
+        if (conversationId != null) {
+            chatLiveService.publishDirectDeletedAfterCommit(conversationId, scope.branchId(), clientMessageId, serverId);
+        }
     }
 
     private ChatAttachmentView storeUpload(
@@ -1144,6 +1234,11 @@ public class BookingChatService {
         return send(directScope(openConversation(customerUserId, branchId)), "customer", customerUserId, request);
     }
 
+    @Transactional
+    public void ownerDirectDelete(Long customerUserId, Long branchId, Long messageId) {
+        deleteOwn(directScope(requireOwnedConversation(customerUserId, branchId)), "customer", customerUserId, messageId);
+    }
+
     public SseEmitter ownerDirectLive(Long customerUserId, Long branchId) {
         Long id = transactionTemplate.execute(status -> {
             BranchDirectConversation conversation = openConversation(customerUserId, branchId);
@@ -1201,6 +1296,14 @@ public class BookingChatService {
         BranchDirectConversation conversation = loadStaffConversation(
                 userId, mustChangePassword, conversationId, acceptLanguage);
         return send(directScope(conversation), "branch", userId, request);
+    }
+
+    @Transactional
+    public void staffDirectDelete(
+            Long userId, boolean mustChangePassword, Long conversationId, Long messageId, String acceptLanguage) {
+        BranchDirectConversation conversation = loadStaffConversation(
+                userId, mustChangePassword, conversationId, acceptLanguage);
+        deleteOwn(directScope(conversation), "branch", userId, messageId);
     }
 
     public SseEmitter staffDirectLive(

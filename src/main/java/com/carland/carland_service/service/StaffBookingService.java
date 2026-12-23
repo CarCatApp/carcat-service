@@ -447,13 +447,16 @@ public class StaffBookingService {
 
     /**
      * tr: Xidmətə hazır bronu icra edilir edir. Usta aracı təmirə alanda əl ilə basır.
+     *     Rezerv günü gəlməyibsə rədd edir.
      * en: Moves a ready booking to processing. Staff does this by hand when the car enters the workshop.
+     *     Rejects it when the booking day has not arrived.
      */
     @Transactional
     public BookingView startProcessing(Long userId, boolean mustChangePassword, Long bookingId,
                                        String timezone, String acceptLanguage) {
         BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
         Booking booking = requireReady(userId, mustChangePassword, bookingId, acceptLanguage);
+        requireBookingDayArrived(booking, acceptLanguage, true);
         String from = booking.getStatus();
         booking.setStatus(BookingStatus.PROCESSING.apiValue());
         bookingRepository.saveAndFlush(booking);
@@ -486,7 +489,7 @@ public class StaffBookingService {
     public BookingView complete(Long userId, boolean mustChangePassword, Long bookingId, StaffCompleteRequest request,
                                 String timezone, String acceptLanguage) {
         Booking booking = requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
-        requireBookingDayArrived(booking, acceptLanguage);
+        requireBookingDayArrived(booking, acceptLanguage, false);
         if (request != null) {
             String mode = BranchCompletion.shown(booking.getBranch().getCompletionMode());
             if (BranchCompletion.DETAILED.equals(mode)) {
@@ -618,7 +621,7 @@ public class StaffBookingService {
     public BookingView adminComplete(Long bookingId, StaffCompleteRequest request, String timezone,
                                      String acceptLanguage) {
         Booking booking = operableConfirmed(bookingId, acceptLanguage);
-        requireBookingDayArrived(booking, acceptLanguage);
+        requireBookingDayArrived(booking, acceptLanguage, false);
         String mode = BranchCompletion.shown(booking.getBranch().getCompletionMode());
         if (BranchCompletion.DETAILED.equals(mode)) {
             bookingCompletionService.write(booking,
@@ -664,7 +667,7 @@ public class StaffBookingService {
             if (!BookingStatus.PROCESSING.apiValue().equals(current)) {
                 throw new ConflictException("booking is not processing");
             }
-            requireBookingDayArrived(booking, acceptLanguage);
+            requireBookingDayArrived(booking, acceptLanguage, false);
         } else if (BookingStatus.NO_SHOW.apiValue().equals(nextStatus)) {
             if (!BookingStatus.CONFIRMED.apiValue().equals(current)
                     && !BookingStatus.AUTO_ACCEPTED.apiValue().equals(current)) {
@@ -727,15 +730,15 @@ public class StaffBookingService {
     }
 
     /**
-     * tr: Rezerv günü (Asia/Baku) bu gün və ya keçmişdirsə tamamlama açıqdır. Gələcək gün rədd olunur.
-     * en: Completion is open when the booking day (Asia/Baku) is today or earlier. A future day is rejected.
+     * tr: Rezerv günü (Asia/Baku) bu gün və ya keçmişdirsə başlama və tamamlama açıqdır. Gələcək gün rədd olunur.
+     * en: Start and completion are open when the booking day (Asia/Baku) is today or earlier. A future day is rejected.
      */
-    private static void requireBookingDayArrived(Booking booking, String acceptLanguage) {
+    private static void requireBookingDayArrived(Booking booking, String acceptLanguage, boolean starting) {
         LocalDate day = bookedDay(booking);
         if (day == null || !day.isAfter(LocalDate.now(StaffSlotWindows.ZONE))) {
             return;
         }
-        throw new ConflictException(dayNotArrived(acceptLanguage, day.format(DAY_LABEL)));
+        throw new ConflictException(dayNotArrived(acceptLanguage, day.format(DAY_LABEL), starting));
     }
 
     private static LocalDate bookedDay(Booking booking) {
@@ -744,17 +747,24 @@ public class StaffBookingService {
         return calendar == null ? null : calendar.getDay();
     }
 
-    private static String dayNotArrived(String acceptLanguage, String date) {
+    private static String dayNotArrived(String acceptLanguage, String date, boolean starting) {
         String lang = BookingMineService.langOf(acceptLanguage);
         if ("en".equals(lang)) {
             return "This booking is scheduled for " + date
-                    + ". That day has not arrived yet, so the service cannot be completed.";
+                    + ". That day has not arrived yet, so the service cannot be "
+                    + (starting ? "started." : "completed.");
         }
         if ("ru".equals(lang)) {
-            return "Запись назначена на " + date
+            return starting
+                    ? "Запись назначена на " + date
+                    + ". Этот день ещё не наступил, поэтому обслуживание начать нельзя."
+                    : "Запись назначена на " + date
                     + ". Этот день ещё не наступил, поэтому услугу завершить нельзя.";
         }
-        return "Rezerv " + date
+        return starting
+                ? "Rezerv " + date
+                + " tarixinə yazılıb. Həmin gün hələ gəlməyib, ona görə xidmətə başlamaq olmaz."
+                : "Rezerv " + date
                 + " tarixinə yazılıb. Həmin gün hələ gəlməyib, ona görə xidməti tamamlamaq olmaz.";
     }
 

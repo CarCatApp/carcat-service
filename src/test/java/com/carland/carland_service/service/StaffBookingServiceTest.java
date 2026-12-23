@@ -497,6 +497,26 @@ class StaffBookingServiceTest {
     }
 
     @Test
+    void startRejectsBeforeTheBookingDay() {
+        booking.setStatus("confirmed");
+        LocalDate day = LocalDate.now(StaffSlotWindows.ZONE).plusDays(1);
+        booking.getRange().getCalendar().setDay(day);
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.startProcessing(9L, false, 1L, "Asia/Baku", "az"));
+
+        assertEquals("Rezerv " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                + " tarixinə yazılıb. Həmin gün hələ gəlməyib, ona görə xidmətə başlamaq olmaz.",
+                ex.getMessage());
+        assertEquals("confirmed", booking.getStatus());
+        verify(bookingRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(bookingAuditService);
+    }
+
+    @Test
     void completeMarksAConfirmedBooking() {
         booking.setStatus("processing");
         when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);

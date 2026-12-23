@@ -19,9 +19,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * tr: Sohbet canlı hattı (SSE). Rezervasyon anahtarı {@code b:} , birbaşa konuşma {@code d:}.
- *     Aynı yayın, aynı ping. new_message / delivery / read / typing / presence.
+ *     Aynı yayın, aynı ping. new_message / message_deleted / delivery / read / typing / presence.
  * en: Chat live line (SSE). Booking key is {@code b:}, a direct thread is {@code d:}.
- *     Same publish path, same ping. new_message / delivery / read / typing / presence.
+ *     Same publish path, same ping. new_message / message_deleted / delivery / read / typing / presence.
  */
 @Service
 @RequiredArgsConstructor
@@ -68,6 +68,15 @@ public class BookingChatLiveService {
 
     public void publishDirectNewMessageAfterCommit(Long conversationId, Long branchId, Object messageView) {
         publishNewMessageAfterCommit(directChannel(conversationId, branchId), messageView);
+    }
+
+    public void publishDeletedAfterCommit(Long bookingId, String clientMessageId, String serverId) {
+        publishDeletedAfterCommit(bookingChannel(bookingId), clientMessageId, serverId);
+    }
+
+    public void publishDirectDeletedAfterCommit(
+            Long conversationId, Long branchId, String clientMessageId, String serverId) {
+        publishDeletedAfterCommit(directChannel(conversationId, branchId), clientMessageId, serverId);
     }
 
     public void publishDelivery(Long bookingId, String clientMessageId, String serverId, String delivery) {
@@ -144,6 +153,16 @@ public class BookingChatLiveService {
         Map<String, Object> payload = eventPayload(channel, "new_message");
         payload.put("message", messageView);
         afterCommit(() -> publish(channel, "new_message", payload));
+    }
+
+    private void publishDeletedAfterCommit(Channel channel, String clientMessageId, String serverId) {
+        if (channel == null || serverId == null || serverId.isBlank()) {
+            return;
+        }
+        Map<String, Object> payload = eventPayload(channel, "message_deleted");
+        payload.put("clientMessageId", clientMessageId);
+        payload.put("serverId", serverId);
+        afterCommit(() -> publish(channel, "message_deleted", payload));
     }
 
     private void publishDelivery(Channel channel, String clientMessageId, String serverId, String delivery) {

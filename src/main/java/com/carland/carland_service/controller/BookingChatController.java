@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -68,6 +69,16 @@ public class BookingChatController {
     ) {
         ChatMessageView view = bookingChatService.ownerSend(parseUserId(userIdHeader), bookingId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(view);
+    }
+
+    @DeleteMapping("/api/v1/booking/bookings/{bookingId}/messages/{messageId}")
+    public ResponseEntity<Void> ownerDelete(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable String bookingId,
+            @PathVariable Long messageId
+    ) {
+        bookingChatService.ownerDelete(parseUserId(userIdHeader), bookingId, messageId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/api/v1/booking/bookings/{bookingId}/read")
@@ -224,6 +235,20 @@ public class BookingChatController {
         return ResponseEntity.status(HttpStatus.CREATED).body(view);
     }
 
+    @DeleteMapping("/api/v1/booking/staff/bookings/{bookingId}/messages/{messageId}")
+    public ResponseEntity<Void> staffDelete(
+            HttpServletRequest request,
+            @PathVariable Long bookingId,
+            @PathVariable Long messageId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        bookingChatService.staffDelete(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                bookingId, messageId, acceptLanguage);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/read")
     public ResponseEntity<Void> staffRead(
             HttpServletRequest request,
@@ -339,6 +364,16 @@ public class BookingChatController {
         return ResponseEntity.status(HttpStatus.CREATED).body(view);
     }
 
+    @DeleteMapping("/api/v1/booking/branches/{branchId}/direct/messages/{messageId}")
+    public ResponseEntity<Void> ownerDirectDelete(
+            @RequestHeader("X-User-Id") String userIdHeader,
+            @PathVariable Long branchId,
+            @PathVariable Long messageId
+    ) {
+        bookingChatService.ownerDirectDelete(parseUserId(userIdHeader), branchId, messageId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/api/v1/booking/branches/{branchId}/direct/read")
     public ResponseEntity<Void> ownerDirectRead(
             @RequestHeader("X-User-Id") String userIdHeader,
@@ -430,6 +465,20 @@ public class BookingChatController {
                 bookingStaffRequestAuth.mustChangePassword(request),
                 conversationId, requestBody, acceptLanguage);
         return ResponseEntity.status(HttpStatus.CREATED).body(view);
+    }
+
+    @DeleteMapping("/api/v1/booking/staff/direct/{conversationId}/messages/{messageId}")
+    public ResponseEntity<Void> staffDirectDelete(
+            HttpServletRequest request,
+            @PathVariable Long conversationId,
+            @PathVariable Long messageId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        bookingChatService.staffDirectDelete(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                conversationId, messageId, acceptLanguage);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/api/v1/booking/staff/direct/{conversationId}/read")

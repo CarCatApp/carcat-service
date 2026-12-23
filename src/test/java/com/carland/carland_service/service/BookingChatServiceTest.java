@@ -9,6 +9,8 @@ import com.carland.carland_service.entity.BookingMessage;
 import com.carland.carland_service.entity.BookingStaff;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.BranchDirectConversation;
+import com.carland.carland_service.exceptions.ConflictException;
+import com.carland.carland_service.exceptions.ForbiddenException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BookingChatUploadRepository;
 import com.carland.carland_service.repository.BookingMessageRepository;
@@ -409,6 +411,173 @@ class BookingChatServiceTest {
         verify(chatLiveService, never()).publishNewMessageAfterCommit(any(), any());
         verify(bookingPushService, never()).chatNewMessage(any(), any(), any());
         verify(bookingPushService, never()).chatNewDirectMessage(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void ownerDeleteRemovesOwnTextAndPublishes() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = pendingBooking(branch);
+        BookingMessage own = BookingMessage.builder()
+                .id(100L)
+                .booking(booking)
+                .clientMessageId("c1")
+                .fromRole("customer")
+                .authorUserId(42L)
+                .kind("text")
+                .body("salam")
+                .delivery("sent")
+                .build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findThreadById(9L, 42L, 100L)).thenReturn(Optional.of(own));
+
+        service.ownerDelete(42L, "5", 100L);
+
+        verify(messageRepository).delete(own);
+        verify(uploadRepository, never()).delete(any());
+        verify(chatLiveService).publishDeletedAfterCommit(5L, "c1", "100");
+        verify(staffBookingLiveService).publishChatAfterCommit(
+                org.mockito.ArgumentMatchers.eq(9L),
+                org.mockito.ArgumentMatchers.eq(5L),
+                org.mockito.ArgumentMatchers.eq("customer"),
+                nullable(com.carland.carland_service.dto.booking.StaffChatBookingContext.class),
+                org.mockito.ArgumentMatchers.eq(0));
+    }
+
+    @Test
+    void ownerDeleteRemovesUploadOfOwnImage() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = pendingBooking(branch);
+        BookingMessage own = BookingMessage.builder()
+                .id(101L)
+                .booking(booking)
+                .clientMessageId("c-img")
+                .fromRole("customer")
+                .authorUserId(42L)
+                .kind("image")
+                .uploadId("upl_1")
+                .body("")
+                .delivery("sent")
+                .build();
+        BookingChatUpload upload = BookingChatUpload.builder()
+                .id(3L)
+                .publicId("upl_1")
+                .messageId(101L)
+                .kind("image")
+                .build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findThreadById(9L, 42L, 101L)).thenReturn(Optional.of(own));
+        when(uploadRepository.findByBooking_IdAndPublicId(5L, "upl_1")).thenReturn(Optional.of(upload));
+
+        service.ownerDelete(42L, "5", 101L);
+
+        verify(uploadRepository).delete(upload);
+        verify(messageRepository).delete(own);
+        verify(chatLiveService).publishDeletedAfterCommit(5L, "c-img", "101");
+    }
+
+    @Test
+    void ownerCannotDeleteBranchMessage() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = pendingBooking(branch);
+        BookingMessage branchMessage = BookingMessage.builder()
+                .id(11L)
+                .booking(booking)
+                .clientMessageId("b1")
+                .fromRole("branch")
+                .authorUserId(8L)
+                .kind("text")
+                .body("Salam")
+                .build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findThreadById(9L, 42L, 11L)).thenReturn(Optional.of(branchMessage));
+
+        assertThrows(ForbiddenException.class, () -> service.ownerDelete(42L, "5", 11L));
+        verify(messageRepository, never()).delete(any());
+        verify(chatLiveService, never()).publishDeletedAfterCommit(any(), any(), any());
+    }
+
+    @Test
+    void ownerCannotDeleteTimeProposal() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = pendingBooking(branch);
+        BookingMessage proposal = BookingMessage.builder()
+                .id(12L)
+                .booking(booking)
+                .clientMessageId("tp1")
+                .fromRole("customer")
+                .authorUserId(42L)
+                .kind("time_proposal")
+                .proposalId(4L)
+                .build();
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findThreadById(9L, 42L, 12L)).thenReturn(Optional.of(proposal));
+
+        assertThrows(ConflictException.class, () -> service.ownerDelete(42L, "5", 12L));
+        verify(messageRepository, never()).delete(any());
+    }
+
+    @Test
+    void ownerDeleteMissingMessageIsNotFound() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = pendingBooking(branch);
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findThreadById(9L, 42L, 404L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.ownerDelete(42L, "5", 404L));
+        verify(messageRepository, never()).delete(any());
+    }
+
+    @Test
+    void ownerDirectDeleteRemovesOwnMessage() {
+        Branch branch = Branch.builder().id(9L).active(true).build();
+        BranchDirectConversation conversation = BranchDirectConversation.builder()
+                .id(70L)
+                .branch(branch)
+                .customerUserId(42L)
+                .build();
+        BookingMessage own = BookingMessage.builder()
+                .id(200L)
+                .conversation(conversation)
+                .clientMessageId("d1")
+                .fromRole("customer")
+                .authorUserId(42L)
+                .kind("text")
+                .body("salam")
+                .build();
+        when(branchRepository.findById(9L)).thenReturn(Optional.of(branch));
+        when(conversationRepository.findByBranch_IdAndCustomerUserId(9L, 42L)).thenReturn(Optional.of(conversation));
+        when(messageRepository.findThreadById(9L, 42L, 200L)).thenReturn(Optional.of(own));
+
+        service.ownerDirectDelete(42L, 9L, 200L);
+
+        verify(messageRepository).delete(own);
+        verify(chatLiveService).publishDirectDeletedAfterCommit(70L, 9L, "d1", "200");
+        verify(staffBookingLiveService).publishDirectChatAfterCommit(9L, 70L, "customer");
+    }
+
+    @Test
+    void staffDeleteRemovesOwnBranchMessage() {
+        Branch branch = Branch.builder().id(9L).build();
+        Booking booking = pendingBooking(branch);
+        BookingStaff staff = BookingStaff.builder().id(1L).userId(8L).build();
+        BookingMessage own = BookingMessage.builder()
+                .id(11L)
+                .booking(booking)
+                .clientMessageId("b1")
+                .fromRole("branch")
+                .authorUserId(8L)
+                .kind("text")
+                .body("Salam")
+                .build();
+        when(bookingStaffAccess.requireStaff(8L, false, "az")).thenReturn(staff);
+        when(bookingStaffAccess.requireWritableBranch(staff, 9L, "az")).thenReturn(branch);
+        when(bookingRepository.findById(5L)).thenReturn(Optional.of(booking));
+        when(messageRepository.findThreadById(9L, 42L, 11L)).thenReturn(Optional.of(own));
+
+        service.staffDelete(8L, false, 5L, 11L, "az");
+
+        verify(messageRepository).delete(own);
+        verify(chatLiveService).publishDeletedAfterCommit(5L, "b1", "11");
     }
 
     @Test

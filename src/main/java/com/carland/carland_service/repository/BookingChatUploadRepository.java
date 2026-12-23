@@ -14,4 +14,6 @@ public interface BookingChatUploadRepository extends JpaRepository<BookingChatUp
     Optional<BookingChatUpload> findByBooking_IdAndPublicId(Long bookingId, String publicId);
 
     Optional<BookingChatUpload> findByConversation_IdAndPublicId(Long conversationId, String publicId);
+
+    Optional<BookingChatUpload> findByMessageId(Long messageId);
 }
