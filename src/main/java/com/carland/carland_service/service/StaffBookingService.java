@@ -464,21 +464,14 @@ public class StaffBookingService {
     }
 
     /**
-     * tr: İcra edilir bronu yenidən xidmətə hazır edir. Ani bron auto_accepted qalır.
-     * en: Returns a processing booking to ready. An instant booking goes back to auto_accepted.
+     * tr: İcra edilir və tamamlanmış bron geri qayıtmır.
+     * en: A processing or completed booking cannot move back.
      */
     @Transactional
     public BookingView returnToReady(Long userId, boolean mustChangePassword, Long bookingId,
                                      String timezone, String acceptLanguage) {
-        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
-        Booking booking = requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
-        String from = booking.getStatus();
-        booking.setStatus(readyStatus(booking));
-        bookingRepository.saveAndFlush(booking);
-        bookingAuditService.recordStatus(booking, from, booking.getStatus(), actorOf(staff), null);
-        staffBookingLiveService.refreshAfterCommit(
-                booking.getBranch() == null ? null : booking.getBranch().getId());
-        return viewOf(booking, timezone, acceptLanguage);
+        requireStaff(userId, mustChangePassword, acceptLanguage);
+        throw new ConflictException("booking cannot return to ready");
     }
 
     /**
@@ -527,15 +520,6 @@ public class StaffBookingService {
             throw new ConflictException("booking is not processing");
         }
         return booking;
-    }
-
-    private static String readyStatus(Booking booking) {
-        Range range = booking.getRange();
-        String mode = range == null ? null : range.getBookingMode();
-        if (BookingMode.INSTANT.apiValue().equals(mode)) {
-            return BookingStatus.AUTO_ACCEPTED.apiValue();
-        }
-        return BookingStatus.CONFIRMED.apiValue();
     }
 
     /**
