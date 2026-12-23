@@ -1,5 +1,6 @@
 package com.carland.carland_service.service;
 
+import com.carland.carland_service.entity.Percentage;
 import com.carland.carland_service.enums.MileageUnit;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import org.junit.jupiter.api.Test;
@@ -50,5 +51,23 @@ class DistanceUnitsTest {
     @Test
     void templateMileMaxMatchesKmMax() {
         assertEquals(DistanceUnits.TEMPLATE_MILE_MAX, DistanceUnits.kmToMile(DistanceUnits.TEMPLATE_KM_MAX));
+    }
+
+    @Test
+    void fillMissingMilesWritesOnlyEmptyMileColumns() {
+        Percentage row = Percentage.builder()
+                .intervalKm(7000L)
+                .lastServiceKm(120000)
+                .lastServiceMile(74565)
+                .nextServiceKm(150000)
+                .remainingKm(30000)
+                .build();
+
+        assertEquals(true, PercentageDistance.fillMissingMiles(row));
+        assertEquals(4350, row.getIntervalMile());
+        assertEquals(74565, row.getLastServiceMile());
+        assertEquals(93206, row.getNextServiceMile());
+        assertEquals(18641, row.getRemainingMile());
+        assertEquals(false, PercentageDistance.fillMissingMiles(row));
     }
 }

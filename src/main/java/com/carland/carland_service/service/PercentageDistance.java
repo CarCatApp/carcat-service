@@ -69,4 +69,32 @@ public final class PercentageDistance {
         percentage.setNextServiceKm(distance.kmInt());
         percentage.setNextServiceMile(distance.mileInt());
     }
+
+    /**
+     * Km dolu, mil boşsa converter ile doldurur. Eski satır SQL beklerken
+     * bir sonraki yazma mil kolonunu boş bırakmasın.
+     */
+    public static boolean fillMissingMiles(Percentage percentage) {
+        if (percentage == null) {
+            return false;
+        }
+        boolean changed = false;
+        if (percentage.getIntervalKm() != null && percentage.getIntervalMile() == null) {
+            percentage.setIntervalMile(DistanceUnits.kmToMile(percentage.getIntervalKm()));
+            changed = true;
+        }
+        if (percentage.getLastServiceKm() != null && percentage.getLastServiceMile() == null) {
+            percentage.setLastServiceMile(DistanceUnits.kmToMile(percentage.getLastServiceKm()));
+            changed = true;
+        }
+        if (percentage.getNextServiceKm() != null && percentage.getNextServiceMile() == null) {
+            percentage.setNextServiceMile(DistanceUnits.kmToMile(percentage.getNextServiceKm()));
+            changed = true;
+        }
+        if (percentage.getRemainingKm() != null && percentage.getRemainingMile() == null) {
+            percentage.setRemainingMile(DistanceUnits.kmToMile(percentage.getRemainingKm()));
+            changed = true;
+        }
+        return changed;
+    }
 }

@@ -257,6 +257,7 @@ public class DetailedPercentageService {
         percentage.setPartnerRecordId(recordId);
         percentage.setLastPartnerSyncAt(LocalDateTime.now());
         stampHyperId(line, percentage.getServiceNameEn());
+        PercentageDistance.fillMissingMiles(percentage);
         percentageRepository.save(percentage);
         reminderNoticeLedger.forgetMaintenance(percentage.getId());
         log.info("panel percentage applied | carId={} serviceId={} lastKm={} nextKm={} lastDate={} nextDate={}",
@@ -272,6 +273,8 @@ public class DetailedPercentageService {
         }
         if (percentage.getIntervalKm() == null && entity.getIntervalKm() != null) {
             PercentageDistance.intervalFromTemplate(percentage, entity);
+        } else if (percentage.getIntervalKm() != null && percentage.getIntervalMile() == null) {
+            PercentageDistance.intervalKm(percentage, percentage.getIntervalKm());
         }
         if (percentage.getIntervalMonth() == null && entity.getIntervalMonth() != null) {
             percentage.setIntervalMonth(entity.getIntervalMonth());
@@ -314,6 +317,7 @@ public class DetailedPercentageService {
             if (!refreshKmLife(percentage, car.getMileage())) {
                 continue;
             }
+            PercentageDistance.fillMissingMiles(percentage);
             percentageRepository.save(percentage);
             log.info("panel percentage life refreshed | carId={} serviceId={} kmPercentage={} remainingKm={}",
                     car.getCarId(), percentage.getServiceId(), percentage.getKmPercentage(), percentage.getRemainingKm());
@@ -332,6 +336,9 @@ public class DetailedPercentageService {
         }
         if (remaining != null && !remaining.equals(percentage.getRemainingKm())) {
             PercentageDistance.remainingKm(percentage, remaining);
+            changed = true;
+        }
+        if (PercentageDistance.fillMissingMiles(percentage)) {
             changed = true;
         }
         return changed;
@@ -355,6 +362,9 @@ public class DetailedPercentageService {
         }
         return Percentage.builder()
                 .intervalKm(entity.getIntervalKm())
+                .intervalMile(entity.getIntervalMile() != null
+                        ? entity.getIntervalMile()
+                        : DistanceUnits.kmToMile(entity.getIntervalKm()))
                 .intervalMonth(entity.getIntervalMonth())
                 .serviceName(entity.getServiceName())
                 .serviceNameAz(entity.getNameAz())

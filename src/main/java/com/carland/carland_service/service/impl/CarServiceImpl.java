@@ -820,6 +820,7 @@ public class CarServiceImpl implements CarService {
 
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd MMM, yyyy", Locale.forLanguageTag(acceptLanguage));
 
+        PercentageDistance.fillMissingMiles(percentage);
         percentageRepository.save(percentage);
         reminderNoticeLedger.forgetMaintenance(percentage.getId());
         redisCacheService.evictCarListAfterCommit(appUserId);
@@ -1059,6 +1060,7 @@ public class CarServiceImpl implements CarService {
                                 .build()
                 );
 
+                PercentageDistance.fillMissingMiles(percentage);
                 toSave.add(percentage);
                 continue;
             }
@@ -1130,6 +1132,7 @@ public class CarServiceImpl implements CarService {
                 percentage.setStatus(PercentageStatus.EDITED_BY_PARTNER.name());
                 percentage.setLastPartnerSyncAt(LocalDateTime.now());
 
+                PercentageDistance.fillMissingMiles(percentage);
                 toSave.add(percentage);
                 recomputeSavedCount++;
                 log.info("[pct-status-debug] execute SAVED from partner visit line | carId={}, percentageId={}, serviceName={}, thread={}",
@@ -1239,6 +1242,7 @@ public class CarServiceImpl implements CarService {
             percentage.setMonthPercentage(remainingMonthPercentage);
             percentage.setStatus(PercentageStatus.CREATED.name());
 
+            PercentageDistance.fillMissingMiles(percentage);
             toSave.add(percentage);
             recomputeSavedCount++;
             log.info("[pct-status-debug] execute SAVED recompute as CREATED | carId={}, percentageId={}, serviceName={}, thread={}",

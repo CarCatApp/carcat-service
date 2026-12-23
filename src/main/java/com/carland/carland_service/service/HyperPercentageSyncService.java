@@ -523,6 +523,7 @@ public class HyperPercentageSyncService {
         percentage.setStatus(PercentageStatus.EDITED_BY_PARTNER.name());
         percentage.setPartnerRecordId(matchedRecordId);
         percentage.setLastPartnerSyncAt(LocalDateTime.now());
+        PercentageDistance.fillMissingMiles(percentage);
         if (!Objects.equals(previousLastDate, percentage.getLastServiceDate())
                 || !Objects.equals(previousLastKm, percentage.getLastServiceKm())
                 || !Objects.equals(previousNextDate, percentage.getNextServiceDate())
