@@ -148,6 +148,16 @@ public class VisitHistoryServiceImpl implements VisitHistoryService {
         return redisCacheService.getOrLoadHistoryV2(vin, acceptLanguage, () -> loadHistoryUncached(car, vin, acceptLanguage));
     }
 
+    @Override
+    @Transactional
+    public VisitHistoryResponse getServiceHistoryForCar(Car car, String acceptLanguage) {
+        if (car == null || car.getVin() == null || car.getVin().isBlank()) {
+            throw new MissingFieldException(MessagesLangValues.MISSING_BODY.getMessageByLang(acceptLanguage));
+        }
+        String vin = car.getVin();
+        return redisCacheService.getOrLoadHistoryV2(vin, acceptLanguage, () -> loadHistoryUncached(car, vin, acceptLanguage));
+    }
+
     /**
      * tr: Kayıtlı ziyaretleri müşteri geçmişiyle aynı şube kuralıyla döner. Hyper ve Redis yok.
      * en: Returns stored visits with the same branch rule as customer history. No Hyper and no Redis.
