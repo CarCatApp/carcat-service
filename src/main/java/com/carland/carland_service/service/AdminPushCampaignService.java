@@ -578,7 +578,25 @@ public class AdminPushCampaignService {
             }
             map.computeIfAbsent(car.getCustomer().getUserId(), ignored -> new ArrayList<>()).add(car);
         }
+        for (List<Car> cars : map.values()) {
+            cars.sort((left, right) -> {
+                if (left.getCreatedAt() == null && right.getCreatedAt() == null) {
+                    return Long.compare(idOf(right), idOf(left));
+                }
+                if (left.getCreatedAt() == null) {
+                    return 1;
+                }
+                if (right.getCreatedAt() == null) {
+                    return -1;
+                }
+                return right.getCreatedAt().compareTo(left.getCreatedAt());
+            });
+        }
         return map;
+    }
+
+    private static long idOf(Car car) {
+        return car.getCarId() == null ? 0L : car.getCarId();
     }
 
     private static Car pickCar(List<Car> cars, String brandRaw, Long engineTypeId) {
