@@ -61,7 +61,7 @@ public final class PushCopyFill {
         if (!present(value)) {
             return value == null ? "" : value;
         }
-        String trimmed = value.trim();
+        String trimmed = value.trim().toLowerCase(AZ);
         return trimmed.substring(0, 1).toUpperCase(AZ) + trimmed.substring(1);
     }
 

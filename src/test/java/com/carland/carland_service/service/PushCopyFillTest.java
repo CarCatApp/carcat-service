@@ -23,6 +23,12 @@ class PushCopyFillTest {
     }
 
     @Test
+    void nameAndSurnameAreTitleCase() {
+        PushCopyFill.Values values = new PushCopyFill.Values("ƏZİZ", "NİFTALIZADƏ", null, null, null);
+        assertEquals("Əziz Niftalızadə", PushCopyFill.fill("{ad} {soyad}", values));
+    }
+
+    @Test
     void detectsPlaceholders() {
         assertTrue(PushCopyFill.needsFill("Salam {ad}"));
         assertFalse(PushCopyFill.needsFill("Salam"));
