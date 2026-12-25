@@ -89,12 +89,14 @@ public class BookingCreateService {
     private final BookingPushService bookingPushService;
     private final CommissionCustomerStatusService commissionCustomerStatusService;
     private final BookingAuditService bookingAuditService;
+    private final CarePackageFit carePackageFit;
 
     @Transactional(readOnly = true)
     public BookingQuoteResponse quote(BookingWriteRequest request) {
         Prepared prepared = prepare(request, false, null);
         BookingSelectionWriter.Priced priced = extras(prepared.branch, request);
-        int pack = carePackageQepik(prepared.branch, request == null ? null : request.getCarePackageId());
+        Car quoteCar = quoteCar(request);
+        int pack = carePackageQepik(prepared.branch, request == null ? null : request.getCarePackageId(), quoteCar);
         int extraMin = pack + (priced == null ? 0 : priced.priceMin());
         int extraMax = pack + (priced == null ? 0 : priced.priceMax());
         return BookingQuoteResponse.builder()
@@ -126,6 +128,7 @@ public class BookingCreateService {
             throw new ConflictException(carAlreadyBooked(acceptLanguage));
         }
         BookingSelectionWriter.Priced priced = extras(prepared.branch, request);
+        carePackageQepik(prepared.branch, request.getCarePackageId(), car);
         String timezone = timezoneHeader == null || timezoneHeader.isBlank() ? DEFAULT_TZ : timezoneHeader.trim();
         String mode = modeOf(prepared.range);
         String status = BookingMode.APPROVAL.apiValue().equals(mode)
@@ -298,6 +301,10 @@ public class BookingCreateService {
     }
 
     private int carePackageQepik(Branch branch, Long carePackageId) {
+        return carePackageQepik(branch, carePackageId, null);
+    }
+
+    private int carePackageQepik(Branch branch, Long carePackageId, Car car) {
         if (carePackageId == null) {
             return 0;
         }
@@ -306,10 +313,18 @@ public class BookingCreateService {
         if (!Boolean.TRUE.equals(pkg.getActive())
                 || pkg.getBranch() == null
                 || branch == null
-                || !branch.getId().equals(pkg.getBranch().getId())) {
+                || !branch.getId().equals(pkg.getBranch().getId())
+                || (car != null && !carePackageFit.matches(pkg, car))) {
             throw new ResourceNotFoundException("care package not found");
         }
         return pkg.getPrice() == null ? 0 : Math.multiplyExact(pkg.getPrice(), 100);
+    }
+
+    private Car quoteCar(BookingWriteRequest request) {
+        if (request == null || request.getCarId() == null) {
+            return null;
+        }
+        return carRepository.findByCarId(request.getCarId());
     }
 
     private List<BookingServiceLineView> individualViews(BookingSelectionWriter.Priced priced, String acceptLanguage) {

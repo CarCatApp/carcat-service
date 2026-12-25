@@ -24,4 +24,8 @@ public class StaffCarePackageView {
     String currency;
     Boolean active;
     List<StaffCarePackageItemView> services;
+    /** Empty = every brand. */
+    List<String> brands;
+    /** Empty = every fuel type. */
+    List<Long> engineTypeIds;
 }

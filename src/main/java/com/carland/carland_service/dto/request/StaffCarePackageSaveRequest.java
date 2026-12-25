@@ -17,4 +17,8 @@ public class StaffCarePackageSaveRequest {
     Integer price;
     Boolean active;
     List<Long> serviceIds;
+    /** Empty or omitted = every brand. Model is ignored. */
+    List<String> brands;
+    /** Empty or omitted = every fuel type. */
+    List<Long> engineTypeIds;
 }

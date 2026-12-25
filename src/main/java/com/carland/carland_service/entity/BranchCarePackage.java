@@ -62,4 +62,18 @@ public class BranchCarePackage {
     @Column(nullable = false)
     @Builder.Default
     Boolean active = true;
+
+    /**
+     * tr: JSON marka adları. Boş = Hamısı. Model tutulmaz.
+     * en: JSON brand names. Empty = every brand. Model is not stored.
+     */
+    @Column(name = "fit_brands", length = 4000)
+    String fitBrands;
+
+    /**
+     * tr: JSON engine_types id. Boş = Hamısı.
+     * en: JSON engine_types ids. Empty = every fuel type.
+     */
+    @Column(name = "fit_engine_type_ids", length = 200)
+    String fitEngineTypeIds;
 }

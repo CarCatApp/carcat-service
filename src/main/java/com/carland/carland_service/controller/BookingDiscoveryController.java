@@ -127,9 +127,11 @@ public class BookingDiscoveryController {
             @RequestHeader("Authorization") String token,
             @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
             @PathVariable Long branchId,
-            @RequestParam(required = false) Long carId
+            @RequestParam(required = false) Long carId,
+            @RequestHeader(value = "X-User-Id", required = false) String userIdHeader
     ) {
-        return bookingCarePackageCatalogService.list(branchId, acceptLanguage);
+        Long userId = carId == null ? null : parseUserId(userIdHeader);
+        return bookingCarePackageCatalogService.list(branchId, acceptLanguage, carId, userId);
     }
 
     @GetMapping("/api/v1/booking/individual-service-filters")

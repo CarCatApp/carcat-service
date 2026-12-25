@@ -7,6 +7,7 @@ import com.carland.carland_service.dto.booking.BookingCarePackagesResponse;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.BranchCarePackage;
 import com.carland.carland_service.entity.BranchCarePackageItem;
+import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.OfferedService;
 import com.carland.carland_service.entity.ServiceBehavior;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
@@ -46,9 +47,16 @@ public class BookingCarePackageCatalogService {
     private final BranchCarePackageItemRepository itemRepository;
     private final OfferedServicePhotoRepository photoRepository;
     private final ObjectMapper objectMapper;
+    private final CarePackageFit carePackageFit;
+    private final KiaServicePolicy kiaServicePolicy;
 
     @Transactional(readOnly = true)
     public BookingCarePackagesResponse list(Long branchId, String acceptLanguage) {
+        return list(branchId, acceptLanguage, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public BookingCarePackagesResponse list(Long branchId, String acceptLanguage, Long carId, Long userId) {
         Branch branch = branchRepository.findById(branchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
         if (!Boolean.TRUE.equals(branch.getActive())
@@ -57,9 +65,13 @@ public class BookingCarePackageCatalogService {
             throw new ResourceNotFoundException("Branch not found");
         }
         String lang = BookingMineService.langOf(acceptLanguage);
+        Car car = carId == null ? null : kiaServicePolicy.requireOwned(carId, userId);
         List<BookingCarePackageView> packages = new ArrayList<>();
         for (BranchCarePackage row : packageRepository.findByBranch_IdOrderByIdAsc(branchId)) {
             if (!Boolean.TRUE.equals(row.getActive())) {
+                continue;
+            }
+            if (!carePackageFit.matches(row, car)) {
                 continue;
             }
             List<BookingCarePackageGroupView> groups = groupsOf(row.getId(), lang);

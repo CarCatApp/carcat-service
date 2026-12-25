@@ -2,6 +2,7 @@ package com.carland.carland_service.controller;
 
 import com.carland.carland_service.dto.booking.StaffCarePackageListResponse;
 import com.carland.carland_service.dto.booking.StaffCarePackageView;
+import com.carland.carland_service.dto.booking.StaffPackageFitOptionsResponse;
 import com.carland.carland_service.dto.request.StaffCarePackageActiveRequest;
 import com.carland.carland_service.dto.request.StaffCarePackageSaveRequest;
 import com.carland.carland_service.security.BookingStaffRequestAuth;
@@ -42,6 +43,20 @@ public class BookingStaffCarePackageController {
                 bookingStaffRequestAuth.userId(request),
                 bookingStaffRequestAuth.mustChangePassword(request),
                 branchId,
+                acceptLanguage);
+    }
+
+    /**
+     * tr: Paket uyumu için marka ve yakıt listesi.
+     * en: Brand and fuel lists for package fit.
+     */
+    @GetMapping("/api/v1/booking/staff/catalog/package-fit-options")
+    public StaffPackageFitOptionsResponse fitOptions(
+            HttpServletRequest request,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        return branchCarePackageService.fitOptions(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
                 acceptLanguage);
     }
 

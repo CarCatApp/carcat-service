@@ -6,12 +6,14 @@ import com.carland.carland_service.dto.booking.BookingCarePackagesResponse;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.BranchCarePackage;
 import com.carland.carland_service.entity.BranchCarePackageItem;
+import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.OfferedService;
 import com.carland.carland_service.entity.Partner;
 import com.carland.carland_service.entity.ServiceBehavior;
 import com.carland.carland_service.repository.BranchCarePackageItemRepository;
 import com.carland.carland_service.repository.BranchCarePackageRepository;
 import com.carland.carland_service.repository.BranchRepository;
+import com.carland.carland_service.repository.EngineTypeRepository;
 import com.carland.carland_service.repository.OfferedServicePhotoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,13 +38,16 @@ class BookingCarePackageCatalogServiceTest {
     @Mock BranchCarePackageRepository packageRepository;
     @Mock BranchCarePackageItemRepository itemRepository;
     @Mock OfferedServicePhotoRepository photoRepository;
+    @Mock EngineTypeRepository engineTypeRepository;
+    @Mock KiaServicePolicy kiaServicePolicy;
 
     BookingCarePackageCatalogService service;
 
     @BeforeEach
     void setUp() {
         service = new BookingCarePackageCatalogService(
-                branchRepository, packageRepository, itemRepository, photoRepository, new ObjectMapper());
+                branchRepository, packageRepository, itemRepository, photoRepository, new ObjectMapper(),
+                new CarePackageFit(new ObjectMapper(), engineTypeRepository), kiaServicePolicy);
     }
 
     @Test
@@ -112,5 +117,22 @@ class BookingCarePackageCatalogServiceTest {
         BookingCarePackagesResponse en = service.list(12L, "en");
         assertEquals("Top up", en.getPackages().get(0).getGroups().get(0).getName());
         assertEquals("Oil change", en.getPackages().get(0).getGroups().get(0).getServices().get(0).getName());
+    }
+
+    @Test
+    void hidesPackageWhenCarBrandDoesNotMatch() {
+        Partner partner = Partner.builder().id(1L).active(true).build();
+        Branch branch = Branch.builder().id(12L).active(true).partner(partner).build();
+        BranchCarePackage byd = BranchCarePackage.builder()
+                .id(5L).branch(branch).name("BYD paket").price(80).currency("AZN").active(true)
+                .fitBrands("[\"BYD\"]").build();
+        Car toyota = Car.builder().carId(9L).brand("Toyota").engineTypeId(1L).build();
+        when(branchRepository.findById(12L)).thenReturn(Optional.of(branch));
+        when(kiaServicePolicy.requireOwned(9L, 77L)).thenReturn(toyota);
+        when(packageRepository.findByBranch_IdOrderByIdAsc(12L)).thenReturn(List.of(byd));
+
+        BookingCarePackagesResponse out = service.list(12L, "az", 9L, 77L);
+
+        assertTrue(out.getPackages().isEmpty());
     }
 }

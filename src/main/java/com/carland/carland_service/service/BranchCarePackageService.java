@@ -3,14 +3,20 @@ package com.carland.carland_service.service;
 import com.carland.carland_service.dto.booking.StaffCarePackageItemView;
 import com.carland.carland_service.dto.booking.StaffCarePackageListResponse;
 import com.carland.carland_service.dto.booking.StaffCarePackageView;
+import com.carland.carland_service.dto.booking.StaffPackageFitBrandView;
+import com.carland.carland_service.dto.booking.StaffPackageFitEngineView;
+import com.carland.carland_service.dto.booking.StaffPackageFitOptionsResponse;
 import com.carland.carland_service.dto.request.StaffCarePackageSaveRequest;
 import com.carland.carland_service.entity.BookingStaff;
+import com.carland.carland_service.entity.Brand;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.BranchCarePackage;
 import com.carland.carland_service.entity.BranchCarePackageItem;
+import com.carland.carland_service.entity.EngineType;
 import com.carland.carland_service.entity.OfferedService;
 import com.carland.carland_service.entity.ServiceBehavior;
 import com.carland.carland_service.enums.BookingStaffRole;
+import com.carland.carland_service.enums.EngineTypeTranslation;
 import com.carland.carland_service.exceptions.ConflictException;
 import com.carland.carland_service.exceptions.ForbiddenException;
 import com.carland.carland_service.exceptions.MissingFieldException;
@@ -18,6 +24,7 @@ import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.repository.BranchCarePackageItemRepository;
 import com.carland.carland_service.repository.BranchCarePackageRepository;
 import com.carland.carland_service.repository.BranchRepository;
+import com.carland.carland_service.repository.EngineTypeRepository;
 import com.carland.carland_service.repository.OfferedServiceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -50,6 +57,9 @@ public class BranchCarePackageService {
     private final BranchRepository branchRepository;
     private final BookingStaffAccess bookingStaffAccess;
     private final ServiceCategoryJson json;
+    private final CarePackageFit carePackageFit;
+    private final GroupByService groupByService;
+    private final EngineTypeRepository engineTypeRepository;
 
     /**
      * tr: Şubenin paketleri, pasif olanlar dahil. branchId yoksa rolün şubesi seçilir.
@@ -95,6 +105,8 @@ public class BranchCarePackageService {
                 .packageInfo(optionalPackageInfo(body.getPackageInfo()))
                 .price(price)
                 .active(active)
+                .fitBrands(carePackageFit.writeBrands(canonicalBrands(body.getBrands(), acceptLanguage)))
+                .fitEngineTypeIds(carePackageFit.writeEngineTypeIds(requireEngineTypeIds(body.getEngineTypeIds())))
                 .build());
         applyServices(row, serviceIds, false);
         return toView(row);
@@ -116,6 +128,8 @@ public class BranchCarePackageService {
         row.setName(requireName(body.getName()));
         row.setPackageInfo(optionalPackageInfo(body.getPackageInfo()));
         row.setPrice(requirePrice(body.getPrice()));
+        row.setFitBrands(carePackageFit.writeBrands(canonicalBrands(body.getBrands(), acceptLanguage)));
+        row.setFitEngineTypeIds(carePackageFit.writeEngineTypeIds(requireEngineTypeIds(body.getEngineTypeIds())));
         if (body.getActive() != null) {
             if (Boolean.TRUE.equals(body.getActive()) && !Boolean.TRUE.equals(row.getActive())) {
                 requireActiveRoom(branch.getId());
@@ -225,6 +239,39 @@ public class BranchCarePackageService {
                 .currency(row.getCurrency())
                 .active(row.getActive())
                 .services(services)
+                .brands(carePackageFit.brandsOf(row))
+                .engineTypeIds(carePackageFit.engineTypeIdsOf(row))
+                .build();
+    }
+
+    /**
+     * tr: Paket uyumu için marka ve yakıt listesi. Model yok.
+     * en: Brand and fuel lists for package fit. No models.
+     */
+    @Transactional(readOnly = true)
+    public StaffPackageFitOptionsResponse fitOptions(Long userId, boolean mustChangePassword, String acceptLanguage) {
+        bookingStaffAccess.requireStaff(userId, mustChangePassword, acceptLanguage);
+        List<StaffPackageFitBrandView> brands = new ArrayList<>();
+        for (Brand brand : groupByService.getAllBrands(null, acceptLanguage)) {
+            if (brand == null || brand.getBrandName() == null || brand.getBrandName().isBlank()) {
+                continue;
+            }
+            brands.add(StaffPackageFitBrandView.builder()
+                    .id(brand.getBrandId())
+                    .name(brand.getBrandName().trim())
+                    .build());
+        }
+        brands.sort(Comparator.comparing(StaffPackageFitBrandView::getName, String.CASE_INSENSITIVE_ORDER));
+        List<StaffPackageFitEngineView> engineTypes = new ArrayList<>();
+        for (EngineType type : engineTypeRepository.findAllByStatusOrderByEngineTypeIdAsc("ACTIVE")) {
+            engineTypes.add(StaffPackageFitEngineView.builder()
+                    .id(type.getEngineTypeId())
+                    .name(EngineTypeTranslation.translate(type.getEngineType(), BookingMineService.langOf(acceptLanguage)))
+                    .build());
+        }
+        return StaffPackageFitOptionsResponse.builder()
+                .brands(brands)
+                .engineTypes(engineTypes)
                 .build();
     }
 
@@ -299,6 +346,50 @@ public class BranchCarePackageService {
         }
         if (ids.isEmpty()) {
             throw MissingFieldException.required("serviceIds");
+        }
+        return ids;
+    }
+
+    private List<String> canonicalBrands(List<String> brands, String acceptLanguage) {
+        if (brands == null || brands.isEmpty()) {
+            return List.of();
+        }
+        List<Brand> catalog = groupByService.getAllBrands(null, acceptLanguage);
+        List<String> canonical = new ArrayList<>();
+        for (String raw : brands) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String match = null;
+            for (Brand brand : catalog) {
+                if (brand != null && brand.getBrandName() != null
+                        && CarePackageFit.fold(brand.getBrandName()).equals(CarePackageFit.fold(raw))) {
+                    match = brand.getBrandName().trim();
+                    break;
+                }
+            }
+            if (match == null) {
+                throw new MissingFieldException("brand is invalid");
+            }
+            canonical.add(match);
+        }
+        return canonical;
+    }
+
+    private List<Long> requireEngineTypeIds(List<Long> engineTypeIds) {
+        if (engineTypeIds == null || engineTypeIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = new ArrayList<>();
+        for (Long id : engineTypeIds) {
+            if (id == null) {
+                continue;
+            }
+            EngineType type = engineTypeRepository.findByEngineTypeId(id);
+            if (type == null || type.getStatus() == null || !"ACTIVE".equalsIgnoreCase(type.getStatus())) {
+                throw new MissingFieldException("engineTypeIds is invalid");
+            }
+            ids.add(id);
         }
         return ids;
     }
