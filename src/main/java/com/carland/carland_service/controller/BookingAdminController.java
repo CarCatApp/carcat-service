@@ -284,7 +284,7 @@ public class BookingAdminController {
             @RequestParam String role,
             @RequestParam String phoneNumber,
             @RequestParam String email,
-            @RequestParam(defaultValue = "SMS") String notifyChannel,
+            @RequestParam(defaultValue = "EMAIL") String notifyChannel,
             @RequestParam(required = false) Long branchId,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String surname,
@@ -300,9 +300,29 @@ public class BookingAdminController {
                     adminAccessService.actor(request));
             redirect.addFlashAttribute("oneTimePassword", created.getOneTimePassword());
             redirect.addFlashAttribute("oneTimePhone", created.getPhoneNumber());
-            String via = "EMAIL".equalsIgnoreCase(notifyChannel) ? "mailə" : "SMS-ə";
             redirect.addFlashAttribute("detailMessage",
-                    "Staff yaradıldı — şifrə " + via + " göndərildi, eyni zamanda aşağıda görünür");
+                    "Staff yaradıldı — şifrə mailə göndərildi, eyni zamanda aşağıda görünür");
+        } catch (RuntimeException ex) {
+            redirect.addFlashAttribute("detailError", ex.getMessage());
+        }
+        return "redirect:" + ADMIN_URL + "/admin/booking-partners/" + id;
+    }
+
+    @PostMapping("/admin/booking-partners/{id}/staff/{staffId}/role")
+    public String changeStaffRole(
+            @PathVariable Long id,
+            @PathVariable Long staffId,
+            @RequestParam String role,
+            @RequestParam(required = false) Long branchId,
+            HttpServletRequest request,
+            RedirectAttributes redirect
+    ) {
+        if (!adminAccessService.isPanelAdmin(request)) {
+            return "redirect:" + ADMIN_URL + "/admin/";
+        }
+        try {
+            bookingOrgService.changeStaffRole(id, staffId, role, branchId, adminAccessService.actor(request));
+            redirect.addFlashAttribute("detailMessage", "Staff rolu yeniləndi");
         } catch (RuntimeException ex) {
             redirect.addFlashAttribute("detailError", ex.getMessage());
         }

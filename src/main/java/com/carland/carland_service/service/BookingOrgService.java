@@ -9,6 +9,7 @@ import com.carland.carland_service.dto.booking.StaffManualRequest;
 import com.carland.carland_service.dto.booking.StaffNotifySmsRequest;
 import com.carland.carland_service.dto.booking.StaffProvisionRequest;
 import com.carland.carland_service.dto.booking.StaffProvisionResponse;
+import com.carland.carland_service.dto.booking.StaffRoleRequest;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.BranchCompletion;
 import com.carland.carland_service.entity.BookingStaff;
@@ -175,16 +176,14 @@ public class BookingOrgService {
         if (email == null) {
             throw new MissingFieldException("Email boş ola bilməz");
         }
-        String notifyChannel = normalizeNotifyChannel(notifyChannelRaw);
+        String notifyChannel = "EMAIL";
         if (staffRepository.existsByEmailIgnoreCase(email)) {
             throw new ConflictException("Bu email artıq staff kimi mövcuddur");
         }
         String role = roleRaw == null ? "" : roleRaw.trim().toUpperCase();
         Branch branch = null;
         if (BookingStaffRole.PARTNER_ADMIN.name().equals(role)) {
-            if (partner.getHqUserId() != null || staffRepository.existsByPartnerIdAndBranchIsNull(partnerId)) {
-                throw new ConflictException("Bu partnerin artıq HQ admini var");
-            }
+            branch = null;
         } else if (BookingStaffRole.BRANCH_ADMIN.name().equals(role)) {
             if (branchId == null) {
                 throw new MissingFieldException("Branch admin üçün şöbə seçilməlidir");
@@ -237,7 +236,7 @@ public class BookingOrgService {
                     .createdAt(LocalDateTime.now())
                     .build();
             staffRepository.save(staff);
-            if (BookingStaffRole.PARTNER_ADMIN.name().equals(role)) {
+            if (BookingStaffRole.PARTNER_ADMIN.name().equals(role) && partner.getHqUserId() == null) {
                 partner.setHqUserId(userId);
                 partnerRepository.save(partner);
             }
@@ -255,8 +254,61 @@ public class BookingOrgService {
         }
         log.info("BOOKING_STAFF_ADDED partnerId={} userId={} role={} channel={}",
                 partnerId, userId, role, notifyChannel);
-        deliverOneTimePassword(phone, email, notifyChannel, provisioned.getOneTimePassword());
+        deliverOneTimePassword(phone, email, "EMAIL", provisioned.getOneTimePassword());
         return provisioned;
+    }
+
+    @Transactional
+    public void changeStaffRole(Long partnerId, Long staffId, String roleRaw, Long branchId, String actor) {
+        BookingStaff staff = staffRepository.findById(staffId)
+                .orElseThrow(() -> new ResourceNotFoundException("Staff tapılmadı"));
+        if (staff.getPartner() == null || !partnerId.equals(staff.getPartner().getId())) {
+            throw new ResourceNotFoundException("Staff tapılmadı");
+        }
+        String role = roleRaw == null ? "" : roleRaw.trim().toUpperCase();
+        Branch branch = null;
+        if (BookingStaffRole.PARTNER_ADMIN.name().equals(role)) {
+            branch = null;
+        } else if (BookingStaffRole.BRANCH_ADMIN.name().equals(role)) {
+            if (branchId == null) {
+                throw new MissingFieldException("Branch admin üçün şöbə seçilməlidir");
+            }
+            branch = branchRepository.findById(branchId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Şöbə tapılmadı"));
+            if (branch.getPartner() == null || !partnerId.equals(branch.getPartner().getId())) {
+                throw new ConflictException("Şöbə bu partnerə aid deyil");
+            }
+        } else {
+            throw new MissingFieldException("Rol PARTNER_ADMIN və ya BRANCH_ADMIN olmalıdır");
+        }
+        String fromRole = staff.getRole();
+        try {
+            authStaffFeign.setRole(StaffRoleRequest.builder()
+                    .userId(staff.getUserId())
+                    .role(role)
+                    .build());
+        } catch (FeignException ex) {
+            log.warn("STAFF_ROLE_FEIGN_FAIL staffId={} status={}", staff.getUserId(), ex.status());
+            throw new ConflictException("Auth-da staff rolu yenilənmədi");
+        }
+        staff.setRole(role);
+        staff.setBranch(branch);
+        staffRepository.save(staff);
+        refreshHqUserId(staff.getPartner());
+        staffAuditService.recordRoleChange(actor, staff.getUserId(), partnerId,
+                branch == null ? null : branch.getId(), staff.getPhoneNumber(), fromRole, role);
+        log.info("BOOKING_STAFF_ROLE partnerId={} userId={} from={} to={}",
+                partnerId, staff.getUserId(), fromRole, role);
+    }
+
+    private void refreshHqUserId(Partner partner) {
+        Long hq = staffRepository.findByPartnerIdOrderByIdAsc(partner.getId()).stream()
+                .filter(row -> BookingStaffRole.PARTNER_ADMIN.name().equals(row.getRole()) && row.getBranch() == null)
+                .map(BookingStaff::getUserId)
+                .findFirst()
+                .orElse(null);
+        partner.setHqUserId(hq);
+        partnerRepository.save(partner);
     }
 
     @Transactional(readOnly = true)

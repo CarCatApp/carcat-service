@@ -358,7 +358,7 @@
       <div class="filter-field">
         <label>Rol</label>
         <select name="role" id="staffRole" required>
-          <option value="PARTNER_ADMIN" th:disabled="${partner.hqUserId != null}">PARTNER_ADMIN</option>
+          <option value="PARTNER_ADMIN">PARTNER_ADMIN</option>
           <option value="BRANCH_ADMIN">BRANCH_ADMIN</option>
         </select>
       </div>
@@ -379,10 +379,8 @@
       </div>
       <div class="filter-field">
         <label>İlk şifrə</label>
-        <select name="notifyChannel" required>
-          <option value="SMS">SMS</option>
-          <option value="EMAIL">Email</option>
-        </select>
+        <input type="hidden" name="notifyChannel" value="EMAIL">
+        <input type="text" value="Email" readonly>
       </div>
       <div class="filter-field">
         <label>Ad</label>
@@ -420,6 +418,20 @@
               <input type="hidden" name="disabled" th:value="${s.manuallyDisabled != true}">
               <button class="btn btn-filter" type="submit"
                       th:text="${s.manuallyDisabled == true} ? 'Aktiv et' : 'Deaktiv et'">Deaktiv et</button>
+            </form>
+            <form method="post" th:if="${s.role == 'BRANCH_ADMIN'}"
+                  th:action="@{/admin/booking-partners/{id}/staff/{staffId}/role(id=${partner.id}, staffId=${s.id})}">
+              <input type="hidden" name="role" value="PARTNER_ADMIN">
+              <button class="btn btn-filter" type="submit">Partner admin et</button>
+            </form>
+            <form method="post" th:if="${s.role == 'PARTNER_ADMIN'}"
+                  th:action="@{/admin/booking-partners/{id}/staff/{staffId}/role(id=${partner.id}, staffId=${s.id})}">
+              <input type="hidden" name="role" value="BRANCH_ADMIN">
+              <select name="branchId" required>
+                <option value="">Şube seç</option>
+                <option th:each="b : ${branches}" th:value="${b.id}" th:text="${b.name}">branch</option>
+              </select>
+              <button class="btn btn-filter" type="submit">Branch admin et</button>
             </form>
           </td>
         </tr>
