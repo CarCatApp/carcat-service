@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
   <title>Admin Login — Carland</title>
-  <link rel="stylesheet" href="/admin/admin.css?v=mail2">
+  <link rel="stylesheet" href="/admin/admin.css?v=mail3">
 </head>
 <body class="login-page">
 <div class="login-card">
@@ -25,7 +25,7 @@
       <label for="password">Şifrə</label>
       <div class="password-wrap">
         <input id="password" type="password" name="password" placeholder="••••••••" autocomplete="current-password" required />
-        <button type="button" class="password-toggle" id="passwordToggle" aria-label="Şifrəni göstər" aria-pressed="false" aria-controls="password">
+        <button type="button" class="password-toggle" id="passwordToggle" aria-label="Şifrəni göstərmək üçün basıb saxlayın" aria-pressed="false" aria-controls="password">
           <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/>
             <circle cx="12" cy="12" r="3"/>
@@ -50,14 +50,32 @@
     if (!input || !toggle) return;
     var eye = toggle.querySelector(".icon-eye");
     var eyeOff = toggle.querySelector(".icon-eye-off");
-    toggle.addEventListener("click", function () {
-      var show = input.type === "password";
+    function setVisible(show) {
       input.type = show ? "text" : "password";
       toggle.setAttribute("aria-pressed", show ? "true" : "false");
-      toggle.setAttribute("aria-label", show ? "Şifrəni gizlət" : "Şifrəni göstər");
       if (eye) eye.hidden = show;
       if (eyeOff) eyeOff.hidden = !show;
+    }
+    function show(e) {
+      if (e) e.preventDefault();
+      setVisible(true);
+    }
+    function hide() {
+      setVisible(false);
+    }
+    toggle.addEventListener("pointerdown", function (e) {
+      show(e);
+      try { toggle.setPointerCapture(e.pointerId); } catch (err) {}
     });
+    toggle.addEventListener("pointerup", hide);
+    toggle.addEventListener("pointercancel", hide);
+    toggle.addEventListener("lostpointercapture", hide);
+    toggle.addEventListener("keydown", function (e) {
+      if (e.key === " " || e.key === "Enter") show(e);
+    });
+    toggle.addEventListener("keyup", hide);
+    toggle.addEventListener("blur", hide);
+    toggle.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   })();
 </script>
 </body>
