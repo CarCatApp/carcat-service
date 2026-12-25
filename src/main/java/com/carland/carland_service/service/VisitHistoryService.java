@@ -26,6 +26,8 @@ public interface VisitHistoryService {
      */
     VisitHistoryResponse getServiceHistoryByVin(String vin, String phoneNumber, String userIdHeader, String acceptLanguage);
 
+    VisitHistoryResponse getServiceHistoryForCar(Car car, String acceptLanguage);
+
     /**
      * tr: Aracın DB'deki ziyaretlerini döner. Hyper API çağırmaz, Redis yazmaz.
      *     Partner 1 ve boş branch_id, cevapta şube 10 olur.
