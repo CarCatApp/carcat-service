@@ -131,7 +131,7 @@
   <div class="page-head">
     <div>
       <h1>Push notifications</h1>
-      <p class="muted">az title/body required. en/ru optional (fallback az). Delivery uses each user's notificationLanguage. Phone numbers, if any, override gender/brand/fuel. Title max 100, message max 300.</p>
+      <p class="muted">az title/body required. en/ru optional (fallback az). Delivery uses each user's notificationLanguage. Phone numbers, if any, override gender/brand/fuel. Title max 100, message max 300. Use {ad} {soyad} {marka} {model} {telefon}. Empty name becomes Hörmətli müştəri, or {ad|Hörmətli müştəri}.</p>
     </div>
   </div>
 
@@ -270,7 +270,39 @@
           </div>
         </article>
       </div>
-      <p class="push-hint">en/ru empty → that user receives az. Only az is required.</p>
+      <p class="push-hint">en/ru empty → that user receives az. Only az is required. Placeholders are filled from the customer and the matching car.</p>
+      <div class="filter-bar bare">
+        <div class="filter-field">
+          <label for="testPhone">Test phone</label>
+          <input id="testPhone" type="text" inputmode="tel" autocomplete="off" placeholder="+994XXXXXXXXX" />
+        </div>
+        <button class="btn btn-ghost" type="button" id="testSendBtn">Send test</button>
+      </div>
+      <p class="ok-box" id="testResult" hidden role="status" aria-live="polite"></p>
+      <div class="filter-bar bare">
+        <div class="filter-field">
+          <label for="scheduledDate">Send date</label>
+          <input id="scheduledDate" type="date" />
+        </div>
+        <div class="filter-field">
+          <label>Send time</label>
+          <div class="time-wheel" data-time data-default="09:00" id="scheduleWheel">
+            <input type="hidden" id="scheduledTime" value="09:00">
+            <button type="button" class="time-wheel-toggle" aria-haspopup="listbox" aria-expanded="false">
+              <span class="time-wheel-face">09:00</span>
+              <svg class="time-wheel-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+            <div class="time-wheel-pop" hidden>
+              <div class="time-wheel-head"><span>Saat</span><span>Dəq</span></div>
+              <div class="time-wheel-body">
+                <div class="time-col" data-part="h" role="listbox" aria-label="Saat"></div>
+                <div class="time-col" data-part="m" role="listbox" aria-label="Dəqiqə"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="push-hint">Leave the date empty to send now. Time is 24 saat, Bakı.</p>
+      </div>
       <div class="filter-bar bare">
         <div class="filter-field">
           <label for="payloadId">Screen</label>
@@ -404,6 +436,11 @@
     const payload = Object.assign({}, audiencePayload());
     payload.titleAz = document.getElementById("titleAz").value.trim();
     payload.bodyAz = document.getElementById("bodyAz").value.trim();
+    const scheduledDate = document.getElementById("scheduledDate").value;
+    if (scheduledDate) {
+      payload.scheduledDate = scheduledDate;
+      payload.scheduledTime = document.getElementById("scheduledTime").value;
+    }
     const titleEn = document.getElementById("titleEn").value.trim();
     const bodyEn = document.getElementById("bodyEn").value.trim();
     const titleRu = document.getElementById("titleRu").value.trim();
@@ -557,6 +594,7 @@
     if (status === "COMPLETED") return "badge badge-success";
     if (status === "FAILED") return "badge badge-danger";
     if (status === "SENDING") return "badge badge-info";
+    if (status === "SCHEDULED") return "badge badge-warning";
     return "badge badge-warning";
   }
 
@@ -599,7 +637,8 @@
     document.getElementById("progressLabel").textContent =
       c.status === "COMPLETED" ? "Completed" :
       c.status === "FAILED" ? ("Failed" + (c.errorMessage ? ": " + c.errorMessage : "")) :
-      c.status === "SENDING" ? "Sending in the background" : "Queued";
+      c.status === "SENDING" ? "Sending in the background" :
+      c.status === "SCHEDULED" ? "Scheduled" : "Queued";
     document.getElementById("progressCounts").textContent =
       done + " of " + total + " · " + (c.successCount || 0) + " delivered, " + (c.failedCount || 0) + " failed";
   }
@@ -633,24 +672,40 @@
     e.preventDefault();
     showError("");
     tryCommitDraft({ dropIncomplete: true });
+    const previewBody = Object.assign({}, audiencePayload(), {
+      titleAz: document.getElementById("titleAz").value.trim(),
+      bodyAz: document.getElementById("bodyAz").value.trim()
+    });
     const data = await api("/admin/push-notifications/preview", {
       method: "POST",
-      body: JSON.stringify(audiencePayload())
+      body: JSON.stringify(previewBody)
     });
     if (!data) return;
     lastPreview = data;
+    renderPreview(data);
+  });
+
+  function renderPreview(data) {
     const el = document.getElementById("previewResult");
     el.hidden = false;
     if (data.audienceCount === 0) {
       el.textContent = linkedPhones.length
         ? "No users with a device token match these phone numbers."
         : "No users with a device token match these filters.";
-    } else if (linkedPhones.length) {
-      el.textContent = data.audienceCount + " users with a device token match these phone numbers.";
-    } else {
-      el.textContent = data.audienceCount + " users with a device token match these filters.";
+      return;
     }
-  });
+    const bits = [data.audienceCount + " users with a device token"];
+    if (data.emptyNameCount) bits.push(data.emptyNameCount + " empty names");
+    if (linkedPhones.length) {
+      bits.push((data.missingPhoneCount || 0) + " phones not found");
+      bits.push((data.noTokenCount || 0) + " without a token");
+    }
+    let html = escapeHtml(bits.join(" · "));
+    (data.samples || []).forEach(function (row) {
+      html += "<br>" + escapeHtml((row.title || "") + " — " + (row.body || ""));
+    });
+    el.innerHTML = html;
+  }
 
   document.getElementById("messageForm").addEventListener("submit", async function (e) {
     e.preventDefault();
@@ -672,7 +727,7 @@
 
     const preview = await api("/admin/push-notifications/preview", {
       method: "POST",
-      body: JSON.stringify(audiencePayload())
+      body: JSON.stringify(payload)
     });
     if (!preview) return;
     lastPreview = preview;
@@ -682,12 +737,16 @@
         : "No users with a device token match these filters.");
       return;
     }
+    renderPreview(preview);
     const audienceLabel = linkedPhones.length
       ? preview.audienceCount + " users (phone list)"
       : preview.audienceCount + " users";
+    const when = payload.scheduledDate
+      ? (" at " + payload.scheduledDate + " " + payload.scheduledTime)
+      : "";
     const ok = await window.CarlandAdmin.confirmModal(
-      "Send push?",
-      "This will queue a notification to " + audienceLabel + ". Delivery runs in the background."
+      payload.scheduledDate ? "Schedule push?" : "Send push?",
+      "This will queue a notification to " + audienceLabel + when + ". Delivery runs in the background."
     );
     if (!ok) return;
 
@@ -956,6 +1015,32 @@
     });
     if (current) payloadSelect.value = String(current);
     payloadSelect.dispatchEvent(new Event("change"));
+  }
+
+  document.getElementById("testSendBtn").addEventListener("click", async function () {
+    showError("");
+    const payload = messagePayload();
+    payload.testPhone = document.getElementById("testPhone").value.trim();
+    if (!payload.titleAz || !payload.bodyAz) {
+      showError("az title and message are required.");
+      return;
+    }
+    if (!payload.testPhone) {
+      showError("Test phone is required.");
+      return;
+    }
+    const data = await api("/admin/push-notifications/test", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    if (!data) return;
+    const el = document.getElementById("testResult");
+    el.hidden = false;
+    el.textContent = (data.title || "") + " — " + (data.body || "");
+  });
+
+  if (window.CarlandAdmin && window.CarlandAdmin.initTimeWheels) {
+    window.CarlandAdmin.initTimeWheels();
   }
 
   loadPayloads();

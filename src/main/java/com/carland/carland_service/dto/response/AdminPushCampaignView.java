@@ -34,4 +34,5 @@ public class AdminPushCampaignView {
     LocalDateTime createdAt;
     LocalDateTime startedAt;
     LocalDateTime finishedAt;
+    LocalDateTime scheduledAt;
 }

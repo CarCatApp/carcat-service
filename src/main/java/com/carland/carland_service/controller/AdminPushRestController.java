@@ -1,6 +1,5 @@
 package com.carland.carland_service.controller;
 
-import com.carland.carland_service.dto.request.AdminPushAudienceRequest;
 import com.carland.carland_service.dto.request.AdminPushSendRequest;
 import com.carland.carland_service.exceptions.InvalidStatusException;
 import com.carland.carland_service.exceptions.MissingFieldException;
@@ -41,7 +40,7 @@ public class AdminPushRestController {
 
     @PostMapping(value = "/admin/push-notifications/preview", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> preview(
-            @RequestBody(required = false) AdminPushAudienceRequest body,
+            @RequestBody(required = false) AdminPushSendRequest body,
             HttpServletRequest request
     ) {
         ResponseEntity<?> denied = guard(request);
@@ -49,7 +48,8 @@ public class AdminPushRestController {
             return denied;
         }
         try {
-            return ResponseEntity.ok(adminPushCampaignService.preview(body == null ? new AdminPushAudienceRequest() : body));
+            AdminPushSendRequest payload = body == null ? new AdminPushSendRequest() : body;
+            return ResponseEntity.ok(adminPushCampaignService.preview(payload, payload));
         } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
@@ -69,6 +69,24 @@ public class AdminPushRestController {
                     .body(adminPushCampaignService.queue(body, adminAccessService.actor(request)));
         } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @PostMapping(value = "/admin/push-notifications/test", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> testSend(
+            @RequestBody AdminPushSendRequest body,
+            HttpServletRequest request
+    ) {
+        ResponseEntity<?> denied = guard(request);
+        if (denied != null) {
+            return denied;
+        }
+        try {
+            return ResponseEntity.ok(adminPushCampaignService.testSend(body));
+        } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (com.carland.carland_service.exceptions.ResourceNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
         }
     }
 

@@ -18,4 +18,8 @@ public class AdminPushPreviewResponse {
     Long engineTypeId;
     String engineTypeName;
     List<String> phoneNumbers;
+    int emptyNameCount;
+    int missingPhoneCount;
+    int noTokenCount;
+    List<AdminPushPreviewSample> samples;
 }

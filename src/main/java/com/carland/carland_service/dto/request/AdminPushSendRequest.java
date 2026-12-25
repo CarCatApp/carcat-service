@@ -20,6 +20,12 @@ public class AdminPushSendRequest extends AdminPushAudienceRequest {
     Long payloadId;
     /** Used only when the chosen screen is BOOKING_CREATE. */
     String promoCode;
+    /** yyyy-MM-dd, Asia/Baku. Empty with scheduledTime = send now. */
+    String scheduledDate;
+    /** HH:mm 24h. Empty with scheduledDate = send now. */
+    String scheduledTime;
+    /** Test send target. */
+    String testPhone;
 
     /** @deprecated kept so older clients still map to az */
     @Deprecated

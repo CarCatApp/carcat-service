@@ -1,0 +1,30 @@
+package com.carland.carland_service.service;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PushCopyFillTest {
+
+    @Test
+    void fillsNameBrandAndModel() {
+        PushCopyFill.Values values = new PushCopyFill.Values("nemət", "Mirzəyev", "BYD", "Song", "+994501112233");
+        String text = PushCopyFill.fill("{ad}, {marka} {model} avtomobilinizin dövri qulluq vaxtıdır.", values);
+        assertEquals("Nemət, BYD Song avtomobilinizin dövri qulluq vaxtıdır.", text);
+    }
+
+    @Test
+    void emptyNameUsesFallback() {
+        PushCopyFill.Values values = new PushCopyFill.Values("  ", null, "BYD", "Song", null);
+        assertEquals("Hörmətli müştəri, vaxtıdır.", PushCopyFill.fill("{ad}, vaxtıdır.", values));
+        assertEquals("Salam, vaxtıdır.", PushCopyFill.fill("{ad|Salam}, vaxtıdır.", values));
+    }
+
+    @Test
+    void detectsPlaceholders() {
+        assertTrue(PushCopyFill.needsFill("Salam {ad}"));
+        assertFalse(PushCopyFill.needsFill("Salam"));
+    }
+}

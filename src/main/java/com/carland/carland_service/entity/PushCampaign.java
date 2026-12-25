@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 @Table(name = "push_campaigns")
 public class PushCampaign {
 
+    public static final String SCHEDULED = "SCHEDULED";
     public static final String QUEUED = "QUEUED";
     public static final String SENDING = "SENDING";
     public static final String COMPLETED = "COMPLETED";
@@ -110,6 +111,10 @@ public class PushCampaign {
 
     @Column(name = "created_at", nullable = false)
     LocalDateTime createdAt;
+
+    /** Asia/Baku wall time. Null = send as soon as queued. */
+    @Column(name = "scheduled_at")
+    LocalDateTime scheduledAt;
 
     @Column(name = "started_at")
     LocalDateTime startedAt;

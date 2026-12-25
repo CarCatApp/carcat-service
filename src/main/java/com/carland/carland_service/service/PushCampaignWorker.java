@@ -80,14 +80,42 @@ public class PushCampaignWorker {
         pushPayloadTemplateService.assignPromo(userIds, campaign.getPromoId(), campaign.getPromoCode());
         Map<String, String> data = PushPayloadData.of(campaign);
 
+        int success = 0;
+        int failed = 0;
+
+        if (AdminPushCampaignService.personalized(campaign)) {
+            List<Notification> inbox = new ArrayList<>();
+            for (AdminPushCampaignService.AudienceRow row : audience) {
+                String title = AdminPushCampaignService.filledTitle(campaign, row);
+                String body = AdminPushCampaignService.filledBody(campaign, row);
+                boolean ok;
+                try {
+                    pushNotificationService.send(title, body, row.deviceToken().getDeviceToken(), data);
+                    ok = true;
+                } catch (Exception e) {
+                    log.warn("Personalized push failed campaignId={} userId={}",
+                            campaignId, row.deviceToken().getUserId(), e);
+                    ok = false;
+                }
+                if (ok) {
+                    success++;
+                    inbox.add(inboxRow(campaign, row, title, body));
+                } else {
+                    failed++;
+                }
+                campaign.setSuccessCount(success);
+                campaign.setFailedCount(failed);
+                pushCampaignRepository.save(campaign);
+            }
+            if (!inbox.isEmpty()) {
+                notificationRepository.saveAll(inbox);
+            }
+        } else {
         Map<String, List<AdminPushCampaignService.AudienceRow>> byLang = new LinkedHashMap<>();
         for (AdminPushCampaignService.AudienceRow row : audience) {
             String lang = row.lang() == null || row.lang().isBlank() ? "az" : row.lang();
             byLang.computeIfAbsent(lang, ignored -> new ArrayList<>()).add(row);
         }
-
-        int success = 0;
-        int failed = 0;
 
         for (Map.Entry<String, List<AdminPushCampaignService.AudienceRow>> entry : byLang.entrySet()) {
             String title = AdminPushCampaignService.titleFor(campaign, entry.getKey());
@@ -117,19 +145,7 @@ public class PushCampaignWorker {
                     boolean ok = i < results.size() && Boolean.TRUE.equals(results.get(i));
                     if (ok) {
                         success++;
-                        OffsetDateTime createdAt = Notification.nowLocal();
-                        inbox.add(Notification.builder()
-                                .created(createdAt.toLocalDate())
-                                .createdAt(createdAt)
-                                .customerId(slice.get(i).deviceToken().getUserId())
-                                .notificationText(body)
-                                .title(title)
-                                .status("ACTIVE")
-                                .isRead(false)
-                                .type(campaign.getPayloadType() == null ? "BULK" : campaign.getPayloadType())
-                                .contractVersion(campaign.getPayloadV())
-                                .screen(campaign.getPayloadScreen())
-                                .build());
+                        inbox.add(inboxRow(campaign, slice.get(i), title, body));
                     } else {
                         failed++;
                     }
@@ -142,11 +158,29 @@ public class PushCampaignWorker {
                 pushCampaignRepository.save(campaign);
             }
         }
+        }
 
         campaign.setStatus(PushCampaign.COMPLETED);
         campaign.setFinishedAt(LocalDateTime.now());
         pushCampaignRepository.save(campaign);
         log.info("Push campaign done id={} success={} failed={}", campaignId, success, failed);
+    }
+
+    private static Notification inboxRow(PushCampaign campaign, AdminPushCampaignService.AudienceRow row,
+                                         String title, String body) {
+        OffsetDateTime createdAt = Notification.nowLocal();
+        return Notification.builder()
+                .created(createdAt.toLocalDate())
+                .createdAt(createdAt)
+                .customerId(row.deviceToken().getUserId())
+                .notificationText(body)
+                .title(title)
+                .status("ACTIVE")
+                .isRead(false)
+                .type(campaign.getPayloadType() == null ? "BULK" : campaign.getPayloadType())
+                .contractVersion(campaign.getPayloadV())
+                .screen(campaign.getPayloadScreen())
+                .build();
     }
 
     private void markFailed(Long campaignId, String message) {
