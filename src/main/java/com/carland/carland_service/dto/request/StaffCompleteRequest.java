@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class StaffCompleteRequest {
-    /** Visit date. Defaults to today (branch time zone). */
+    /** Visit date. Defaults to the booking day, or today (branch time zone) when the booking has no day. */
     LocalDate date;
     /** Car mileage on arrival in km. Required when {@code mileageMile} is empty. */
     Integer mileage;

@@ -577,6 +577,59 @@ class StaffBookingServiceTest {
     }
 
     @Test
+    void refuseProcessingStoresTheReasonAndRejects() {
+        booking.setStatus("processing");
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+        when(bookingStaffNoteService.apply(eq("no_show"), any(), eq("az")))
+                .thenReturn(new BookingStaffNoteService.Applied("no_show_1", "müştəri imtina etdi"));
+        when(bookingItemRepository.findByBooking_IdOrderByIdAsc(1L)).thenReturn(List.of());
+
+        BookingView out = service.refuse(9L, false, 1L, new BookingRejectRequest(), "Asia/Baku", "az");
+
+        assertEquals("rejected", out.getStatus());
+        assertEquals("rejected", booking.getStatus());
+        assertEquals("no_show_1", booking.getCancelReasonCode());
+        assertEquals("müştəri imtina etdi", booking.getCancelNote());
+        assertNotNull(booking.getRejectedTime());
+        assertNull(booking.getCompletedTime());
+        verify(bookingPushService).rejected(booking);
+        verify(bookingPushService, never()).noShow(any());
+        verify(bookingPushService, never()).completed(any(), any());
+    }
+
+    @Test
+    void refuseRejectsAConfirmedBooking() {
+        booking.setStatus("confirmed");
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.refuse(9L, false, 1L, new BookingRejectRequest(), "Asia/Baku", "az"));
+
+        assertEquals("booking is not processing", ex.getMessage());
+        assertEquals("confirmed", booking.getStatus());
+        verify(bookingStaffNoteService, never()).apply(any(), any(), any());
+    }
+
+    @Test
+    void rejectStillRequiresPending() {
+        booking.setStatus("processing");
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.reject(9L, false, 1L, new BookingRejectRequest(), "Asia/Baku", "az"));
+
+        assertEquals("booking is not pending", ex.getMessage());
+        assertEquals("processing", booking.getStatus());
+        verify(bookingStaffNoteService, never()).apply(any(), any(), any());
+        verify(bookingPushService, never()).rejected(any());
+    }
+
+    @Test
     void noShowStoresTheReason() {
         booking.setStatus("auto_accepted");
         when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);

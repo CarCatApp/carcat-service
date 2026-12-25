@@ -1,6 +1,14 @@
 package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.StaffBookingArrival;
+import com.carland.carland_service.entity.Booking;
+import com.carland.carland_service.entity.Car;
+import com.carland.carland_service.entity.CommissionCustomerStatus;
+import com.carland.carland_service.repository.BookingRepository;
+import com.carland.carland_service.repository.CarRepository;
+import com.carland.carland_service.repository.ColorRepository;
+import com.carland.carland_service.repository.CommissionCustomerStatusRepository;
+import com.carland.carland_service.service.commission.CommissionStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -8,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,16 +27,20 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BookingCreatedMailServiceTest {
 
     @Mock MailService mailService;
+    @Mock BookingRepository bookingRepository;
+    @Mock CarRepository carRepository;
+    @Mock ColorRepository colorRepository;
+    @Mock CommissionCustomerStatusRepository statusRepository;
 
     @Test
     void sendsTheSameLetterToEachFixedAddress() {
-        BookingCreatedMailService service = new BookingCreatedMailService(
-                mailService, BookingCreatedMailService.DEFAULT_RECIPIENTS);
+        BookingCreatedMailService service = service(BookingCreatedMailService.DEFAULT_RECIPIENTS);
         StaffBookingArrival arrival = StaffBookingArrival.builder()
                 .bookingId(9L)
                 .branchId(7L)
@@ -72,12 +85,66 @@ class BookingCreatedMailServiceTest {
         assertTrue(body.contains("120.00 AZN – 150.00 AZN"));
         assertTrue(body.contains("Ali &lt;script&gt;"));
         assertFalse(body.contains("<script>"));
+        assertTrue(body.contains("<b>Müştəri növü:</b> -"));
+        assertTrue(body.contains("<b>Buraxılış ili:</b> -"));
+        assertTrue(body.contains("<b>Yürüş:</b> -"));
+        assertFalse(body.contains("null"));
+    }
+
+    @Test
+    void letterCarriesVehicleFactsAndPanelCustomerType() {
+        BookingCreatedMailService service = service("ops@x.com");
+        when(bookingRepository.findById(9L)).thenReturn(Optional.of(Booking.builder()
+                .id(9L)
+                .carId(3L)
+                .vin("VIN1")
+                .carModelYear(2018)
+                .carColor("Qara")
+                .carBodyType("Sedan")
+                .carEngineType("Benzin")
+                .carEngineVolume(2494)
+                .carMileage(120000L)
+                .build()));
+        when(carRepository.findByCarId(3L)).thenReturn(Car.builder()
+                .carId(3L)
+                .vin("VIN1")
+                .transmissionType("Avtomat")
+                .driveType("FWD")
+                .timingBeltChoice("CHAIN")
+                .build());
+        when(statusRepository.findByVin("VIN1")).thenReturn(Optional.of(
+                CommissionCustomerStatus.builder().vin("VIN1").status(CommissionStatus.OLD).build()));
+
+        service.send(StaffBookingArrival.builder()
+                .bookingId(9L)
+                .branchId(7L)
+                .ref("BK9")
+                .branchName("Xəqani")
+                .vin("VIN1")
+                .brand("Toyota")
+                .model("Camry")
+                .build());
+
+        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
+        verify(mailService).sendPlainMail(eq("ops@x.com"), eq("Yeni rezervasiya BK9 — Xəqani"), html.capture());
+        String body = html.getValue();
+        assertTrue(body.contains("<b>Müştəri növü:</b> Köhnə müştəri"));
+        assertTrue(body.contains("<b>Buraxılış ili:</b> 2018"));
+        assertTrue(body.contains("<b>Rəng:</b> Qara"));
+        assertTrue(body.contains("<b>Ban növü:</b> Sedan"));
+        assertTrue(body.contains("<b>Yanacaq növü:</b> Benzin"));
+        assertTrue(body.contains("<b>Mühərrik həcmi:</b> 2494 sm³"));
+        assertTrue(body.contains("<b>Sürətlər qutusu:</b> Avtomat"));
+        assertTrue(body.contains("<b>Yürüş:</b> 120000 km"));
+        assertTrue(body.contains("<b>Çəkiş tipi:</b> FWD"));
+        assertTrue(body.contains("<b>Qaz paylama:</b> Zəncir"));
+        assertTrue(body.contains("<b>Telefon:</b> -"));
+        assertFalse(body.contains("null"));
     }
 
     @Test
     void branchTenAlsoGetsTheSameLetter() {
-        BookingCreatedMailService service = new BookingCreatedMailService(
-                mailService, BookingCreatedMailService.DEFAULT_RECIPIENTS);
+        BookingCreatedMailService service = service(BookingCreatedMailService.DEFAULT_RECIPIENTS);
         StaffBookingArrival arrival = StaffBookingArrival.builder()
                 .bookingId(10L)
                 .branchId(10L)
@@ -96,7 +163,7 @@ class BookingCreatedMailServiceTest {
 
     @Test
     void oneBadAddressDoesNotStopTheOthers() {
-        BookingCreatedMailService service = new BookingCreatedMailService(mailService, "a@x.com,b@x.com");
+        BookingCreatedMailService service = service("a@x.com,b@x.com");
         doThrow(new RuntimeException("brevo"))
                 .when(mailService).sendPlainMail(eq("a@x.com"), anyString(), anyString());
 
@@ -107,10 +174,15 @@ class BookingCreatedMailServiceTest {
 
     @Test
     void blankListSendsNothing() {
-        BookingCreatedMailService service = new BookingCreatedMailService(mailService, "  ");
+        BookingCreatedMailService service = service("  ");
 
         service.send(StaffBookingArrival.builder().bookingId(1L).build());
 
         verify(mailService, never()).sendPlainMail(anyString(), anyString(), anyString());
+    }
+
+    private BookingCreatedMailService service(String emails) {
+        return new BookingCreatedMailService(
+                mailService, emails, bookingRepository, carRepository, colorRepository, statusRepository);
     }
 }

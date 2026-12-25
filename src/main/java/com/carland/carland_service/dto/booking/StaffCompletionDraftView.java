@@ -1,6 +1,7 @@
 package com.carland.carland_service.dto.booking;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,6 +21,11 @@ public class StaffCompletionDraftView {
     String ref;
     /** detailed | webhook. Webhook branches complete without the form. */
     String completionMode;
+    /**
+     * tr: Növbənin təyin olunduğu gün. Ziyarət tarixi bununla açılır və bundan əvvəl seçilmir.
+     * en: The day the booking is scheduled for. The visit date opens on this day and cannot be earlier.
+     */
+    LocalDate appointmentDay;
     /** Car mileage on file. The arrival field starts empty; the operator types it. */
     Long carMileage;
     Long carMileageMile;

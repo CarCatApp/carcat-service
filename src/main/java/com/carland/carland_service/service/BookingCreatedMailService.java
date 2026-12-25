@@ -1,6 +1,16 @@
 package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.StaffBookingArrival;
+import com.carland.carland_service.entity.Booking;
+import com.carland.carland_service.entity.Car;
+import com.carland.carland_service.entity.Color;
+import com.carland.carland_service.entity.CommissionCustomerStatus;
+import com.carland.carland_service.repository.BookingRepository;
+import com.carland.carland_service.repository.CarRepository;
+import com.carland.carland_service.repository.ColorRepository;
+import com.carland.carland_service.repository.CommissionCustomerStatusRepository;
+import com.carland.carland_service.service.commission.CommissionStatus;
+import com.carland.carland_service.service.commission.CommissionVin;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
@@ -22,15 +32,28 @@ public class BookingCreatedMailService {
     /** Bu filialın rezervasiyası dörd ünvana əlavə olaraq bu qutuya da gedir. */
     static final long BRANCH_EXTRA_ID = 10L;
     static final String BRANCH_EXTRA_EMAIL = "bayramovanarmin3@gmail.com";
+    static final String DASH = "-";
 
     private final MailService mailService;
     private final List<String> recipients;
+    private final BookingRepository bookingRepository;
+    private final CarRepository carRepository;
+    private final ColorRepository colorRepository;
+    private final CommissionCustomerStatusRepository commissionCustomerStatusRepository;
 
     public BookingCreatedMailService(
             MailService mailService,
-            @Value("${booking.notify.emails:" + DEFAULT_RECIPIENTS + "}") String emails) {
+            @Value("${booking.notify.emails:" + DEFAULT_RECIPIENTS + "}") String emails,
+            BookingRepository bookingRepository,
+            CarRepository carRepository,
+            ColorRepository colorRepository,
+            CommissionCustomerStatusRepository commissionCustomerStatusRepository) {
         this.mailService = mailService;
         this.recipients = parse(emails);
+        this.bookingRepository = bookingRepository;
+        this.carRepository = carRepository;
+        this.colorRepository = colorRepository;
+        this.commissionCustomerStatusRepository = commissionCustomerStatusRepository;
     }
 
     /**
@@ -47,7 +70,7 @@ public class BookingCreatedMailService {
             return;
         }
         String subject = subject(arrival);
-        String html = body(arrival);
+        String html = body(arrival, facts(arrival));
         for (String to : toList) {
             try {
                 mailService.sendPlainMail(to, subject, html);
@@ -90,7 +113,135 @@ public class BookingCreatedMailService {
         return ("Yeni rezervasiya" + ref + branch).replaceAll("[\\r\\n]+", " ");
     }
 
-    static String body(StaffBookingArrival arrival) {
+    MailFacts facts(StaffBookingArrival arrival) {
+        Booking booking = arrival.getBookingId() == null
+                ? null
+                : bookingRepository.findById(arrival.getBookingId()).orElse(null);
+        Car car = carOf(booking, arrival);
+        String vin = firstText(
+                arrival.getVin(),
+                booking == null ? null : booking.getVin(),
+                car == null ? null : car.getVin());
+        return new MailFacts(
+                customerType(vin),
+                year(booking, car),
+                color(booking, car),
+                firstText(booking == null ? null : booking.getCarBodyType(), car == null ? null : car.getBodyType()),
+                firstText(booking == null ? null : booking.getCarEngineType(), car == null ? null : car.getEngineType()),
+                volume(booking, car),
+                car == null ? null : text(car.getTransmissionType()),
+                mileage(booking, car),
+                extra(car == null ? null : car.getDriveType()),
+                extra(car == null ? null : car.getTransmissionVariant()),
+                timingBelt(car == null ? null : car.getTimingBeltChoice()));
+    }
+
+    private Car carOf(Booking booking, StaffBookingArrival arrival) {
+        if (booking != null && booking.getCarId() != null) {
+            Car byId = carRepository.findByCarId(booking.getCarId());
+            if (byId != null) {
+                return byId;
+            }
+        }
+        String vin = firstText(arrival.getVin(), booking == null ? null : booking.getVin());
+        return vin == null ? null : carRepository.findByVin(vin);
+    }
+
+    /**
+     * tr: Partner paneldəki VIN cədvəli. Sətir yoxdursa —.
+     * en: Same VIN table the partner panel reads. Missing row → —.
+     */
+    private String customerType(String vin) {
+        String key = CommissionVin.normalize(vin);
+        if (key == null) {
+            return DASH;
+        }
+        CommissionCustomerStatus row = commissionCustomerStatusRepository.findByVin(key).orElse(null);
+        if (row == null || !CommissionStatus.known(row.getStatus())) {
+            return DASH;
+        }
+        return customerTypeLabel(row.getStatus());
+    }
+
+    static String customerTypeLabel(String status) {
+        if (CommissionStatus.NEW.equals(status)) {
+            return "Yeni müştəri";
+        }
+        if (CommissionStatus.OLD.equals(status)) {
+            return "Köhnə müştəri";
+        }
+        if (CommissionStatus.REACTIVATED.equals(status)) {
+            return "Geri qazanılmış müştəri";
+        }
+        if (CommissionStatus.FAILED.equals(status)) {
+            return "Müştəri tipi məlum deyil";
+        }
+        return DASH;
+    }
+
+    private String year(Booking booking, Car car) {
+        Integer value = booking != null && booking.getCarModelYear() != null
+                ? booking.getCarModelYear()
+                : (car == null ? null : car.getModelYear());
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private String color(Booking booking, Car car) {
+        String snap = booking == null ? null : text(booking.getCarColor());
+        if (snap != null) {
+            return snap;
+        }
+        if (car == null) {
+            return null;
+        }
+        if (car.getColorId() == null) {
+            return text(car.getIddaColor());
+        }
+        Color color = colorRepository.findByColorId(car.getColorId());
+        return color == null ? null : text(color.nameForLang("az"));
+    }
+
+    private String volume(Booking booking, Car car) {
+        Integer value = booking != null && booking.getCarEngineVolume() != null
+                ? booking.getCarEngineVolume()
+                : (car == null ? null : car.getEngineVolume());
+        return value == null ? null : value + " sm³";
+    }
+
+    private String mileage(Booking booking, Car car) {
+        Long km = booking != null && booking.getCarMileage() != null
+                ? booking.getCarMileage()
+                : (car == null ? null : car.getMileage());
+        Long mile = booking != null && booking.getCarMileageMile() != null
+                ? booking.getCarMileageMile()
+                : (car == null ? null : car.getMileageMile());
+        String unit = car == null ? null : car.getAddCarMileageUnit();
+        if (unit != null && "MILE".equalsIgnoreCase(unit.trim()) && mile != null) {
+            return mile + " mil";
+        }
+        if (km != null) {
+            return km + " km";
+        }
+        if (mile != null) {
+            return mile + " mil";
+        }
+        return null;
+    }
+
+    static String timingBelt(String raw) {
+        String value = extra(raw);
+        if (value == null) {
+            return null;
+        }
+        return switch (value.toUpperCase()) {
+            case "BELT" -> "Kəmər";
+            case "CHAIN" -> "Zəncir";
+            default -> value;
+        };
+    }
+
+    static String body(StaffBookingArrival arrival, MailFacts facts) {
+        MailFacts car = facts == null ? MailFacts.empty() : facts;
         StringBuilder html = new StringBuilder();
         html.append("<p><b>Yeni rezervasiya</b></p><p>");
         row(html, "Referans", arrival.getRef());
@@ -101,10 +252,21 @@ public class BookingCreatedMailService {
         row(html, "Status", statusLabel(arrival.getStatus()));
         row(html, "Rejim", modeLabel(arrival.getBookingMode()));
         row(html, "Müştəri", arrival.getCustomerName());
+        row(html, "Müştəri növü", car.customerType());
         row(html, "Telefon", arrival.getPhone());
-        row(html, "Avtomobil", car(arrival));
+        row(html, "Avtomobil", carName(arrival));
         row(html, "Nömrə nişanı", arrival.getPlateNumber());
         row(html, "Şassi", arrival.getVin());
+        row(html, "Buraxılış ili", car.year());
+        row(html, "Rəng", car.color());
+        row(html, "Ban növü", car.bodyType());
+        row(html, "Yanacaq növü", car.fuel());
+        row(html, "Mühərrik həcmi", car.engineVolume());
+        row(html, "Sürətlər qutusu", car.transmission());
+        row(html, "Yürüş", car.mileage());
+        extraRow(html, "Çəkiş tipi", car.driveType());
+        extraRow(html, "Transmissiya variantı", car.transmissionVariant());
+        extraRow(html, "Qaz paylama", car.timingBelt());
         row(html, "Paket", packageLine(arrival));
         row(html, "Xidmətlər", services(arrival));
         row(html, "Qeyd", arrival.getIssue());
@@ -114,10 +276,26 @@ public class BookingCreatedMailService {
     }
 
     private static void row(StringBuilder html, String label, String value) {
+        html.append("<b>").append(label).append(":</b> ").append(escape(shown(value))).append("<br/>");
+    }
+
+    /** Sistemdə dolu olan əlavə texniki sahə. Boşdursa sətir yoxdur. */
+    private static void extraRow(StringBuilder html, String label, String value) {
         if (value == null || value.isBlank()) {
             return;
         }
-        html.append("<b>").append(label).append(":</b> ").append(escape(value)).append("<br/>");
+        row(html, label, value);
+    }
+
+    static String shown(String value) {
+        if (value == null) {
+            return DASH;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed)) {
+            return DASH;
+        }
+        return trimmed;
     }
 
     private static String clock(StaffBookingArrival arrival) {
@@ -132,7 +310,7 @@ public class BookingCreatedMailService {
         return start.trim() + "–" + end.trim();
     }
 
-    private static String car(StaffBookingArrival arrival) {
+    private static String carName(StaffBookingArrival arrival) {
         String brand = arrival.getBrand() == null ? "" : arrival.getBrand().trim();
         String model = arrival.getModel() == null ? "" : arrival.getModel().trim();
         String both = (brand + " " + model).trim();
@@ -212,5 +390,50 @@ public class BookingCreatedMailService {
                 .replace("<", "&lt;")
                 .replace(">", "&gt;")
                 .replace("\"", "&quot;");
+    }
+
+    private static String firstText(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String value : values) {
+            String text = text(value);
+            if (text != null) {
+                return text;
+            }
+        }
+        return null;
+    }
+
+    private static String text(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed)) {
+            return null;
+        }
+        return trimmed;
+    }
+
+    private static String extra(String value) {
+        return text(value);
+    }
+
+    record MailFacts(
+            String customerType,
+            String year,
+            String color,
+            String bodyType,
+            String fuel,
+            String engineVolume,
+            String transmission,
+            String mileage,
+            String driveType,
+            String transmissionVariant,
+            String timingBelt) {
+        static MailFacts empty() {
+            return new MailFacts(DASH, null, null, null, null, null, null, null, null, null, null);
+        }
     }
 }

@@ -428,8 +428,25 @@ public class StaffBookingService {
     @Transactional
     public BookingView reject(Long userId, boolean mustChangePassword, Long bookingId, BookingRejectRequest request,
                               String timezone, String acceptLanguage) {
+        requirePending(userId, mustChangePassword, bookingId, acceptLanguage);
         BookingStaffNoteService.Applied applied = bookingStaffNoteService.apply(
                 BookingStaffNote.REJECT, request, acceptLanguage);
+        return decide(userId, mustChangePassword, bookingId, BookingStatus.REJECTED.apiValue(),
+                applied, timezone, acceptLanguage);
+    }
+
+    /**
+     * tr: İcra edilir bronu imtina edir. Səbəb siyahısı "Xidmətə hazır" gəlmədi siyahısı ilə eynidir.
+     *     Status rejected olur; gəlmədi yazılmır, çünki maşın artıq servisdədir.
+     * en: Declines a processing booking. The reason list is the same as the ready no-show list.
+     *     Status becomes rejected; it is not marked no-show, because the car is already in the workshop.
+     */
+    @Transactional
+    public BookingView refuse(Long userId, boolean mustChangePassword, Long bookingId, BookingRejectRequest request,
+                              String timezone, String acceptLanguage) {
+        requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
+        BookingStaffNoteService.Applied applied = bookingStaffNoteService.apply(
+                BookingStaffNote.NO_SHOW, request, acceptLanguage);
         return decide(userId, mustChangePassword, bookingId, BookingStatus.REJECTED.apiValue(),
                 applied, timezone, acceptLanguage);
     }
@@ -498,6 +515,18 @@ public class StaffBookingService {
         }
         return decide(userId, mustChangePassword, bookingId, BookingStatus.COMPLETED.apiValue(),
                 null, timezone, acceptLanguage);
+    }
+
+    private Booking requirePending(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
+        BookingStaff staff = requireStaff(userId, mustChangePassword, acceptLanguage);
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
+        bookingStaffAccess.requireWritableBranch(staff, booking.getBranch().getId(), acceptLanguage);
+        String current = booking.getStatus() == null ? "" : booking.getStatus().toLowerCase();
+        if (!BookingStatus.PENDING.apiValue().equals(current)) {
+            throw new ConflictException("booking is not pending");
+        }
+        return booking;
     }
 
     private Booking requireReady(Long userId, boolean mustChangePassword, Long bookingId, String acceptLanguage) {
@@ -597,9 +626,14 @@ public class StaffBookingService {
     @Transactional
     public BookingView adminReject(Long bookingId, BookingRejectRequest request, String timezone,
                                    String acceptLanguage) {
+        Booking booking = operable(bookingId, acceptLanguage);
+        String current = booking.getStatus() == null ? "" : booking.getStatus().toLowerCase();
+        if (!BookingStatus.PENDING.apiValue().equals(current)) {
+            throw new ConflictException("booking is not pending");
+        }
         BookingStaffNoteService.Applied applied = bookingStaffNoteService.apply(
                 BookingStaffNote.REJECT, request, acceptLanguage);
-        return transition(operable(bookingId, acceptLanguage), BookingStatus.REJECTED.apiValue(),
+        return transition(booking, BookingStatus.REJECTED.apiValue(),
                 applied, timezone, acceptLanguage, BookingActor.admin(null));
     }
 
@@ -660,7 +694,8 @@ public class StaffBookingService {
         Long bookingId = booking.getId();
         String current = booking.getStatus() == null ? "" : booking.getStatus().toLowerCase();
         if (BookingStatus.REJECTED.apiValue().equals(nextStatus)) {
-            if (!BookingStatus.PENDING.apiValue().equals(current)) {
+            if (!BookingStatus.PENDING.apiValue().equals(current)
+                    && !BookingStatus.PROCESSING.apiValue().equals(current)) {
                 throw new ConflictException("booking is not pending");
             }
         } else if (BookingStatus.COMPLETED.apiValue().equals(nextStatus)) {

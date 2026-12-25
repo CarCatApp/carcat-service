@@ -965,7 +965,27 @@ body.login-page {
   padding: 14px 18px;
   font-size: 15px;
   background: #fff;
+  color: #111;
 }
+.login-card .password-wrap { position: relative; }
+.login-card .password-wrap input { padding-right: 48px; }
+.login-card .password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: #5f5f68;
+  border-radius: 999px;
+}
+.login-card .password-toggle:hover { color: #111; background: #f3f3f5; }
+.login-card .password-toggle svg { width: 20px; height: 20px; display: block; }
+.login-card .password-toggle svg[hidden] { display: none; }
 .login-card input:focus {
   border-color: var(--text);
   box-shadow: 0 0 0 4px rgba(17, 17, 17, 0.06);

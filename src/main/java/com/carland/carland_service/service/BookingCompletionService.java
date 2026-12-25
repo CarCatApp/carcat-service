@@ -18,10 +18,12 @@ import com.carland.carland_service.entity.BranchCompletion;
 import com.carland.carland_service.entity.BranchIndividualService;
 import com.carland.carland_service.entity.BrandModel;
 import com.carland.carland_service.entity.BrandModelService;
+import com.carland.carland_service.entity.Calendar;
 import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.IndividualService;
 import com.carland.carland_service.entity.OfferedService;
 import com.carland.carland_service.entity.Partner;
+import com.carland.carland_service.entity.Range;
 import com.carland.carland_service.entity.ServiceEntity;
 import com.carland.carland_service.entity.Visit;
 import com.carland.carland_service.entity.VisitPart;
@@ -51,6 +53,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -81,6 +84,7 @@ public class BookingCompletionService {
     private static final Set<String> PRODUCT_UNITS = Set.of("ədəd", "litr", "dəst", "kq");
     private static final int TITLE_MAX = 200;
     private static final int NOTE_MAX = 1000;
+    private static final DateTimeFormatter DAY_LABEL = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     private final BranchCarePackageItemRepository carePackageItemRepository;
     private final BookingIndividualLineRepository individualLineRepository;
@@ -201,6 +205,7 @@ public class BookingCompletionService {
                 .bookingId(booking.getId())
                 .ref(booking.getRef())
                 .completionMode(BranchCompletion.shown(branch.getCompletionMode()))
+                .appointmentDay(bookedDay(booking))
                 .carMileage(car == null ? null : car.getMileage())
                 .carMileageMile(car == null ? null : car.getMileageMile())
                 .carePackageId(booking.getCarePackageId())
@@ -234,7 +239,11 @@ public class BookingCompletionService {
         Integer visitKm = visitDistance.kmInt();
         Branch branch = booking.getBranch();
         Partner partner = branch.getPartner();
-        LocalDate visitDate = request.getDate() != null ? request.getDate() : LocalDate.now(zone(timezone));
+        LocalDate appointmentDay = bookedDay(booking);
+        LocalDate visitDate = request.getDate() != null
+                ? request.getDate()
+                : (appointmentDay != null ? appointmentDay : LocalDate.now(zone(timezone)));
+        requireOnOrAfterAppointment(visitDate, appointmentDay, acceptLanguage);
         BigDecimal overallPercent = percent(request.getDiscountPercent(), "discountPercent");
         PackageChoice choice = packageChoice(booking, request);
         BigDecimal packagePrice = choice.priceAzn();
@@ -264,7 +273,7 @@ public class BookingCompletionService {
         BigDecimal net = gross;
         List<StaffCompleteLine> lines = request.getLines() == null ? List.of() : request.getLines();
         for (int i = 0; i < lines.size(); i++) {
-            BuiltLine built = toLine(lines.get(i), i, visitDate, visitKm, lang);
+            BuiltLine built = toLine(lines.get(i), i, visitDate, visitKm, lang, appointmentDay, acceptLanguage);
             VisitServiceLine line = built.line();
             visit.addService(line);
             gross = gross.add(line.getCostAmount());
@@ -316,7 +325,8 @@ public class BookingCompletionService {
         return visit;
     }
 
-    private BuiltLine toLine(StaffCompleteLine in, int index, LocalDate visitDate, Integer visitKm, String lang) {
+    private BuiltLine toLine(StaffCompleteLine in, int index, LocalDate visitDate, Integer visitKm, String lang,
+                             LocalDate appointmentDay, String acceptLanguage) {
         if (in == null) {
             throw MissingFieldException.required("lines[" + index + "]");
         }
@@ -351,6 +361,8 @@ public class BookingCompletionService {
         if (!kind.periodic()) {
             maintenanceCode = null;
         }
+        LocalDate doneDate = in.getDate() != null ? in.getDate() : visitDate;
+        requireOnOrAfterAppointment(doneDate, appointmentDay, acceptLanguage);
 
         boolean included = kind == VisitLineKind.PACKAGE;
         if (!included && in.getPrice() != null && in.getPrice().signum() < 0) {
@@ -423,7 +435,7 @@ public class BookingCompletionService {
                 .individualServiceId(in.getIndividualServiceId())
                 .serviceName(title)
                 .universalServiceId(maintenanceCode)
-                .doneDate(in.getDate() != null ? in.getDate() : visitDate)
+                .doneDate(doneDate)
                 .doneKm(lineDoneKm(in, visitKm))
                 .doneMile(DistanceUnits.kmToMile(lineDoneKm(in, visitKm)))
                 .nextServiceDate(kind.periodic() ? in.getNextDate() : null)
@@ -763,6 +775,35 @@ public class BookingCompletionService {
 
     private String text(String titleJson, String lang) {
         return BookingMineService.catalogText(json.read(titleJson), lang);
+    }
+
+    /** Calendar day the booking is scheduled for. Null when the range or calendar is missing. */
+    private static LocalDate bookedDay(Booking booking) {
+        Range range = booking == null ? null : booking.getRange();
+        Calendar calendar = range == null ? null : range.getCalendar();
+        return calendar == null ? null : calendar.getDay();
+    }
+
+    /**
+     * tr: Ziyarət və görülmə tarixi növbə günündən əvvəl ola bilməz. Növbədən sonrakı günlər qəbul olunur.
+     * en: Visit and done dates cannot be before the booking day. Days after the booking are accepted.
+     */
+    private static void requireOnOrAfterAppointment(LocalDate date, LocalDate appointmentDay, String acceptLanguage) {
+        if (date == null || appointmentDay == null || !date.isBefore(appointmentDay)) {
+            return;
+        }
+        throw new ConflictException(dateBeforeAppointment(acceptLanguage, appointmentDay.format(DAY_LABEL)));
+    }
+
+    private static String dateBeforeAppointment(String acceptLanguage, String date) {
+        String lang = BookingMineService.langOf(acceptLanguage);
+        if ("en".equals(lang)) {
+            return "The visit date cannot be before the booking day (" + date + ").";
+        }
+        if ("ru".equals(lang)) {
+            return "Дата визита не может быть раньше дня записи (" + date + ").";
+        }
+        return "Ziyarət tarixi növbə günündən (" + date + ") əvvəl ola bilməz.";
     }
 
     private static ZoneId zone(String timezone) {

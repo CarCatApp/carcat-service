@@ -7,10 +7,12 @@ import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.BranchCarePackage;
 import com.carland.carland_service.entity.BranchCarePackageItem;
 import com.carland.carland_service.entity.BrandModel;
+import com.carland.carland_service.entity.Calendar;
 import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.IndividualService;
 import com.carland.carland_service.entity.OfferedService;
 import com.carland.carland_service.entity.Partner;
+import com.carland.carland_service.entity.Range;
 import com.carland.carland_service.entity.Visit;
 import com.carland.carland_service.entity.VisitServiceLine;
 import com.carland.carland_service.exceptions.ConflictException;
@@ -300,5 +302,61 @@ class BookingCompletionServiceTest {
         Visit visit = service.write(booking, StaffCompleteRequest.builder().mileage(42580).build(), "Asia/Baku", "az");
         assertEquals(new BigDecimal("129.00"), visit.getFinalCostAmount());
         assertEquals(0, visit.getServices().size());
+    }
+
+    @Test
+    void omittedDateDefaultsToTheBookingDay() {
+        booking.setRange(rangeOn(LocalDate.of(2026, 12, 27)));
+
+        Visit visit = service.write(booking, StaffCompleteRequest.builder().mileage(42580).build(), "Asia/Baku", "az");
+
+        assertEquals(LocalDate.of(2026, 12, 27), visit.getLastServiceDate());
+    }
+
+    @Test
+    void laterVisitDateIsWrittenToHistory() {
+        booking.setRange(rangeOn(LocalDate.of(2026, 12, 27)));
+
+        Visit visit = service.write(booking, StaffCompleteRequest.builder()
+                .date(LocalDate.of(2026, 12, 29))
+                .mileage(42580)
+                .build(), "Asia/Baku", "az");
+
+        assertEquals(LocalDate.of(2026, 12, 29), visit.getLastServiceDate());
+    }
+
+    @Test
+    void visitDateBeforeTheBookingDayIsRejected() {
+        booking.setRange(rangeOn(LocalDate.of(2026, 12, 27)));
+        StaffCompleteRequest request = StaffCompleteRequest.builder()
+                .date(LocalDate.of(2026, 12, 26))
+                .mileage(42580)
+                .build();
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.write(booking, request, "Asia/Baku", "az"));
+        assertEquals("Ziyarət tarixi növbə günündən (27.12.2026) əvvəl ola bilməz.", ex.getMessage());
+    }
+
+    @Test
+    void lineDateBeforeTheBookingDayIsRejected() {
+        booking.setRange(rangeOn(LocalDate.of(2026, 12, 27)));
+        StaffCompleteRequest request = StaffCompleteRequest.builder()
+                .date(LocalDate.of(2026, 12, 27))
+                .mileage(42580)
+                .lines(List.of(StaffCompleteLine.builder().kind("one_time").title("X")
+                        .date(LocalDate.of(2026, 12, 26))
+                        .productName("Boya").productUnit("ədəd").productQty(BigDecimal.ONE)
+                        .productAmount(BigDecimal.ZERO)
+                        .price(BigDecimal.TEN).build()))
+                .build();
+
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.write(booking, request, "Asia/Baku", "en"));
+        assertEquals("The visit date cannot be before the booking day (27.12.2026).", ex.getMessage());
+    }
+
+    private static Range rangeOn(LocalDate day) {
+        return Range.builder().calendar(Calendar.builder().day(day).build()).build();
     }
 }

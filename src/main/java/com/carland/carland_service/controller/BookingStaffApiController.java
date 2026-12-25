@@ -273,6 +273,24 @@ public class BookingStaffApiController {
                 bookingId, body, timezone, acceptLanguage);
     }
 
+    /**
+     * tr: İcra edilir növbəni imtina edir. Səbəb məcburidir.
+     * en: Declines a processing booking. A reason is required.
+     */
+    @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/refuse")
+    public BookingView refuse(
+            HttpServletRequest request,
+            @PathVariable Long bookingId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage,
+            @RequestHeader(value = "X-Client-Timezone", required = false) String timezone,
+            @RequestBody(required = false) BookingRejectRequest body
+    ) {
+        return staffBookingService.refuse(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                bookingId, body, timezone, acceptLanguage);
+    }
+
     @PostMapping("/api/v1/booking/staff/bookings/{bookingId}/no-show")
     public BookingView noShow(
             HttpServletRequest request,
