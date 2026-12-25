@@ -33,7 +33,7 @@ public class PushCampaign {
     @Column(nullable = false, length = 100)
     String title;
 
-    /** az body (required). */
+    /** az body. Empty with Excel rows means join the other columns in order. */
     @Column(nullable = false, length = 300)
     String body;
 
@@ -69,6 +69,13 @@ public class PushCampaign {
      */
     @Column(name = "filter_phones", columnDefinition = "text")
     String filterPhones;
+
+    /**
+     * tr: Yüklenen Excel satırları JSON. Doluysa metin bu hücrelerden dolar, DB ad/marka kullanılmaz.
+     * en: Uploaded Excel rows as JSON. When set, copy is filled from these cells, not DB name/brand.
+     */
+    @Column(name = "excel_rows", columnDefinition = "text")
+    String excelRows;
 
     @Column(name = "payload_v", length = 8)
     String payloadV;

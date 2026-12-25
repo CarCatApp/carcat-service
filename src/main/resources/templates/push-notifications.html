@@ -110,6 +110,14 @@
       font: inherit;
       font-size: 13px;
     }
+    .excel-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+    .excel-file {
+      max-width: 280px;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+    }
+    .excel-status { margin-top: 8px; font-size: 13px; color: var(--text); }
     .tpl-actions-cell { overflow: visible; }
     @media (max-width: 980px) {
       .push-lang-grid { grid-template-columns: 1fr; }
@@ -131,7 +139,7 @@
   <div class="page-head">
     <div>
       <h1>Push notifications</h1>
-      <p class="muted">az title/body required. en/ru optional (fallback az). Delivery uses each user's notificationLanguage. Phone numbers, if any, override gender/brand/fuel. Title max 100, message max 300. Use {ad} {soyad} {marka} {model} {telefon}. Empty name becomes Hörmətli müştəri, or {ad|Hörmətli müştəri}.</p>
+      <p class="muted">az title required. Excel first column must be telefon. Leave the az message empty to join the other Excel columns in order. Or write a template with {ad} {marka} {endirim}. Title max 100, message max 300. Empty name becomes Hörmətli müştəri, or {ad|Hörmətli müştəri}.</p>
     </div>
   </div>
 
@@ -179,6 +187,13 @@
       </div>
       <button class="btn btn-ghost" type="submit">Preview count</button>
     </form>
+    <div class="excel-bar">
+      <button class="btn btn-excel" type="button" id="excelExportBtn">Download Excel</button>
+      <input class="excel-file" id="excelFile" type="file" accept=".xlsx,.xls" />
+      <button class="btn btn-ghost" type="button" id="excelClearBtn" hidden>Clear Excel</button>
+    </div>
+    <p class="excel-status" id="excelStatus" hidden></p>
+    <p class="push-hint">First column must be telefon. Other columns are joined in order if the message box is empty. Column order is the sender's responsibility. A template with {ad} {marka} still works.</p>
     <p class="ok-box" id="previewResult" hidden role="status" aria-live="polite"></p>
   </section>
 
@@ -270,7 +285,7 @@
           </div>
         </article>
       </div>
-      <p class="push-hint">en/ru empty → that user receives az. Only az is required. Placeholders are filled from the customer and the matching car.</p>
+      <p class="push-hint" id="copyHint">en/ru empty → that user receives az. Only az is required. Without Excel, placeholders are filled from the customer and the matching car. With Excel, placeholders are filled from that row.</p>
       <div class="filter-bar bare">
         <div class="filter-field">
           <label for="testPhone">Test phone</label>
@@ -363,6 +378,8 @@
   let lastPreview = null;
   let pollTimer = null;
   const linkedPhones = [];
+  let excelRows = [];
+  let excelMeta = null;
 
   function showError(msg) {
     const box = document.getElementById("errorBox");
@@ -419,6 +436,9 @@
   }
 
   function audiencePayload() {
+    if (excelRows.length) {
+      return { excelRows: excelRows.slice() };
+    }
     if (linkedPhones.length) {
       return { phoneNumbers: linkedPhones.slice() };
     }
@@ -689,17 +709,21 @@
     const el = document.getElementById("previewResult");
     el.hidden = false;
     if (data.audienceCount === 0) {
-      el.textContent = linkedPhones.length
+      el.textContent = excelRows.length
+        ? "No users with a device token match these Excel phones."
+        : linkedPhones.length
         ? "No users with a device token match these phone numbers."
         : "No users with a device token match these filters.";
       return;
     }
     const bits = [data.audienceCount + " users with a device token"];
     if (data.emptyNameCount) bits.push(data.emptyNameCount + " empty names");
-    if (linkedPhones.length) {
+    if (excelRows.length || linkedPhones.length) {
       bits.push((data.missingPhoneCount || 0) + " phones not found");
       bits.push((data.noTokenCount || 0) + " without a token");
     }
+    if (excelMeta && excelMeta.invalidPhoneCount) bits.push(excelMeta.invalidPhoneCount + " invalid Excel phones");
+    if (excelMeta && excelMeta.duplicatePhoneCount) bits.push(excelMeta.duplicatePhoneCount + " duplicate Excel phones");
     let html = escapeHtml(bits.join(" · "));
     (data.samples || []).forEach(function (row) {
       html += "<br>" + escapeHtml((row.title || "") + " — " + (row.body || ""));
@@ -712,15 +736,15 @@
     showError("");
     tryCommitDraft({ dropIncomplete: true });
     const payload = messagePayload();
-    if (!payload.titleAz || !payload.bodyAz) {
-      showError("az title and message are required.");
+    if (!payload.titleAz || (!payload.bodyAz && !excelRows.length)) {
+      showError(excelRows.length ? "az title is required." : "az title and message are required.");
       return;
     }
     if (payload.titleAz.length > TITLE_MAX || (payload.titleEn && payload.titleEn.length > TITLE_MAX) || (payload.titleRu && payload.titleRu.length > TITLE_MAX)) {
       showError("Title must be 100 characters or fewer.");
       return;
     }
-    if (payload.bodyAz.length > BODY_MAX || (payload.bodyEn && payload.bodyEn.length > BODY_MAX) || (payload.bodyRu && payload.bodyRu.length > BODY_MAX)) {
+    if ((payload.bodyAz && payload.bodyAz.length > BODY_MAX) || (payload.bodyEn && payload.bodyEn.length > BODY_MAX) || (payload.bodyRu && payload.bodyRu.length > BODY_MAX)) {
       showError("Message must be 300 characters or fewer.");
       return;
     }
@@ -732,13 +756,17 @@
     if (!preview) return;
     lastPreview = preview;
     if (preview.audienceCount === 0) {
-      showError(linkedPhones.length
+      showError(excelRows.length
+        ? "No users with a device token match these Excel phones."
+        : linkedPhones.length
         ? "No users with a device token match these phone numbers."
         : "No users with a device token match these filters.");
       return;
     }
     renderPreview(preview);
-    const audienceLabel = linkedPhones.length
+    const audienceLabel = excelRows.length
+      ? preview.audienceCount + " users (Excel)"
+      : linkedPhones.length
       ? preview.audienceCount + " users (phone list)"
       : preview.audienceCount + " users";
     const when = payload.scheduledDate
@@ -1017,12 +1045,122 @@
     payloadSelect.dispatchEvent(new Event("change"));
   }
 
+  function renderExcelStatus() {
+    const status = document.getElementById("excelStatus");
+    const clearBtn = document.getElementById("excelClearBtn");
+    const hint = document.getElementById("copyHint");
+    const bodyAz = document.getElementById("bodyAz");
+    if (!excelRows.length) {
+      status.hidden = true;
+      status.textContent = "";
+      clearBtn.hidden = true;
+      bodyAz.required = true;
+      hint.textContent = "en/ru empty → that user receives az. Only az is required. Without Excel, placeholders are filled from the customer and the matching car. With Excel, placeholders are filled from that row.";
+      return;
+    }
+    const cols = (excelMeta && excelMeta.columns ? excelMeta.columns : []).filter(function (name) {
+      return name !== "telefon";
+    });
+    status.hidden = false;
+    status.textContent = excelRows.length + " Excel rows loaded. Join order: " + (cols.join(" + ") || "(no text columns)");
+    clearBtn.hidden = false;
+    bodyAz.required = false;
+    hint.textContent = "Leave az message empty to join Excel columns in that order. Or write a template such as Hörmətli {ad}, {marka} {model}. telefon only finds the device token.";
+  }
+
+  function exportPayload() {
+    if (linkedPhones.length) {
+      return { phoneNumbers: linkedPhones.slice() };
+    }
+    const gender = document.getElementById("filterGender").value;
+    const brand = document.getElementById("filterBrand").value;
+    const engine = document.getElementById("filterEngine").value;
+    const body = {};
+    if (gender) body.gender = gender;
+    if (brand) body.brand = brand;
+    if (engine) body.engineTypeId = Number(engine);
+    return body;
+  }
+
+  document.getElementById("excelExportBtn").addEventListener("click", async function () {
+    showError("");
+    tryCommitDraft({ dropIncomplete: true });
+    const payload = exportPayload();
+    const res = await fetch("/admin/push-notifications/excel/export", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (res.status === 401 || res.status === 403) { window.location.href = "/admin/"; return; }
+    if (!res.ok) {
+      const raw = await res.text();
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch (e) { body = { error: raw.slice(0, 180) }; }
+      showError(body.error || ("Excel export failed HTTP " + res.status));
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "push-audience.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("excelFile").addEventListener("change", async function () {
+    showError("");
+    const file = this.files && this.files[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch("/admin/push-notifications/excel", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      body: form
+    });
+    if (res.status === 401 || res.status === 403) { window.location.href = "/admin/"; return; }
+    const raw = await res.text();
+    let body = {};
+    try { body = raw ? JSON.parse(raw) : {}; } catch (e) { body = { error: raw.slice(0, 180) }; }
+    if (!res.ok) {
+      showError(body.error || ("Excel upload failed HTTP " + res.status));
+      this.value = "";
+      return;
+    }
+    excelRows = Array.isArray(body.rows) ? body.rows : [];
+    excelMeta = body;
+    lastPreview = null;
+    document.getElementById("bodyAz").value = "";
+    document.getElementById("bodyAz").dispatchEvent(new Event("input"));
+    renderExcelStatus();
+    if (!excelRows.length) {
+      showError("Excel has no usable phone rows.");
+    }
+  });
+
+  document.getElementById("excelClearBtn").addEventListener("click", function () {
+    excelRows = [];
+    excelMeta = null;
+    lastPreview = null;
+    document.getElementById("excelFile").value = "";
+    if (!document.getElementById("bodyAz").value.trim()) {
+      document.getElementById("bodyAz").value = "{ad}";
+      document.getElementById("bodyAz").dispatchEvent(new Event("input"));
+    }
+    renderExcelStatus();
+  });
+
   document.getElementById("testSendBtn").addEventListener("click", async function () {
     showError("");
     const payload = messagePayload();
     payload.testPhone = document.getElementById("testPhone").value.trim();
-    if (!payload.titleAz || !payload.bodyAz) {
-      showError("az title and message are required.");
+    if (!payload.titleAz || (!payload.bodyAz && !excelRows.length)) {
+      showError(excelRows.length ? "az title is required." : "az title and message are required.");
       return;
     }
     if (!payload.testPhone) {

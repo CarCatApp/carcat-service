@@ -1,10 +1,10 @@
 package com.carland.carland_service.security;
 
 import com.carland.carland_service.entity.AdminSectionGrant;
-import com.carland.carland_service.entity.PanelHelper;
+import com.carland.carland_service.entity.PanelAccount;
 import com.carland.carland_service.enums.UserRoles;
 import com.carland.carland_service.repository.AdminSectionGrantRepository;
-import com.carland.carland_service.repository.PanelHelperRepository;
+import com.carland.carland_service.repository.PanelAccountRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -20,23 +20,21 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 /**
- * tr: Admin panel JWT cookie. Süper admin panel telefonudur. Yardımcı HELPER_USER ayrı panel_helper kaydıdır.
- * en: Admin-panel JWT cookie. The super admin is the panel phone. A helper is HELPER_USER on a separate panel_helper row.
+ * tr: Admin panel JWT cookie. Giriş e-posta + şifredir. Süper admin PANEL_ADMIN, yardımcı HELPER_USER.
+ * en: Admin-panel JWT cookie. Login is email + password. Super admin is PANEL_ADMIN; helper is HELPER_USER.
  */
 @Component
 @RequiredArgsConstructor
 public class AdminAccessService {
 
-    private final PanelHelperRepository panelHelperRepository;
+    private final PanelAccountRepository panelAccountRepository;
     private final AdminSectionGrantRepository adminSectionGrantRepository;
 
     public static final String COOKIE = "ADMIN_ACCESS";
-
-    @Value("${carland.admin.panel-phone}")
-    private String panelPhone;
 
     @Value("${access.token.secret-key}")
     private String accessTokenSecretKey;
@@ -47,10 +45,6 @@ public class AdminAccessService {
 
     @Value("${carland.issuer.key:carland}")
     private String issuerKey;
-
-    public String getPanelPhone() {
-        return panelPhone;
-    }
 
     public void writeCookie(HttpServletResponse response, String accessToken) {
         Cookie cookie = new Cookie(COOKIE, accessToken);
@@ -83,11 +77,7 @@ public class AdminAccessService {
         if (claims == null) {
             return Status.INVALID;
         }
-        String phone = claims.getSubject();
-        if (panelPhone.equals(phone)) {
-            return Status.OK;
-        }
-        if (helperAllowed(phone, claims)) {
+        if (accountAllowed(claims)) {
             return Status.OK;
         }
         return Status.FORBIDDEN;
@@ -95,7 +85,7 @@ public class AdminAccessService {
 
     public boolean isOwner(HttpServletRequest request) {
         Claims claims = parse(readToken(request));
-        return claims != null && panelPhone.equals(claims.getSubject());
+        return claims != null && inspect(request) == Status.OK && isAdminRole(claims);
     }
 
     public boolean isHelper(HttpServletRequest request) {
@@ -106,12 +96,13 @@ public class AdminAccessService {
         return inspect(request) == Status.OK;
     }
 
-    public String issueHelperToken(PanelHelper helper) {
+    public String issueToken(PanelAccount account) {
+        String name = account.getName() == null ? "" : account.getName();
         return Jwts.builder()
-                .subject(helper.getPhoneNumber())
-                .claim("userId", helper.getId())
-                .claim("role", PanelHelpers.ROLE)
-                .claim("name", helper.getName())
+                .subject(account.getEmail())
+                .claim("userId", account.getId())
+                .claim("role", account.getRole())
+                .claim("name", name)
                 .claim("surname", "")
                 .claim("mustChangePassword", false)
                 .issuedAt(new Date())
@@ -137,7 +128,7 @@ public class AdminAccessService {
 
     public String actor(HttpServletRequest request) {
         Claims claims = parse(readToken(request));
-        if (claims == null) {
+        if (claims == null || claims.getSubject() == null || claims.getSubject().isBlank()) {
             return "unknown";
         }
         return claims.getSubject();
@@ -145,9 +136,9 @@ public class AdminAccessService {
 
     /**
      * tr: Panel JWT rolü. feature_flag_audit check sadece USER|BOSS|PARTNER_ADMIN|BRANCH_ADMIN kabul eder;
-     *     HEAD_ADMIN veya bilinmeyen → USER (panel audit'lerinde de aynı).
+     *     HEAD_ADMIN, PANEL_ADMIN veya bilinmeyen → USER (panel audit'lerinde de aynı).
      * en: Panel JWT role. feature_flag_audit check allows only USER|BOSS|PARTNER_ADMIN|BRANCH_ADMIN;
-     *     HEAD_ADMIN or unknown → USER (same as other panel audits).
+     *     HEAD_ADMIN, PANEL_ADMIN or unknown → USER (same as other panel audits).
      */
     public UserRoles auditRole(HttpServletRequest request) {
         Claims claims = parse(readToken(request));
@@ -158,7 +149,7 @@ public class AdminAccessService {
         if (raw == null) {
             return UserRoles.USER;
         }
-        String value = String.valueOf(raw).trim().toUpperCase();
+        String value = String.valueOf(raw).trim().toUpperCase(Locale.ROOT);
         try {
             UserRoles role = UserRoles.valueOf(value);
             if (role == UserRoles.HEAD_ADMIN) {
@@ -192,16 +183,26 @@ public class AdminAccessService {
         return null;
     }
 
-    private boolean helperAllowed(String phone, Claims claims) {
+    private boolean accountAllowed(Claims claims) {
+        String email = claims.getSubject();
         Object raw = claims.get("role");
-        if (phone == null || phone.isBlank() || raw == null
-                || !PanelHelpers.ROLE.equalsIgnoreCase(String.valueOf(raw).trim())) {
+        if (email == null || email.isBlank() || raw == null) {
             return false;
         }
-        return panelHelperRepository.findByPhoneNumber(phone)
-                .filter(row -> PanelHelpers.STATUS_ACTIVE.equalsIgnoreCase(row.getStatus()))
-                .filter(row -> PanelHelpers.ROLE.equalsIgnoreCase(row.getRole()))
+        String role = String.valueOf(raw).trim();
+        if (!PanelAccounts.ROLE_ADMIN.equalsIgnoreCase(role)
+                && !PanelAccounts.ROLE_HELPER.equalsIgnoreCase(role)) {
+            return false;
+        }
+        return panelAccountRepository.findByEmailIgnoreCase(email.trim().toLowerCase(Locale.ROOT))
+                .filter(row -> PanelAccounts.STATUS_ACTIVE.equalsIgnoreCase(row.getStatus()))
+                .filter(row -> role.equalsIgnoreCase(row.getRole()))
                 .isPresent();
+    }
+
+    private static boolean isAdminRole(Claims claims) {
+        Object raw = claims.get("role");
+        return raw != null && PanelAccounts.ROLE_ADMIN.equalsIgnoreCase(String.valueOf(raw).trim());
     }
 
     private SecretKey signKey() {

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Şifrəni unutdum — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=mail1">
+</head>
+<body class="login-page">
+<div class="login-card">
+  <div class="logo" aria-hidden="true">
+    <img src="/admin/carcat-logo.png" alt="">
+  </div>
+  <h2>Şifrəni unutdum</h2>
+  <p class="subtitle">Hesab e-poçtunu yazın. Kod mailə gələcək.</p>
+  <form method="post" action="/admin/forgot">
+    <div class="field">
+      <label for="email">E-poçt</label>
+      <input id="email" name="email" type="email" placeholder="ad@example.com" autocomplete="username" required />
+    </div>
+    <button type="submit">Kod göndər</button>
+  </form>
+  <a class="forgot-link" href="/admin/">Girişə qayıt</a>
+</div>
+</body>
+</html>

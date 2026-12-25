@@ -19,7 +19,7 @@ public final class AdminSectionGate {
         if (!panelUser || owner) {
             return true;
         }
-        if ("/admin/closed".equals(path)) {
+        if ("/admin/closed".equals(path) || "/admin/password".equals(path)) {
             return true;
         }
         AdminSection section = AdminSection.match(path);
@@ -33,7 +33,8 @@ public final class AdminSectionGate {
         if (path == null) {
             return true;
         }
-        if ("/admin".equals(path) || "/admin/login".equals(path) || "/admin/logout".equals(path)) {
+        if ("/admin".equals(path) || "/admin/login".equals(path) || "/admin/logout".equals(path)
+                || "/admin/forgot".equals(path) || path.startsWith("/admin/forgot/")) {
             return true;
         }
         int slash = path.lastIndexOf('/');

@@ -48,6 +48,7 @@
       <a class="nav-link" th:classappend="${active == 'banners'} ? 'active' : ''" href="/admin/banners">banner</a>
       <a class="nav-link" th:classappend="${active == 'promos'} ? 'active' : ''" href="/admin/promos">promo code</a>
       <a class="nav-link" th:classappend="${active == 'color-sort'} ? 'active' : ''" href="/admin/color-sort">color sort</a>
+      <a class="nav-link" th:classappend="${active == 'password'} ? 'active' : ''" href="/admin/password">Şifrə</a>
     </div>
     <div class="nav-links" th:if="${adminNavBound != null}">
       <a class="nav-link"
@@ -56,6 +57,7 @@
          th:text="${item.label}"
          th:classappend="${active == item.key} ? 'active' : ''">Section</a>
       <a class="nav-link" th:if="${adminOwner}" th:classappend="${active == 'permissions'} ? 'active' : ''" href="/admin/permissions">Permissions</a>
+      <a class="nav-link" th:classappend="${active == 'password'} ? 'active' : ''" href="/admin/password">Şifrə</a>
     </div>
   </nav>
   <script>

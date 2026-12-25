@@ -1,5 +1,6 @@
 package com.carland.carland_service.controller;
 
+import com.carland.carland_service.dto.request.AdminPushAudienceRequest;
 import com.carland.carland_service.dto.request.AdminPushSendRequest;
 import com.carland.carland_service.exceptions.InvalidStatusException;
 import com.carland.carland_service.exceptions.MissingFieldException;
@@ -8,12 +9,17 @@ import com.carland.carland_service.service.AdminPushCampaignService;
 import com.carland.carland_service.service.PushPayloadTemplateService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 /**
@@ -36,6 +42,47 @@ public class AdminPushRestController {
             return denied;
         }
         return ResponseEntity.ok(adminPushCampaignService.filters());
+    }
+
+    @PostMapping("/admin/push-notifications/excel/export")
+    public void exportExcel(
+            @RequestBody(required = false) AdminPushAudienceRequest body,
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) throws IOException {
+        ResponseEntity<?> denied = guard(request);
+        if (denied != null) {
+            response.setStatus(denied.getStatusCode().value());
+            return;
+        }
+        try {
+            byte[] bytes = adminPushCampaignService.exportExcel(body == null ? new AdminPushAudienceRequest() : body);
+            String fileName = "push-audience-" + LocalDateTime.now()
+                    .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".xlsx";
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+            response.getOutputStream().write(bytes);
+        } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.getWriter().write("{\"error\":\"" + ex.getMessage().replace("\"", "'") + "\"}");
+        }
+    }
+
+    @PostMapping(value = "/admin/push-notifications/excel", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> parseExcel(
+            @RequestParam("file") MultipartFile file,
+            HttpServletRequest request
+    ) {
+        ResponseEntity<?> denied = guard(request);
+        if (denied != null) {
+            return denied;
+        }
+        try {
+            return ResponseEntity.ok(adminPushCampaignService.parseExcel(file));
+        } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
 
     @PostMapping(value = "/admin/push-notifications/preview", produces = MediaType.APPLICATION_JSON_VALUE)

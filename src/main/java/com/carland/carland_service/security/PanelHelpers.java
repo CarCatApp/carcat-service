@@ -6,9 +6,8 @@ package com.carland.carland_service.security;
  */
 public final class PanelHelpers {
 
-    public static final String PHONE = "+994702151506";
-    public static final String ROLE = "HELPER_USER";
-    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String ROLE = PanelAccounts.ROLE_HELPER;
+    public static final String STATUS_ACTIVE = PanelAccounts.STATUS_ACTIVE;
 
     private PanelHelpers() {
     }

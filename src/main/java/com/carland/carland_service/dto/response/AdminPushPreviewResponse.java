@@ -21,5 +21,8 @@ public class AdminPushPreviewResponse {
     int emptyNameCount;
     int missingPhoneCount;
     int noTokenCount;
+    int invalidPhoneCount;
+    int duplicatePhoneCount;
+    List<String> excelColumns;
     List<AdminPushPreviewSample> samples;
 }

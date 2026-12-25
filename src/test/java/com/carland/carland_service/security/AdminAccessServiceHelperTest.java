@@ -1,8 +1,8 @@
 package com.carland.carland_service.security;
 
-import com.carland.carland_service.entity.PanelHelper;
+import com.carland.carland_service.entity.PanelAccount;
 import com.carland.carland_service.repository.AdminSectionGrantRepository;
-import com.carland.carland_service.repository.PanelHelperRepository;
+import com.carland.carland_service.repository.PanelAccountRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
@@ -31,7 +31,7 @@ class AdminAccessServiceHelperTest {
     private static final String SECRET = "0123456789abcdef0123456789abcdef";
 
     @Mock
-    private PanelHelperRepository helpers;
+    private PanelAccountRepository accounts;
 
     @Mock
     private AdminSectionGrantRepository grants;
@@ -40,8 +40,7 @@ class AdminAccessServiceHelperTest {
 
     @BeforeEach
     void setUp() {
-        service = new AdminAccessService(helpers, grants);
-        ReflectionTestUtils.setField(service, "panelPhone", "+994500000000");
+        service = new AdminAccessService(accounts, grants);
         ReflectionTestUtils.setField(service, "accessTokenSecretKey", SECRET);
         ReflectionTestUtils.setField(service, "panelTokenSeconds", 3600);
         ReflectionTestUtils.setField(service, "issuerKey", "carland");
@@ -49,29 +48,45 @@ class AdminAccessServiceHelperTest {
 
     @Test
     void ownerStaysOwnerAndHelperNeedsAnActiveRow() {
-        String owner = token("+994500000000", "USER");
-        MockHttpServletRequest ownerRequest = request(owner);
+        PanelAccount owner = PanelAccount.builder()
+                .id(1L)
+                .email("owner@example.com")
+                .role(PanelAccounts.ROLE_ADMIN)
+                .status(PanelAccounts.STATUS_ACTIVE)
+                .name("Owner")
+                .build();
+        when(accounts.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(owner));
+        String ownerToken = service.issueToken(owner);
+        MockHttpServletRequest ownerRequest = request(ownerToken);
         assertEquals(AdminAccessService.Status.OK, service.inspect(ownerRequest));
         assertTrue(service.isOwner(ownerRequest));
         assertFalse(service.isHelper(ownerRequest));
+        assertEquals("owner@example.com", service.actor(ownerRequest));
 
-        PanelHelper helper = PanelHelper.builder()
+        PanelAccount helper = PanelAccount.builder()
                 .id(8L)
-                .phoneNumber(PanelHelpers.PHONE)
+                .email("helper@example.com")
                 .name("Helper")
-                .role(PanelHelpers.ROLE)
-                .status(PanelHelpers.STATUS_ACTIVE)
+                .role(PanelAccounts.ROLE_HELPER)
+                .status(PanelAccounts.STATUS_ACTIVE)
                 .build();
-        when(helpers.findByPhoneNumber(PanelHelpers.PHONE)).thenReturn(Optional.of(helper));
-        String helperToken = service.issueHelperToken(helper);
+        when(accounts.findByEmailIgnoreCase("helper@example.com")).thenReturn(Optional.of(helper));
+        String helperToken = service.issueToken(helper);
         MockHttpServletRequest helperRequest = request(helperToken);
         assertEquals(AdminAccessService.Status.OK, service.inspect(helperRequest));
         assertTrue(service.isHelper(helperRequest));
         assertFalse(service.isOwner(helperRequest));
+        assertEquals("helper@example.com", service.actor(helperRequest));
         assertEquals(com.carland.carland_service.enums.UserRoles.USER, service.auditRole(helperRequest));
 
         helper.setStatus("BLOCKED");
         assertEquals(AdminAccessService.Status.FORBIDDEN, service.inspect(request(helperToken)));
+    }
+
+    @Test
+    void oldPhoneTokenIsRejected() {
+        String phone = token("+994500000000", "USER");
+        assertEquals(AdminAccessService.Status.FORBIDDEN, service.inspect(request(phone)));
     }
 
     private static MockHttpServletRequest request(String token) {
@@ -80,10 +95,10 @@ class AdminAccessServiceHelperTest {
         return request;
     }
 
-    private static String token(String phone, String role) {
+    private static String token(String subject, String role) {
         SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         return Jwts.builder()
-                .subject(phone)
+                .subject(subject)
                 .claim("role", role)
                 .issuedAt(new Date())
                 .expiration(Date.from(Instant.now().plusSeconds(3600)))

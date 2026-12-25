@@ -24,7 +24,7 @@ class AdminSectionGateTest {
         assertEquals(AdminSection.OPS_CHAT, AdminSection.match("/admin/ops/chat"));
         assertEquals(AdminSection.OPS_ARRIVALS, AdminSection.match("/admin/ops/arrivals"));
         assertEquals(AdminSection.OPS_SLOTS, AdminSection.match("/admin/ops/slots/data"));
-        assertEquals(AdminSection.PERMISSIONS, AdminSection.match("/admin/permissions/pin"));
+        assertEquals(AdminSection.PERMISSIONS, AdminSection.match("/admin/permissions"));
         assertEquals(AdminSection.APP_ICONS, AdminSection.match("/admin/app-icons"));
         assertNull(AdminSection.match("/admin/unknown"));
     }
@@ -39,6 +39,9 @@ class AdminSectionGateTest {
         assertFalse(AdminSectionGate.allowed(true, false, "/admin/unknown", open));
         assertTrue(AdminSectionGate.allowed(true, false, "/admin/closed", open));
         assertTrue(AdminSectionGate.allowed(true, false, "/admin/login", open));
+        assertTrue(AdminSectionGate.allowed(true, false, "/admin/forgot", open));
+        assertTrue(AdminSectionGate.allowed(true, false, "/admin/forgot/verify", open));
+        assertTrue(AdminSectionGate.allowed(true, false, "/admin/password", open));
         assertTrue(AdminSectionGate.allowed(true, false, "/admin/admin.css", Set.of()));
         assertTrue(AdminSectionGate.allowed(true, true, "/admin/users", Set.of()));
         assertTrue(AdminSectionGate.allowed(false, false, "/admin/users", Set.of()));

@@ -2,6 +2,8 @@ package com.carland.carland_service.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,6 +33,21 @@ class PushCopyFillTest {
     @Test
     void detectsPlaceholders() {
         assertTrue(PushCopyFill.needsFill("Salam {ad}"));
+        assertTrue(PushCopyFill.needsFill("Salam {endirim}"));
         assertFalse(PushCopyFill.needsFill("Salam"));
+    }
+
+    @Test
+    void fillsAnyExcelColumn() {
+        Map<String, String> row = Map.of(
+                "ad", "Aslan Ehmedov",
+                "marka", "Kia",
+                "model", "Sorento",
+                "endirim", "5%"
+        );
+        assertEquals(
+                "Hörmətli Aslan Ehmedov, Kia Sorento üçün 5% endirim mövcuddur",
+                PushCopyFill.fill("Hörmətli {ad}, {marka} {model} üçün {endirim} endirim mövcuddur", row)
+        );
     }
 }

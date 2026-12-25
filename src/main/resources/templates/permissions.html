@@ -69,21 +69,13 @@
     <p class="muted">Kapalı başlık yardımcı hesapta menüden gider. Doğrudan link ve API de kapalı kalır. Süper admin hepsini görür.</p>
   </div>
 
-  <div class="perm-pin" th:if="${freshPin != null}">
-    <p>Bu PIN bir kez görünür. Kaçarsa alttan yenile.</p>
-    <strong th:text="${freshPin}">0000</strong>
-  </div>
-
   <section class="perm-note">
     <div class="perm-meta">
-      <div><span>Telefon</span><b th:text="${helperPhone}">+994702151506</b></div>
+      <div><span>E-poçt</span><b th:text="${helperEmail}">helper@example.com</b></div>
       <div><span>Rol</span><b th:text="${helperRole}">HELPER_USER</b></div>
       <div><span>Durum</span><b th:text="${helperStatus}">ACTIVE</b></div>
     </div>
-    <p style="margin-top:10px">Bu panel hesabı müşteri kaydından ayrıdır. Aynı telefon uygulamada müşteri olarak durur.</p>
-    <form method="post" action="/admin/permissions/pin" style="margin-top:12px">
-      <button class="btn btn-ghost" type="submit">PIN yenile</button>
-    </form>
+    <p style="margin-top:10px">Bu panel hesabı müşteri kaydından ayrıdır. Giriş e-poçt ve şifre iledir. Şifre unutulursa girişteki Şifrəni unutdum kullanılır.</p>
   </section>
 
   <form method="post" action="/admin/permissions">

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Kod — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=mail1">
+</head>
+<body class="login-page">
+<div class="login-card">
+  <div class="logo" aria-hidden="true">
+    <img src="/admin/carcat-logo.png" alt="">
+  </div>
+  <h2>Kodu daxil edin</h2>
+  <p class="subtitle">Mailə gələn 6 rəqəmli kodu yazın.</p>
+  <div class="error-box" th:if="${error}">Kod yanlışdır və ya vaxtı bitib</div>
+  <form method="post" action="/admin/forgot/verify">
+    <div class="field">
+      <label for="code">Kod</label>
+      <input id="code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required />
+    </div>
+    <button type="submit">Təsdiqlə</button>
+  </form>
+  <a class="forgot-link" href="/admin/forgot">Yenidən göndər</a>
+</div>
+</body>
+</html>

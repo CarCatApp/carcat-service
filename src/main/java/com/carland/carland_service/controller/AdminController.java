@@ -1,6 +1,5 @@
 package com.carland.carland_service.controller;
 
-import com.carland.carland_service.dto.response.AdminAuthLoginResponse;
 import com.carland.carland_service.dto.response.AdminSimaAttemptRow;
 import com.carland.carland_service.dto.response.AdminSimaPanel;
 import com.carland.carland_service.dto.response.AuthUser;
@@ -14,7 +13,6 @@ import com.carland.carland_service.entity.Partner;
 import com.carland.carland_service.entity.Visit;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
-import com.carland.carland_service.feign.AuthNewUsersFeign;
 import com.carland.carland_service.feign.AuthUsersFeign;
 import com.carland.carland_service.idda.IddaPlateCheck;
 import com.carland.carland_service.idda.IddaPlateCheckRepository;
@@ -36,7 +34,6 @@ import com.carland.carland_service.util.PlateNumbers;
 import com.carland.carland_service.repository.SimaKycRecordRepository;
 import com.carland.carland_service.repository.VisitRepository;
 import com.carland.carland_service.security.AdminAccessService;
-import com.carland.carland_service.service.PanelHelperService;
 import com.carland.carland_service.service.clientevent.ClientEventAdminService;
 import com.carland.carland_service.test_sima_idda.SimaAttemptLabels;
 import com.carland.carland_service.test_sima_idda.service.SimaAttemptLimitService;
@@ -106,8 +103,6 @@ public class AdminController {
 
     private final AuthUsersFeign authUsersFeign;
 
-    private final AuthNewUsersFeign authNewUsersFeign;
-
     private final AdminAccessService adminAccessService;
 
     private final PhotoService photoService;
@@ -126,77 +121,12 @@ public class AdminController {
 
     private final ClientEventAdminService clientEventAdminService;
 
-    private final PanelHelperService panelHelperService;
-
     private static final String ADMIN_URL = "https://digital-innovation.agency";
 
     private static final int PAGE_SIZE = 10;
 
     private static final DateTimeFormatter EXCEL_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
-
-    /**
-     * tr: Admin giriş sayfasını döner; "error" parametresi varsa modele hata bayrağı ekleyip login şablonunu render eder.
-     * en: Returns the admin login page; if the "error" query parameter is present, adds an error flag to the model and renders the login template.
-     */
-    @GetMapping({"/admin", "/admin/"})
-    public String loginPage(
-            @RequestParam(required = false) String error,
-            HttpServletRequest request,
-            Model model
-    ) {
-        if (adminAccessService.isOwner(request)) {
-            return "redirect:" + ADMIN_URL + "/admin/cars";
-        }
-        if (adminAccessService.isHelper(request)) {
-            return "redirect:" + ADMIN_URL + panelHelperService.landingPath();
-        }
-        if (error != null) {
-            model.addAttribute("error", true);
-        }
-        return "login";
-    }
-
-
-    /**
-     * tr: Süper admin auth users login. Yardımcı telefonu ayrı panel_helper PIN'i ile girer; müşteri PIN'i denenmez.
-     * en: Super admin uses auth users login. A helper phone enters with the separate panel_helper PIN; the customer PIN is not tried.
-     */
-    @PostMapping("/admin/login")
-    public String login(
-            @RequestParam String phoneNumber,
-            @RequestParam String pin,
-            HttpServletResponse response
-    ) {
-        if (panelHelperService.isHelperPhone(phoneNumber)) {
-            String helperToken = panelHelperService.loginToken(phoneNumber, pin);
-            if (helperToken == null) {
-                return "redirect:" + ADMIN_URL + "/admin/?error=not_found";
-            }
-            adminAccessService.writeCookie(response, helperToken);
-            return "redirect:" + ADMIN_URL + panelHelperService.landingPath();
-        }
-        try {
-            Map<String, String> body = new LinkedHashMap<>();
-            body.put("phoneNumber", phoneNumber);
-            body.put("pinCode", pin);
-            body.put("deviceId", "admin-panel");
-            body.put("platform", "ADMIN_PANEL");
-            AdminAuthLoginResponse auth = authNewUsersFeign.login(body, "az");
-            if (auth == null
-                    || auth.getAccessToken() == null
-                    || auth.getAccessToken().isBlank()
-                    || !adminAccessService.getPanelPhone().equals(auth.getPhoneNumber())) {
-                return "redirect:" + ADMIN_URL + "/admin/?error=not_found";
-            }
-            adminAccessService.writeCookie(response, auth.getAccessToken());
-            return "redirect:" + ADMIN_URL + "/admin/cars";
-        } catch (Exception ex) {
-            log.warn("Admin panel login rejected: {}", ex.getMessage());
-            return "redirect:" + ADMIN_URL + "/admin/?error=not_found";
-        }
-    }
 
 
     // ==================== CARS ====================

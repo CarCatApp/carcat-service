@@ -4,9 +4,14 @@ import com.carland.carland_service.digitalhistory.DigitalHistoryLang;
 import com.carland.carland_service.dto.request.AdminPushAudienceRequest;
 import com.carland.carland_service.dto.request.AdminPushSendRequest;
 import com.carland.carland_service.dto.response.AdminPushCampaignView;
+import com.carland.carland_service.dto.response.AdminPushExcelParseResponse;
 import com.carland.carland_service.dto.response.AdminPushFiltersResponse;
 import com.carland.carland_service.dto.response.AdminPushPreviewResponse;
 import com.carland.carland_service.dto.response.AdminPushPreviewSample;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.web.multipart.MultipartFile;
 import com.carland.carland_service.entity.Car;
 import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.entity.DeviceToken;
@@ -31,10 +36,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -68,6 +75,7 @@ public class AdminPushCampaignService {
     private final PushCampaignRepository pushCampaignRepository;
     private final PushCampaignWorker pushCampaignWorker;
     private final PushPayloadTemplateService pushPayloadTemplateService;
+    private final ObjectMapper objectMapper;
 
     public AdminPushCampaignService(
             DeviceTokenRepository deviceTokenRepository,
@@ -77,7 +85,8 @@ public class AdminPushCampaignService {
             PushCampaignRepository pushCampaignRepository,
             @Lazy PushCampaignWorker pushCampaignWorker,
             PushPayloadTemplateService pushPayloadTemplateService,
-            PushNotificationService pushNotificationService
+            PushNotificationService pushNotificationService,
+            ObjectMapper objectMapper
     ) {
         this.deviceTokenRepository = deviceTokenRepository;
         this.customerRepository = customerRepository;
@@ -87,6 +96,7 @@ public class AdminPushCampaignService {
         this.pushCampaignWorker = pushCampaignWorker;
         this.pushPayloadTemplateService = pushPayloadTemplateService;
         this.pushNotificationService = pushNotificationService;
+        this.objectMapper = objectMapper;
     }
 
     public AdminPushFiltersResponse filters() {
@@ -118,34 +128,75 @@ public class AdminPushCampaignService {
         String titleTpl = copy == null ? null : firstNonBlank(copy.getTitleAz(), copy.getTitle());
         String bodyTpl = copy == null ? null : firstNonBlank(copy.getBodyAz(), copy.getBody());
         for (AudienceRow row : rows) {
-            if (row.customer() == null || isBlank(row.customer().getName())) {
+            Map<String, String> columns = columnsOf(row);
+            if (isBlank(columns.get("ad"))) {
                 emptyNames++;
             }
-            if (samples.size() < PREVIEW_SAMPLES && !isBlank(titleTpl) && !isBlank(bodyTpl)) {
-                PushCopyFill.Values values = valuesOf(row);
+            if (samples.size() < PREVIEW_SAMPLES && !isBlank(titleTpl)
+                    && (!isBlank(bodyTpl) || !audience.excelRows().isEmpty())) {
                 samples.add(AdminPushPreviewSample.builder()
                         .userId(row.deviceToken().getUserId())
-                        .phone(row.customer() == null ? null : row.customer().getPhoneNumber())
-                        .name(row.customer() == null ? null : row.customer().getName())
-                        .brand(values.brand())
-                        .model(values.model())
-                        .title(PushCopyFill.fill(titleTpl, values))
-                        .body(PushCopyFill.fill(bodyTpl, values))
+                        .phone(columns.get("telefon"))
+                        .name(columns.get("ad"))
+                        .brand(columns.get("marka"))
+                        .model(columns.get("model"))
+                        .title(PushCopyFill.fill(titleTpl, columns))
+                        .body(bodyOf(bodyTpl, columns, !audience.excelRows().isEmpty()))
                         .build());
             }
         }
+        boolean excel = !audience.excelRows().isEmpty();
         return AdminPushPreviewResponse.builder()
                 .audienceCount(audience.count())
-                .gender(audience.phones().isEmpty() ? audience.gender() : null)
-                .brand(audience.phones().isEmpty() ? audience.brandRaw() : null)
-                .engineTypeId(audience.phones().isEmpty() ? audience.engineTypeId() : null)
-                .engineTypeName(audience.phones().isEmpty() ? audience.engineTypeName() : null)
+                .gender(!excel && audience.phones().isEmpty() ? audience.gender() : null)
+                .brand(!excel && audience.phones().isEmpty() ? audience.brandRaw() : null)
+                .engineTypeId(!excel && audience.phones().isEmpty() ? audience.engineTypeId() : null)
+                .engineTypeName(!excel && audience.phones().isEmpty() ? audience.engineTypeName() : null)
                 .phoneNumbers(audience.phones().isEmpty() ? null : audience.phones())
                 .emptyNameCount(emptyNames)
                 .missingPhoneCount(phones.missing())
                 .noTokenCount(phones.noToken())
+                .invalidPhoneCount(audience.invalidPhoneCount())
+                .duplicatePhoneCount(audience.duplicatePhoneCount())
+                .excelColumns(excel ? audience.excelColumns() : null)
                 .samples(samples)
                 .build();
+    }
+
+    public byte[] exportExcel(AdminPushAudienceRequest request) {
+        ResolvedAudience audience = resolveAudience(request == null ? new AdminPushAudienceRequest() : request);
+        List<AudienceRow> rows = loadAudience(audience);
+        List<PushExcelSheet.ExportRow> export = new ArrayList<>();
+        for (AudienceRow row : rows) {
+            Map<String, String> columns = columnsOf(row);
+            export.add(new PushExcelSheet.ExportRow(
+                    row.deviceToken() == null ? null : row.deviceToken().getUserId(),
+                    columns.get("telefon"),
+                    columns.get("ad"),
+                    columns.get("soyad"),
+                    columns.get("marka"),
+                    columns.get("model")
+            ));
+        }
+        return PushExcelSheet.write(export);
+    }
+
+    public AdminPushExcelParseResponse parseExcel(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvalidStatusException("Excel file is required");
+        }
+        try {
+            PushExcelSheet.Parsed parsed = PushExcelSheet.parse(file.getInputStream());
+            return AdminPushExcelParseResponse.builder()
+                    .columns(parsed.columns())
+                    .rows(parsed.rows())
+                    .rowCount(parsed.rows().size())
+                    .invalidPhoneCount(parsed.invalidPhoneCount())
+                    .duplicatePhoneCount(parsed.duplicatePhoneCount())
+                    .build();
+        } catch (IOException ex) {
+            throw new InvalidStatusException("Excel file could not be read");
+        }
     }
 
     public AdminPushCampaignView queue(AdminPushSendRequest request, String actor) {
@@ -169,6 +220,7 @@ public class AdminPushCampaignService {
                 .filterEngineTypeId(audience.phones().isEmpty() ? audience.engineTypeId() : null)
                 .filterEngineTypeName(audience.phones().isEmpty() ? audience.engineTypeName() : null)
                 .filterPhones(audience.phones().isEmpty() ? null : String.join("\n", audience.phones()))
+                .excelRows(audience.excelRows().isEmpty() ? null : writeExcel(audience.excelRows()))
                 .status(later ? PushCampaign.SCHEDULED : PushCampaign.QUEUED)
                 .audienceCount(audience.count())
                 .successCount(0)
@@ -200,10 +252,20 @@ public class AdminPushCampaignService {
         if (token == null || isBlank(token.getDeviceToken())) {
             throw new InvalidStatusException("No device token for this phone");
         }
-        AudienceRow row = rowOf(token, customer, carsByUser(List.of(customer.getUserId())), null, null);
-        PushCopyFill.Values values = valuesOf(row);
-        String title = PushCopyFill.fill(copy.titleAz(), values);
-        String body = PushCopyFill.fill(copy.bodyAz(), values);
+        AudienceRow row;
+        List<Map<String, String>> excelRows = excelRowsOf(request);
+        if (!excelRows.isEmpty()) {
+            Map<String, String> excel = excelRowFor(excelRows, phone);
+            if (excel == null) {
+                throw new ResourceNotFoundException("Test phone is not in the Excel rows");
+            }
+            row = excelRowOf(token, customer, excel);
+        } else {
+            row = rowOf(token, customer, carsByUser(List.of(customer.getUserId())), null, null);
+        }
+        Map<String, String> columns = columnsOf(row);
+        String title = PushCopyFill.fill(copy.titleAz(), columns);
+        String body = bodyOf(copy.bodyAz(), columns, !excelRows.isEmpty());
         validateLen("filled az title", title, TITLE_MAX);
         validateLen("filled az body", body, BODY_MAX);
         pushNotificationService.send(title, body, token.getDeviceToken());
@@ -236,6 +298,10 @@ public class AdminPushCampaignService {
     }
 
     List<AudienceRow> loadAudience(PushCampaign campaign) {
+        List<Map<String, String>> excelRows = readExcel(campaign.getExcelRows());
+        if (!excelRows.isEmpty()) {
+            return excelAudience(excelRows);
+        }
         List<DeviceToken> tokens;
         List<String> phones = parseStoredPhones(campaign.getFilterPhones());
         String brandRaw = campaign.getFilterBrand();
@@ -262,6 +328,9 @@ public class AdminPushCampaignService {
     }
 
     private List<AudienceRow> loadAudience(ResolvedAudience audience) {
+        if (!audience.excelRows().isEmpty()) {
+            return excelAudience(audience.excelRows());
+        }
         List<DeviceToken> tokens;
         if (!audience.phones().isEmpty()) {
             tokens = deviceTokenRepository.findAudienceByPhones(phoneLookupKeys(audience.phones()));
@@ -295,34 +364,53 @@ public class AdminPushCampaignService {
                               String brandRaw, Long engineTypeId) {
         String lang = customer == null ? "az" : DigitalHistoryLang.normalize(customer.getNotificationLanguage());
         Car car = pickCar(cars.get(token.getUserId()), brandRaw, engineTypeId);
-        return new AudienceRow(token, lang, customer, car);
+        return new AudienceRow(token, lang, customer, car, columnsFrom(customer, car));
     }
 
     static String filledTitle(PushCampaign campaign, AudienceRow row) {
-        return PushCopyFill.fill(titleFor(campaign, row.lang()), valuesOf(row));
+        return PushCopyFill.fill(titleFor(campaign, row.lang()), columnsOf(row));
     }
 
     static String filledBody(PushCampaign campaign, AudienceRow row) {
-        return PushCopyFill.fill(bodyFor(campaign, row.lang()), valuesOf(row));
+        return bodyOf(bodyFor(campaign, row.lang()), columnsOf(row), excelCampaign(campaign));
     }
 
     static boolean personalized(PushCampaign campaign) {
-        return PushCopyFill.needsFill(
+        if (PushCopyFill.needsFill(
                 campaign.getTitle(), campaign.getBody(),
                 campaign.getTitleEn(), campaign.getBodyEn(),
-                campaign.getTitleRu(), campaign.getBodyRu());
+                campaign.getTitleRu(), campaign.getBodyRu())) {
+            return true;
+        }
+        return excelCampaign(campaign) && isBlank(campaign.getBody());
     }
 
-    static PushCopyFill.Values valuesOf(AudienceRow row) {
-        Customer customer = row.customer();
-        Car car = row.car();
-        return new PushCopyFill.Values(
-                customer == null ? null : customer.getName(),
-                customer == null ? null : customer.getSurname(),
-                car == null ? null : car.getBrand(),
-                car == null ? null : car.getModel(),
-                customer == null ? null : customer.getPhoneNumber()
-        );
+    static boolean excelCampaign(PushCampaign campaign) {
+        return campaign != null && campaign.getExcelRows() != null && !campaign.getExcelRows().isBlank();
+    }
+
+    static String bodyOf(String template, Map<String, String> columns, boolean excel) {
+        if (excel && isBlank(template)) {
+            return PushExcelSheet.joinAfterPhone(columns);
+        }
+        return PushCopyFill.fill(template, columns);
+    }
+
+    static Map<String, String> columnsOf(AudienceRow row) {
+        if (row.columns() != null && !row.columns().isEmpty()) {
+            return row.columns();
+        }
+        return columnsFrom(row.customer(), row.car());
+    }
+
+    static Map<String, String> columnsFrom(Customer customer, Car car) {
+        Map<String, String> columns = new LinkedHashMap<>();
+        columns.put("ad", customer == null ? "" : nullToEmpty(customer.getName()));
+        columns.put("soyad", customer == null ? "" : nullToEmpty(customer.getSurname()));
+        columns.put("marka", car == null ? "" : nullToEmpty(car.getBrand()));
+        columns.put("model", car == null ? "" : nullToEmpty(car.getModel()));
+        columns.put("telefon", customer == null ? "" : nullToEmpty(customer.getPhoneNumber()));
+        return columns;
     }
 
     static String titleFor(PushCampaign campaign, String lang) {
@@ -345,10 +433,20 @@ public class AdminPushCampaignService {
     }
 
     private ResolvedAudience resolveAudience(AdminPushAudienceRequest request) {
+        List<Map<String, String>> excelRows = excelRowsOf(request);
+        if (!excelRows.isEmpty()) {
+            List<String> phones = excelRows.stream()
+                    .map(row -> row.get("telefon"))
+                    .filter(phone -> phone != null && !phone.isBlank())
+                    .toList();
+            int count = (int) deviceTokenRepository.countAudienceByPhones(phoneLookupKeys(phones));
+            return new ResolvedAudience(
+                    count, null, null, null, null, phones, excelRows, excelColumnsOf(excelRows), 0, 0);
+        }
         List<String> phones = normalizePhones(request == null ? null : request.getPhoneNumbers());
         if (!phones.isEmpty()) {
             int count = (int) deviceTokenRepository.countAudienceByPhones(phoneLookupKeys(phones));
-            return new ResolvedAudience(count, null, null, null, null, phones);
+            return new ResolvedAudience(count, null, null, null, null, phones, List.of(), List.of(), 0, 0);
         }
         String gender = request == null ? null : GenderNormalizer.filterOrNull(request.getGender());
         String brandRaw = request == null ? null : blankToNull(request.getBrand());
@@ -365,7 +463,7 @@ public class AdminPushCampaignService {
             }
         }
         int count = (int) deviceTokenRepository.countAudience(gender, brand, engineTypeId, engineTypeName);
-        return new ResolvedAudience(count, gender, brandRaw, engineTypeId, engineTypeName, List.of());
+        return new ResolvedAudience(count, gender, brandRaw, engineTypeId, engineTypeName, List.of(), List.of(), List.of(), 0, 0);
     }
 
     private LocalizedCopy resolveCopy(AdminPushSendRequest request) {
@@ -374,17 +472,20 @@ public class AdminPushCampaignService {
         }
         String titleAz = firstNonBlank(request.getTitleAz(), request.getTitle());
         String bodyAz = firstNonBlank(request.getBodyAz(), request.getBody());
-        if (isBlank(titleAz) || isBlank(bodyAz)) {
+        boolean excel = request.getExcelRows() != null && !request.getExcelRows().isEmpty();
+        if (isBlank(titleAz) || (isBlank(bodyAz) && !excel)) {
             throw new MissingFieldException("Title and body (az) are required");
         }
         titleAz = titleAz.trim();
-        bodyAz = bodyAz.trim();
+        bodyAz = isBlank(bodyAz) ? "" : bodyAz.trim();
         String titleEn = blankToNull(request.getTitleEn());
         String bodyEn = blankToNull(request.getBodyEn());
         String titleRu = blankToNull(request.getTitleRu());
         String bodyRu = blankToNull(request.getBodyRu());
         validateLen("az title", titleAz, TITLE_MAX);
-        validateLen("az body", bodyAz, BODY_MAX);
+        if (!bodyAz.isEmpty()) {
+            validateLen("az body", bodyAz, BODY_MAX);
+        }
         if (titleEn != null) {
             validateLen("en title", titleEn, TITLE_MAX);
         }
@@ -488,14 +589,16 @@ public class AdminPushCampaignService {
     }
 
     private void requireFilledFits(LocalizedCopy copy, List<AudienceRow> rows) {
-        if (!PushCopyFill.needsFill(copy.titleAz(), copy.bodyAz(), copy.titleEn(), copy.bodyEn(),
-                copy.titleRu(), copy.bodyRu())) {
+        boolean placeholders = PushCopyFill.needsFill(copy.titleAz(), copy.bodyAz(), copy.titleEn(), copy.bodyEn(),
+                copy.titleRu(), copy.bodyRu());
+        boolean concat = isBlank(copy.bodyAz());
+        if (!placeholders && !concat) {
             return;
         }
         for (AudienceRow row : rows) {
-            PushCopyFill.Values values = valuesOf(row);
-            validateLen("filled title", PushCopyFill.fill(titleForCopy(copy, row.lang()), values), TITLE_MAX);
-            validateLen("filled body", PushCopyFill.fill(bodyForCopy(copy, row.lang()), values), BODY_MAX);
+            Map<String, String> columns = columnsOf(row);
+            validateLen("filled title", PushCopyFill.fill(titleForCopy(copy, row.lang()), columns), TITLE_MAX);
+            validateLen("filled body", bodyOf(bodyForCopy(copy, row.lang()), columns, concat), BODY_MAX);
         }
     }
 
@@ -634,7 +737,13 @@ public class AdminPushCampaignService {
         return s == null || s.isBlank();
     }
 
-    record AudienceRow(DeviceToken deviceToken, String lang, Customer customer, Car car) {
+    record AudienceRow(
+            DeviceToken deviceToken,
+            String lang,
+            Customer customer,
+            Car car,
+            Map<String, String> columns
+    ) {
     }
 
     private record PhoneGap(int missing, int noToken) {
@@ -646,7 +755,11 @@ public class AdminPushCampaignService {
             String brandRaw,
             Long engineTypeId,
             String engineTypeName,
-            List<String> phones
+            List<String> phones,
+            List<Map<String, String>> excelRows,
+            List<String> excelColumns,
+            int invalidPhoneCount,
+            int duplicatePhoneCount
     ) {
     }
 
@@ -658,5 +771,76 @@ public class AdminPushCampaignService {
             String titleRu,
             String bodyRu
     ) {
+    }
+
+    private List<Map<String, String>> excelRowsOf(AdminPushAudienceRequest request) {
+        if (request == null || request.getExcelRows() == null || request.getExcelRows().isEmpty()) {
+            return List.of();
+        }
+        return PushExcelSheet.canonicalize(request.getExcelRows());
+    }
+
+    private List<AudienceRow> excelAudience(List<Map<String, String>> excelRows) {
+        List<AudienceRow> rows = new ArrayList<>();
+        for (Map<String, String> excel : excelRows) {
+            Customer customer = findCustomerByPhone(excel.get("telefon"));
+            if (customer == null) {
+                continue;
+            }
+            DeviceToken token = deviceTokenRepository.findByUserId(customer.getUserId());
+            if (token == null || isBlank(token.getDeviceToken())) {
+                continue;
+            }
+            rows.add(excelRowOf(token, customer, excel));
+        }
+        return rows;
+    }
+
+    private AudienceRow excelRowOf(DeviceToken token, Customer customer, Map<String, String> excel) {
+        String lang = customer == null ? "az" : DigitalHistoryLang.normalize(customer.getNotificationLanguage());
+        return new AudienceRow(token, lang, customer, null, excel);
+    }
+
+    private static Map<String, String> excelRowFor(List<Map<String, String>> excelRows, String phone) {
+        for (Map<String, String> row : excelRows) {
+            if (phone.equals(row.get("telefon"))) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static List<String> excelColumnsOf(List<Map<String, String>> rows) {
+        LinkedHashSet<String> columns = new LinkedHashSet<>();
+        for (Map<String, String> row : rows) {
+            columns.addAll(row.keySet());
+        }
+        return List.copyOf(columns);
+    }
+
+    private String writeExcel(List<Map<String, String>> rows) {
+        try {
+            return objectMapper.writeValueAsString(rows);
+        } catch (JsonProcessingException ex) {
+            throw new InvalidStatusException("Excel rows could not be stored");
+        }
+    }
+
+    private List<Map<String, String>> readExcel(String stored) {
+        if (stored == null || stored.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<LinkedHashMap<String, String>> storedRows = objectMapper.readValue(
+                    stored, new TypeReference<List<LinkedHashMap<String, String>>>() {
+                    });
+            return PushExcelSheet.canonicalize(new ArrayList<>(storedRows));
+        } catch (JsonProcessingException ex) {
+            throw new InvalidStatusException("Stored Excel rows could not be read");
+        }
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 }
