@@ -4,6 +4,7 @@ import com.carland.carland_service.entity.PanelAccount;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.security.PanelAccounts;
 import com.carland.carland_service.service.PanelAccountService;
+import com.carland.carland_service.service.PanelAuditService;
 import com.carland.carland_service.service.PanelHelperService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,6 +34,7 @@ public class AdminAuthController {
     private final AdminAccessService adminAccessService;
     private final PanelAccountService panelAccountService;
     private final PanelHelperService panelHelperService;
+    private final PanelAuditService panelAuditService;
 
     @GetMapping({"/admin", "/admin/"})
     public String loginPage(
@@ -62,8 +64,10 @@ public class AdminAuthController {
     ) {
         String token = panelAccountService.loginToken(email, password);
         if (token == null) {
+            panelAuditService.record(email, "Giriş alınmadı", PanelAuditService.AUTH, email, null, null);
             return "redirect:" + ADMIN_URL + "/admin/?error=not_found";
         }
+        panelAuditService.record(email, "Giriş", PanelAuditService.AUTH, email, null, null);
         adminAccessService.writeCookie(response, token);
         return "redirect:" + ADMIN_URL + afterLogin(email);
     }
@@ -81,6 +85,8 @@ public class AdminAuthController {
     public String forgotSend(@RequestParam String email, HttpServletRequest request) {
         String normalized = PanelAccountService.normalizeEmail(email);
         panelAccountService.requestReset(email);
+        panelAuditService.record(normalized == null ? email : normalized, "Şifrə sıfırlama istəndi",
+                PanelAuditService.AUTH, normalized, null, null);
         HttpSession session = request.getSession(true);
         session.setAttribute(RESET_EMAIL, normalized == null ? "" : normalized);
         session.removeAttribute(RESET_OK);
@@ -147,6 +153,7 @@ public class AdminAuthController {
         if (!panelAccountService.resetPassword(email, password)) {
             return "redirect:" + ADMIN_URL + "/admin/forgot/reset?error=1";
         }
+        panelAuditService.record(email, "Şifrə sıfırlandı", PanelAuditService.AUTH, email, null, null);
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.removeAttribute(RESET_EMAIL);
@@ -183,9 +190,11 @@ public class AdminAuthController {
         if (!adminAccessService.isPanelAdmin(request)) {
             return "redirect:" + ADMIN_URL + "/admin/";
         }
-        if (!panelAccountService.changePassword(adminAccessService.actor(request), currentPassword, newPassword)) {
+        String actor = adminAccessService.actor(request);
+        if (!panelAccountService.changePassword(actor, currentPassword, newPassword)) {
             return "redirect:" + ADMIN_URL + "/admin/password?error=1";
         }
+        panelAuditService.record(actor, "Şifrə dəyişdi", PanelAuditService.AUTH, actor, null, null);
         return "redirect:" + ADMIN_URL + "/admin/password?ok=1";
     }
 

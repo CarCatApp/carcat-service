@@ -44,6 +44,9 @@ class AdminAppIconControllerTest {
     FeatureFlagService featureFlagService;
 
     @MockitoBean
+    com.carland.carland_service.service.PanelAuditService panelAuditService;
+
+    @MockitoBean
     BusinessAccessClaims businessAccessClaims;
 
     @Test

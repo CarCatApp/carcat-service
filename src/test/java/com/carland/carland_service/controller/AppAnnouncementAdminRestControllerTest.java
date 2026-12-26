@@ -36,6 +36,9 @@ class AppAnnouncementAdminRestControllerTest {
     @MockitoBean
     private FeatureFlagService featureFlagService;
 
+    @MockitoBean
+    private com.carland.carland_service.service.PanelAuditService panelAuditService;
+
     @Test
     void listRequiresPanelToken() throws Exception {
         when(adminAccessService.inspect(any())).thenReturn(AdminAccessService.Status.MISSING);

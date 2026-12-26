@@ -2,6 +2,7 @@ package com.carland.carland_service.controller;
 
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.FeatureFlagService;
+import com.carland.carland_service.service.PanelAuditService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -34,6 +35,9 @@ class FeatureFlagAdminRestControllerTest {
 
     @MockitoBean
     AdminAccessService adminAccessService;
+
+    @MockitoBean
+    PanelAuditService panelAuditService;
 
     @Test
     void catalog_unauthorizedWithoutToken() throws Exception {
@@ -88,7 +92,7 @@ class FeatureFlagAdminRestControllerTest {
         when(featureFlagService.listAudit(eq(0), eq(25), eq("TEST_FLOW")))
                 .thenReturn(Map.of("content", List.of(), "page", 0, "size", 25, "totalElements", 0L, "totalPages", 0));
 
-        mockMvc.perform(get("/admin/audit").param("size", "25").param("flagName", "TEST_FLOW"))
+        mockMvc.perform(get("/admin/feature-flags/history").param("size", "25").param("flagName", "TEST_FLOW"))
                 .andExpect(status().isOk());
         verify(featureFlagService).listAudit(0, 25, "TEST_FLOW");
     }

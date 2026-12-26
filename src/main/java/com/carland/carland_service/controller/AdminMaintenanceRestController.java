@@ -3,6 +3,7 @@ package com.carland.carland_service.controller;
 import com.carland.carland_service.dto.request.MaintenanceUpdateRequest;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.MaintenanceModeService;
+import com.carland.carland_service.service.PanelAuditService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,6 +32,7 @@ public class AdminMaintenanceRestController {
 
     private final MaintenanceModeService maintenanceModeService;
     private final AdminAccessService adminAccessService;
+    private final PanelAuditService panelAuditService;
 
     @Operation(summary = "Current maintenance",
             description = "Accept: application/json. Panel phone Bearer or ADMIN_ACCESS cookie.")
@@ -58,10 +60,13 @@ public class AdminMaintenanceRestController {
             return denied;
         }
         try {
-            return ResponseEntity.ok(maintenanceModeService.update(
+            Object saved = maintenanceModeService.update(
                     body,
                     adminAccessService.actor(request),
-                    adminAccessService.auditRole(request)));
+                    adminAccessService.auditRole(request));
+            panelAuditService.record(adminAccessService.actor(request), "Bakım yeniləndi", "maintenance",
+                    "app", null, Boolean.TRUE.equals(body.getEnabled()) ? "açıq" : "bağlı");
+            return ResponseEntity.ok(saved);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }

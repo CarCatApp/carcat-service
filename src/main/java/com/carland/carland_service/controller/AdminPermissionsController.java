@@ -6,6 +6,7 @@ import com.carland.carland_service.security.AdminPanelGuardInterceptor;
 import com.carland.carland_service.security.AdminSection;
 import com.carland.carland_service.security.PanelHelpers;
 import com.carland.carland_service.service.PanelAccountService;
+import com.carland.carland_service.service.PanelAuditService;
 import com.carland.carland_service.service.PanelHelperService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,7 @@ public class AdminPermissionsController {
     private final AdminAccessService adminAccessService;
     private final PanelHelperService panelHelperService;
     private final PanelAccountService panelAccountService;
+    private final PanelAuditService panelAuditService;
 
     @GetMapping("/admin/permissions")
     public String page(HttpServletRequest request, Model model) {
@@ -49,7 +51,11 @@ public class AdminPermissionsController {
         if (!adminAccessService.isOwner(request)) {
             return "redirect:" + AdminPanelGuardInterceptor.ORIGIN + "/admin/?error=not_found";
         }
+        String before = String.join(", ", panelHelperService.openKeys());
         panelHelperService.saveOpen(open);
+        String after = String.join(", ", panelHelperService.openKeys());
+        panelAuditService.record(adminAccessService.actor(request), "Permissions yeniləndi",
+                PanelAuditService.PERMISSIONS, "helper", before, after);
         return "redirect:" + AdminPanelGuardInterceptor.ORIGIN + "/admin/permissions";
     }
 

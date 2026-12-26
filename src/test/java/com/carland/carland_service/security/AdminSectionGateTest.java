@@ -17,7 +17,8 @@ class AdminSectionGateTest {
         assertEquals(AdminSection.IDDA, AdminSection.match("/admin/idda/export"));
         assertEquals(AdminSection.USERS, AdminSection.match("/admin/users/12/client-events"));
         assertEquals(AdminSection.CLIENT_EVENTS, AdminSection.match("/admin/client-events/issues/4"));
-        assertEquals(AdminSection.FEATURE_FLAGS, AdminSection.match("/admin/audit"));
+        assertEquals(AdminSection.AUDIT, AdminSection.match("/admin/audit"));
+        assertEquals(AdminSection.FEATURE_FLAGS, AdminSection.match("/admin/feature-flags/history"));
         assertEquals(AdminSection.FEATURE_FLAGS, AdminSection.match("/admin/endpoints/3"));
         assertEquals(AdminSection.CARS, AdminSection.match("/admin/partners/9/photo"));
         assertEquals(AdminSection.OPS_BOOKINGS, AdminSection.match("/admin/ops/bookings/data"));

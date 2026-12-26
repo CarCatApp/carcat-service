@@ -8,6 +8,7 @@ import com.carland.carland_service.entity.FeatureFlag;
 import com.carland.carland_service.entity.FeatureFlagAudit;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.FeatureFlagService;
+import com.carland.carland_service.service.PanelAuditService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,6 +34,7 @@ public class FeatureFlagAdminRestController {
 
     private final FeatureFlagService featureFlagService;
     private final AdminAccessService adminAccessService;
+    private final PanelAuditService panelAuditService;
 
     @Operation(summary = "List flags", description = "Live flags (soft-deleted hidden). Accept: application/json required.")
     @GetMapping(value = "/admin/feature-flags", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -73,6 +75,8 @@ public class FeatureFlagAdminRestController {
         }
         try {
             FeatureFlag flag = featureFlagService.createFlag(body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Flag yaradıldı", "feature-flags",
+                    flag.getName(), null, flag.getDefaultState() == null ? null : flag.getDefaultState().name());
             return ResponseEntity.status(HttpStatus.CREATED).body(featureFlagService.flagDetail(flag.getId()));
         } catch (IllegalStateException ex) {
             return conflict(ex);
@@ -94,6 +98,8 @@ public class FeatureFlagAdminRestController {
         }
         try {
             featureFlagService.updateFlag(id, body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Flag yeniləndi", "feature-flags",
+                    String.valueOf(id), null, null);
             return ResponseEntity.ok(featureFlagService.flagDetail(id));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
@@ -112,6 +118,8 @@ public class FeatureFlagAdminRestController {
         }
         try {
             featureFlagService.deleteFlag(id, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Flag silindi", "feature-flags",
+                    String.valueOf(id), null, null);
             return ResponseEntity.noContent().build();
         } catch (IllegalStateException ex) {
             return conflict(ex);
@@ -133,6 +141,8 @@ public class FeatureFlagAdminRestController {
         }
         try {
             featureFlagService.attachEndpoints(id, body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Endpoint bağlandı", "feature-flags",
+                    String.valueOf(id), null, null);
             return ResponseEntity.ok(Map.of("ok", true));
         } catch (IllegalStateException ex) {
             return conflict(ex);
@@ -154,6 +164,8 @@ public class FeatureFlagAdminRestController {
         }
         try {
             featureFlagService.detachEndpoint(id, endpointId, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Endpoint ayrıldı", "feature-flags",
+                    id + "/" + endpointId, null, null);
             return ResponseEntity.noContent().build();
         } catch (IllegalStateException ex) {
             return conflict(ex);
@@ -210,7 +222,10 @@ public class FeatureFlagAdminRestController {
             return denied;
         }
         try {
-            return ResponseEntity.ok(featureFlagService.updateEndpoint(id, body, adminAccessService.actor(request)));
+            Object updated = featureFlagService.updateEndpoint(id, body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Endpoint yeniləndi", "feature-flags",
+                    String.valueOf(id), null, null);
+            return ResponseEntity.ok(updated);
         } catch (IllegalStateException ex) {
             return conflict(ex);
         } catch (IllegalArgumentException ex) {
@@ -230,6 +245,8 @@ public class FeatureFlagAdminRestController {
         }
         try {
             featureFlagService.deleteEndpoint(id, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Endpoint silindi", "feature-flags",
+                    String.valueOf(id), null, null);
             return ResponseEntity.noContent().build();
         } catch (IllegalStateException ex) {
             return conflict(ex);
@@ -278,7 +295,7 @@ public class FeatureFlagAdminRestController {
     }
 
     @Operation(summary = "Global change history (all flags)")
-    @GetMapping(value = "/admin/audit", produces = MediaType.APPLICATION_JSON_VALUE)
+    @GetMapping(value = "/admin/feature-flags/history", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> listAudit(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -318,6 +335,10 @@ public class FeatureFlagAdminRestController {
         body.setFlagId(id);
         try {
             FeatureFlagAudit audit = featureFlagService.updateState(body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Flag vəziyyəti", "feature-flags",
+                    audit.getFlagName(),
+                    audit.getOldState() == null ? null : audit.getOldState().name(),
+                    audit.getNewState() == null ? null : audit.getNewState().name());
             Map<String, Object> res = new LinkedHashMap<>();
             res.put("ok", true);
             res.put("actor", audit.getActor());

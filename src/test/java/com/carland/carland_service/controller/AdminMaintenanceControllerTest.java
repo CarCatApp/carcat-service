@@ -40,6 +40,9 @@ class AdminMaintenanceControllerTest {
     @MockitoBean
     FeatureFlagService featureFlagService;
 
+    @MockitoBean
+    com.carland.carland_service.service.PanelAuditService panelAuditService;
+
     @Test
     void guestIsSentToLogin() throws Exception {
         when(adminAccessService.isPanelAdmin(any())).thenReturn(false);

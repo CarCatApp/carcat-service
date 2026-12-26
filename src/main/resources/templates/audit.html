@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Audit — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=audit1">
+  <style>
+    .audit-table { min-width: 980px; }
+    .audit-table td, .audit-table th { color: #111; }
+    .audit-empty { color: #5f5f68; padding: 24px 8px; }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='audit')}"></nav>
+  </div>
+  <div class="topbar-actions">
+    <a class="btn btn-logout" href="/admin/logout">Logout</a>
+  </div>
+</header>
+
+<main class="container wide" id="main">
+  <div class="page-head">
+    <h1>Audit</h1>
+    <span class="total">Toplam <strong th:text="${rows.totalElements}">0</strong> sətir</span>
+  </div>
+
+  <form class="filter-bar" method="get" action="/admin/audit">
+    <div class="filter-field">
+      <label for="actor">Mail</label>
+      <input type="text" id="actor" name="actor" th:value="${filterActor}" placeholder="ad@example.com" autocomplete="off">
+    </div>
+    <div class="filter-field">
+      <label for="section">Başlıq</label>
+      <select id="section" name="section">
+        <option value="all" th:selected="${filterSection == 'all'}">hamısı</option>
+        <option th:each="item : ${sections}" th:value="${item.key}" th:text="${item.label}"
+                th:selected="${filterSection == item.key}">Push</option>
+      </select>
+    </div>
+    <div class="filter-field">
+      <label for="from">Başlanğıc</label>
+      <input type="date" id="from" name="from" th:value="${filterFrom}">
+    </div>
+    <div class="filter-field">
+      <label for="to">Son</label>
+      <input type="date" id="to" name="to" th:value="${filterTo}">
+    </div>
+    <button class="btn btn-primary" type="submit">Filter</button>
+  </form>
+
+  <div class="table-wrap">
+    <table class="data-table audit-table">
+      <thead>
+        <tr>
+          <th>Tarix</th>
+          <th>Mail</th>
+          <th>Əməliyyat</th>
+          <th>Başlıq</th>
+          <th>Hədəf</th>
+          <th>Köhnə → yeni</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="row : ${rows.content}">
+          <td th:text="${row.when}">25 Dekabr 2026 14:48</td>
+          <td th:text="${row.actor}">mail</td>
+          <td th:text="${row.action}">Giriş</td>
+          <td th:text="${row.section}">Giriş</td>
+          <td th:text="${row.target}">—</td>
+          <td th:text="${row.change}">—</td>
+        </tr>
+        <tr th:if="${rows.empty}">
+          <td class="audit-empty" colspan="6">Hələ audit yoxdur.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="pager" th:if="${totalPages > 1}">
+    <a class="page-arrow" th:classappend="${currentPage <= 1} ? 'disabled'"
+       th:href="@{/admin/audit(page=${currentPage - 1}, actor=${filterActor}, section=${filterSection}, from=${filterFrom}, to=${filterTo})}">&#8592; Previous</a>
+    <a th:each="p : ${#numbers.sequence(windowStart, windowEnd)}"
+       class="page-link"
+       th:classappend="${p == currentPage} ? 'active'"
+       th:href="@{/admin/audit(page=${p}, actor=${filterActor}, section=${filterSection}, from=${filterFrom}, to=${filterTo})}"
+       th:text="${p}">1</a>
+    <a class="page-arrow" th:classappend="${currentPage >= totalPages} ? 'disabled'"
+       th:href="@{/admin/audit(page=${currentPage + 1}, actor=${filterActor}, section=${filterSection}, from=${filterFrom}, to=${filterTo})}">Next &#8594;</a>
+  </nav>
+</main>
+</body>
+</html>

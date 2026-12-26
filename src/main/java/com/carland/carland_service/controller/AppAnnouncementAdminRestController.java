@@ -5,7 +5,9 @@ import com.carland.carland_service.dto.request.AppAnnouncementWriteRequest;
 import com.carland.carland_service.enums.AppAnnouncementPlatform;
 import com.carland.carland_service.enums.AppAnnouncementType;
 import com.carland.carland_service.security.AdminAccessService;
+import com.carland.carland_service.dto.response.AppAnnouncementAdminResponse;
 import com.carland.carland_service.service.AppAnnouncementService;
+import com.carland.carland_service.service.PanelAuditService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,6 +41,7 @@ public class AppAnnouncementAdminRestController {
 
     private final AppAnnouncementService appAnnouncementService;
     private final AdminAccessService adminAccessService;
+    private final PanelAuditService panelAuditService;
 
     @Operation(summary = "List announcements")
     @GetMapping(value = "/admin/app-announcements", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -107,8 +110,10 @@ public class AppAnnouncementAdminRestController {
             return denied;
         }
         try {
-            return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(appAnnouncementService.create(body, adminAccessService.actor(request)));
+            AppAnnouncementAdminResponse created = appAnnouncementService.create(body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Duyuru yaradıldı", "app-announcements",
+                    String.valueOf(created.getId()), null, created.isActive() ? "aktiv" : "qaralama");
+            return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (IllegalArgumentException ex) {
             return badRequest(ex);
         }
@@ -126,7 +131,10 @@ public class AppAnnouncementAdminRestController {
             return denied;
         }
         try {
-            return ResponseEntity.ok(appAnnouncementService.update(id, body, adminAccessService.actor(request)));
+            AppAnnouncementAdminResponse updated = appAnnouncementService.update(id, body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Duyuru yeniləndi", "app-announcements",
+                    String.valueOf(id), null, null);
+            return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException ex) {
             return badRequest(ex);
         }
@@ -147,7 +155,11 @@ public class AppAnnouncementAdminRestController {
             return ResponseEntity.badRequest().body(Map.of("error", "active is required"));
         }
         try {
-            return ResponseEntity.ok(appAnnouncementService.setActive(id, body.getActive(), adminAccessService.actor(request)));
+            AppAnnouncementAdminResponse updated = appAnnouncementService.setActive(id, body.getActive(), adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request),
+                    Boolean.TRUE.equals(body.getActive()) ? "Duyuru yayımlandı" : "Duyuru yayından alındı",
+                    "app-announcements", String.valueOf(id), null, updated.isActive() ? "aktiv" : "bağlı");
+            return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException ex) {
             return badRequest(ex);
         }
@@ -161,8 +173,10 @@ public class AppAnnouncementAdminRestController {
             return denied;
         }
         try {
-            return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(appAnnouncementService.copy(id, adminAccessService.actor(request)));
+            AppAnnouncementAdminResponse copied = appAnnouncementService.copy(id, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Duyuru kopyalandı", "app-announcements",
+                    id + " → " + copied.getId(), null, null);
+            return ResponseEntity.status(HttpStatus.CREATED).body(copied);
         } catch (IllegalArgumentException ex) {
             return badRequest(ex);
         }

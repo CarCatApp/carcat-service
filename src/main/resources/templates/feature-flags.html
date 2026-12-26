@@ -144,7 +144,7 @@
   }
 
   async function loadAudit() {
-    const data = await api("/admin/audit?page=" + auditPage + "&size=" + auditSize);
+    const data = await api("/admin/feature-flags/history?page=" + auditPage + "&size=" + auditSize);
     if (!data) return;
     renderAudit(data.content || []);
     renderPager("auditPager", data, (nextPage, nextSize) => {

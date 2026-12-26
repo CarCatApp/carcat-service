@@ -14,6 +14,11 @@ public final class AdminDateFormats {
             "İyl", "Avq", "Sen", "Okt", "Noy", "Dek"
     };
 
+    private static final String[] AZ_MONTHS_LONG = {
+            "Yanvar", "Fevral", "Mart", "Aprel", "May", "İyun",
+            "İyul", "Avqust", "Sentyabr", "Oktyabr", "Noyabr", "Dekabr"
+    };
+
     private AdminDateFormats() {
     }
 
@@ -29,6 +34,23 @@ public final class AdminDateFormats {
         return String.format(Locale.ROOT, "%d %s %d %02d:%02d",
                 baku.getDayOfMonth(),
                 AZ_MONTHS[baku.getMonthValue() - 1],
+                baku.getYear(),
+                baku.getHour(),
+                baku.getMinute());
+    }
+
+    /**
+     * tr: Audit satırı. Örn. {@code 25 Dekabr 2026 14:48}.
+     * en: Audit row. E.g. {@code 25 Dekabr 2026 14:48}.
+     */
+    public static String formatBakuLong(LocalDateTime createdAt) {
+        if (createdAt == null) {
+            return "";
+        }
+        LocalDateTime baku = createdAt.plusHours(4);
+        return String.format(Locale.ROOT, "%d %s %d %02d:%02d",
+                baku.getDayOfMonth(),
+                AZ_MONTHS_LONG[baku.getMonthValue() - 1],
                 baku.getYear(),
                 baku.getHour(),
                 baku.getMinute());

@@ -5,7 +5,9 @@ import com.carland.carland_service.dto.request.AdminPushSendRequest;
 import com.carland.carland_service.exceptions.InvalidStatusException;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.security.AdminAccessService;
+import com.carland.carland_service.dto.response.AdminPushCampaignView;
 import com.carland.carland_service.service.AdminPushCampaignService;
+import com.carland.carland_service.service.PanelAuditService;
 import com.carland.carland_service.service.PushPayloadTemplateService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +36,7 @@ public class AdminPushRestController {
     private final AdminPushCampaignService adminPushCampaignService;
     private final PushPayloadTemplateService pushPayloadTemplateService;
     private final AdminAccessService adminAccessService;
+    private final PanelAuditService panelAuditService;
 
     @GetMapping(value = "/admin/push-notifications/filters", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> filters(HttpServletRequest request) {
@@ -112,8 +115,10 @@ public class AdminPushRestController {
             return denied;
         }
         try {
-            return ResponseEntity.status(HttpStatus.ACCEPTED)
-                    .body(adminPushCampaignService.queue(body, adminAccessService.actor(request)));
+            AdminPushCampaignView queued = adminPushCampaignService.queue(body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Push göndərildi", "push",
+                    queued.getTitle(), null, queued.getStatus());
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(queued);
         } catch (IllegalArgumentException | InvalidStatusException | MissingFieldException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }

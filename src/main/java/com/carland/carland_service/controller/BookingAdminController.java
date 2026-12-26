@@ -7,6 +7,7 @@ import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.BookingOrgService;
 import com.carland.carland_service.service.BookingStaffAuditService;
+import com.carland.carland_service.service.PanelAuditService;
 import com.carland.carland_service.service.BranchWorkingHours;
 import com.carland.carland_service.service.PhotoService;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -38,6 +39,7 @@ public class BookingAdminController {
     private final BookingOrgService bookingOrgService;
     private final BookingStaffAuditService staffAuditService;
     private final PhotoService photoService;
+    private final PanelAuditService panelAuditService;
 
     @GetMapping(value = "/admin/booking-partners", produces = MediaType.TEXT_HTML_VALUE)
     public String list(HttpServletRequest request, Model model) {
@@ -298,6 +300,8 @@ public class BookingAdminController {
             StaffProvisionResponse created = bookingOrgService.addStaff(
                     id, branchId, role, phoneNumber, name, surname, email, notifyChannel,
                     adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Staff yaradıldı", "booking",
+                    email, null, role);
             redirect.addFlashAttribute("oneTimePassword", created.getOneTimePassword());
             redirect.addFlashAttribute("oneTimePhone", created.getPhoneNumber());
             redirect.addFlashAttribute("detailMessage",
@@ -322,6 +326,8 @@ public class BookingAdminController {
         }
         try {
             bookingOrgService.changeStaffRole(id, staffId, role, branchId, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Staff rolu dəyişdi", "booking",
+                    String.valueOf(staffId), null, role);
             redirect.addFlashAttribute("detailMessage", "Staff rolu yeniləndi");
         } catch (RuntimeException ex) {
             redirect.addFlashAttribute("detailError", ex.getMessage());

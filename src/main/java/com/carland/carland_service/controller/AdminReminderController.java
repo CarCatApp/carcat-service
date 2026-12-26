@@ -2,6 +2,7 @@ package com.carland.carland_service.controller;
 
 import com.carland.carland_service.entity.ReminderNoticeSettings;
 import com.carland.carland_service.security.AdminAccessService;
+import com.carland.carland_service.service.PanelAuditService;
 import com.carland.carland_service.service.ReminderNoticeService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,7 @@ public class AdminReminderController {
 
     private final AdminAccessService adminAccessService;
     private final ReminderNoticeService reminderNoticeService;
+    private final PanelAuditService panelAuditService;
 
     @GetMapping(value = "/admin/remind-notifications", produces = MediaType.TEXT_HTML_VALUE)
     public String page(HttpServletRequest request, Model model) {
@@ -53,6 +55,8 @@ public class AdminReminderController {
         try {
             body.setId(ReminderNoticeSettings.ROW_ID);
             reminderNoticeService.save(body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "Remind yeniləndi", "remind",
+                    "settings", null, null);
             return ResponseEntity.ok(Map.of("ok", true));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));

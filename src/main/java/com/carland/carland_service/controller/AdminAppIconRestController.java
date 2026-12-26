@@ -4,6 +4,7 @@ import com.carland.carland_service.dto.request.AppIconCampaignWriteRequest;
 import com.carland.carland_service.dto.response.AppIconCampaignAdminResponse;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.AppIconCampaignService;
+import com.carland.carland_service.service.PanelAuditService;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class AdminAppIconRestController {
 
     private final AppIconCampaignService appIconCampaignService;
     private final AdminAccessService adminAccessService;
+    private final PanelAuditService panelAuditService;
 
     @GetMapping(value = "/admin/app-icons", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> list(HttpServletRequest request) {
@@ -55,6 +57,8 @@ public class AdminAppIconRestController {
         try {
             AppIconCampaignAdminResponse saved = appIconCampaignService.create(
                     body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "İkon kampaniyası yaradıldı", "app-icons",
+                    saved.getIconKey(), null, saved.isEnabled() ? "açıq" : "bağlı");
             return ResponseEntity.ok(saved);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
@@ -72,8 +76,11 @@ public class AdminAppIconRestController {
             return denied;
         }
         try {
-            return ResponseEntity.ok(appIconCampaignService.update(
-                    id, body, adminAccessService.actor(request)));
+            AppIconCampaignAdminResponse saved = appIconCampaignService.update(
+                    id, body, adminAccessService.actor(request));
+            panelAuditService.record(adminAccessService.actor(request), "İkon kampaniyası yeniləndi", "app-icons",
+                    saved.getIconKey(), null, saved.isEnabled() ? "açıq" : "bağlı");
+            return ResponseEntity.ok(saved);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
