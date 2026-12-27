@@ -537,25 +537,22 @@ class StaffBookingServiceTest {
     }
 
     @Test
-    void completeRejectsBeforeTheBookingDayAndWritesNothing() {
+    void completeSucceedsBeforeTheBookingDay() {
         booking.setStatus("processing");
-        booking.getBranch().setCompletionMode("detailed");
         LocalDate day = LocalDate.now(StaffSlotWindows.ZONE).plusDays(1);
         booking.getRange().getCalendar().setDay(day);
         when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
         when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
         when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+        when(bookingItemRepository.findByBooking_IdOrderByIdAsc(1L)).thenReturn(List.of());
+        when(bookingFeedbackService.open(booking)).thenReturn(BookingFeedback.builder().id(69L).build());
 
-        ConflictException ex = assertThrows(ConflictException.class,
-                () -> service.complete(9L, false, 1L, new StaffCompleteRequest(), "Asia/Baku", "az"));
+        BookingView out = service.complete(9L, false, 1L, null, "Asia/Baku", "az");
 
-        assertEquals("Rezerv " + day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
-                + " tarixinə yazılıb. Həmin gün hələ gəlməyib, ona görə xidməti tamamlamaq olmaz.",
-                ex.getMessage());
-        assertEquals("processing", booking.getStatus());
-        assertNull(booking.getCompletedTime());
-        verify(bookingCompletionService, never()).write(any(), any(), any(), any());
-        verifyNoInteractions(bookingPushService);
+        assertEquals("completed", out.getStatus());
+        assertEquals("completed", booking.getStatus());
+        assertNotNull(booking.getCompletedTime());
+        verify(bookingPushService).completed(booking, 69L);
     }
 
     @Test

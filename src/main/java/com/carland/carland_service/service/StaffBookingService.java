@@ -495,10 +495,10 @@ public class StaffBookingService {
     }
 
     /**
-     * tr: İcra edilir booku completed edir. Rezerv günü gəlməyibsə rədd edir, tarixçə yazılmır.
+     * tr: İcra edilir booku completed edir. Növbə günü gözlənilmir; iş başladıqdan sonra tamamlama açıqdır.
      *     detailed şöbədə gövdə gəlibsə forma eyni tranzaksiyada rəqəmsal tarixçəyə (visits) yazılır.
      *     webhook şöbəsində gövdə nəzərə alınmır — xidmət sətirləri webhookdan gəlir.
-     * en: Marks a processing booking completed. Rejects it when the booking day has not arrived, and writes no history.
+     * en: Marks a processing booking completed. The booking day is not required once work has started.
      *     On a detailed branch a body is written to the digital history (visits) in the same transaction.
      *     On a webhook branch the body is ignored — lines arrive from the webhook.
      */
@@ -506,7 +506,6 @@ public class StaffBookingService {
     public BookingView complete(Long userId, boolean mustChangePassword, Long bookingId, StaffCompleteRequest request,
                                 String timezone, String acceptLanguage) {
         Booking booking = requireProcessing(userId, mustChangePassword, bookingId, acceptLanguage);
-        requireBookingDayArrived(booking, acceptLanguage, false);
         if (request != null) {
             String mode = BranchCompletion.shown(booking.getBranch().getCompletionMode());
             if (BranchCompletion.DETAILED.equals(mode)) {
@@ -702,7 +701,6 @@ public class StaffBookingService {
             if (!BookingStatus.PROCESSING.apiValue().equals(current)) {
                 throw new ConflictException("booking is not processing");
             }
-            requireBookingDayArrived(booking, acceptLanguage, false);
         } else if (BookingStatus.NO_SHOW.apiValue().equals(nextStatus)) {
             if (!BookingStatus.CONFIRMED.apiValue().equals(current)
                     && !BookingStatus.AUTO_ACCEPTED.apiValue().equals(current)) {
@@ -765,8 +763,10 @@ public class StaffBookingService {
     }
 
     /**
-     * tr: Rezerv günü (Asia/Baku) bu gün və ya keçmişdirsə başlama və tamamlama açıqdır. Gələcək gün rədd olunur.
-     * en: Start and completion are open when the booking day (Asia/Baku) is today or earlier. A future day is rejected.
+     * tr: Rezerv günü (Asia/Baku) bu gün və ya keçmişdirsə başlama açıqdır. Gələcək gün rədd olunur.
+     *     Admin tamamlaması da eyni günü gözləyir.
+     * en: Start is open when the booking day (Asia/Baku) is today or earlier. A future day is rejected.
+     *     Admin completion still waits for that day.
      */
     private static void requireBookingDayArrived(Booking booking, String acceptLanguage, boolean starting) {
         LocalDate day = bookedDay(booking);
