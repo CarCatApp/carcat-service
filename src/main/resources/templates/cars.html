@@ -123,7 +123,7 @@
           <th>Path</th>
           <th>VIN</th>
           <th title="Partner 1, branch 10. A Hyper visit with an empty branch counts.">Hyper visited</th>
-          <th title="Hyper loyalty: yeni / geri qazanılmış / köhnə">hyperLoyalty</th>
+          <th title="Hyper loyalty: yeni / geri qazanılmış / təkrar">hyperLoyalty</th>
           <th>Plate Number</th>
           <th>Brand</th>
           <th>Model</th>
@@ -152,7 +152,7 @@
           <td th:with="loyalty=${hyperLoyaltyByCarId.get(car.carId)}">
             <span class="badge badge-info" th:if="${loyalty == 'yeni'}" th:text="${loyalty}">yeni</span>
             <span class="badge badge-warning" th:if="${loyalty == 'geri qazanılmış'}" th:text="${loyalty}">geri qazanılmış</span>
-            <span class="badge badge-neutral" th:if="${loyalty == 'köhnə'}" th:text="${loyalty}">köhnə</span>
+            <span class="badge badge-neutral" th:if="${loyalty == 'təkrar'}" th:text="${loyalty}">təkrar</span>
             <span class="badge badge-danger" th:if="${loyalty == 'failed'}" th:text="${loyalty}">failed</span>
             <span class="muted" th:if="${loyalty == null || loyalty == '—'}">—</span>
           </td>

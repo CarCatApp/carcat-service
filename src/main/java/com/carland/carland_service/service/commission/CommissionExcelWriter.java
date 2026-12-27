@@ -67,14 +67,14 @@ public class CommissionExcelWriter {
                 cell.setCellStyle(header);
             }
             bucket(summary.createRow(4), "Yeni", export.getFresh(), money);
-            bucket(summary.createRow(5), "Köhnə", export.getAgain(), money);
+            bucket(summary.createRow(5), "Təkrar", export.getAgain(), money);
             bucket(summary.createRow(6), "Ümumi", export.getAll(), money);
             text(summary.createRow(7), 0, "Məbləğ gözlənilir");
             summary.getRow(7).createCell(1).setCellValue(export.getPendingCount());
 
             if (!export.getGroups().isEmpty()) {
                 Row groupHead = summary.createRow(9);
-                String[] groupColumns = {"Servis", "Sayı", "Xidmət dəyəri (AZN)", "Yeni komissiya", "Köhnə komissiya", "Cəmi komissiya"};
+                String[] groupColumns = {"Servis", "Sayı", "Xidmət dəyəri (AZN)", "Yeni komissiya", "Təkrar komissiya", "Cəmi komissiya"};
                 for (int i = 0; i < groupColumns.length; i++) {
                     Cell cell = groupHead.createCell(i);
                     cell.setCellValue(groupColumns[i]);

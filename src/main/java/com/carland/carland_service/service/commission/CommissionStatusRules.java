@@ -101,7 +101,7 @@ public final class CommissionStatusRules {
             return "Artıq geri qazanılmış müştəri";
         }
         if (KEEP_OLD.equals(outcome)) {
-            return "Köhnə status saxlanıldı";
+            return "Təkrar status saxlanıldı";
         }
         if (INVALID_VIN.equals(outcome)) {
             return "BAN Hyper sorğusu üçün uyğun deyil";

@@ -188,7 +188,7 @@ public class AdminController {
     }
 
     /**
-     * tr: Admin Cars hyperLoyalty — commission_customer_status (yeni / geri qazanılmış / köhnə).
+     * tr: Admin Cars hyperLoyalty — commission_customer_status (yeni / geri qazanılmış / təkrar).
      * en: Admin Cars hyperLoyalty — commission_customer_status (new / reactivated / old).
      */
     private Map<Long, String> hyperLoyaltyByCarId(List<Car> cars) {

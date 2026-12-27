@@ -128,7 +128,7 @@ class BookingCreatedMailServiceTest {
         ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
         verify(mailService).sendPlainMail(eq("ops@x.com"), eq("Yeni rezervasiya BK9 — Xəqani"), html.capture());
         String body = html.getValue();
-        assertTrue(body.contains("<b>Müştəri növü:</b> Köhnə müştəri"));
+        assertTrue(body.contains("<b>Müştəri növü:</b> Təkrar müştəri"));
         assertTrue(body.contains("<b>Buraxılış ili:</b> 2018"));
         assertTrue(body.contains("<b>Rəng:</b> Qara"));
         assertTrue(body.contains("<b>Ban növü:</b> Sedan"));

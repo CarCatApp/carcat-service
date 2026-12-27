@@ -168,7 +168,7 @@ public class BookingCreatedMailService {
             return "Yeni müştəri";
         }
         if (CommissionStatus.OLD.equals(status)) {
-            return "Köhnə müştəri";
+            return "Təkrar müştəri";
         }
         if (CommissionStatus.REACTIVATED.equals(status)) {
             return "Geri qazanılmış müştəri";

@@ -49,7 +49,7 @@ public final class CommissionStatus {
 
     public static String label(String status) {
         if (OLD.equals(status)) {
-            return "Köhnə müştəri";
+            return "Təkrar müştəri";
         }
         if (REACTIVATED.equals(status)) {
             return "Geri qazanılmış müştəri";
@@ -69,7 +69,7 @@ public final class CommissionStatus {
     /** tr: Admin Cars hyperLoyalty qısa yazı. en: Short admin Cars hyperLoyalty label. */
     public static String loyaltyLabel(String status) {
         if (OLD.equals(status)) {
-            return "köhnə";
+            return "təkrar";
         }
         if (REACTIVATED.equals(status)) {
             return "geri qazanılmış";
