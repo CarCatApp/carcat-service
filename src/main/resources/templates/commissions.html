@@ -33,7 +33,7 @@
   </div>
 
   <div class="card" th:if="${screen.reviews != null and !screen.reviews.isEmpty()}">
-    <p><strong>Əl ilə yoxlama.</strong> Hyper gələcək xidmət tarixi qaytardı. Status təkrar müştəri kimi qalır və növbəti növbədə yenidən soruşulur.</p>
+    <p><strong>Əl ilə yoxlama.</strong> Hyper gələcək xidmət tarixi qaytardı. Status təkrar avtomobil kimi qalır və növbəti növbədə yenidən soruşulur.</p>
     <ul>
       <li th:each="line : ${screen.reviews}" th:text="${line}">VIN</li>
     </ul>
@@ -167,7 +167,7 @@
           <td>
             <span class="badge"
                   th:classappend="${row.status == 'old'} ? 'badge-neutral' : (${row.status == 'reactivated'} ? 'badge-warning' : 'badge-info')"
-                  th:text="${row.statusLabel}">Yeni müştəri</span>
+                  th:text="${row.statusLabel}">Yeni avtomobil</span>
           </td>
           <td>
             <span th:if="${row.pending}" class="badge badge-warning" th:text="${row.serviceAmount}">Məbləğ gözlənilir</span>
@@ -220,9 +220,9 @@
       <div class="filter-field">
         <label for="customerStatus">Status</label>
         <select id="customerStatus" name="customerStatus" required>
-          <option value="new">Yeni müştəri</option>
-          <option value="reactivated">Geri qazanılmış müştəri</option>
-          <option value="old">Təkrar müştəri</option>
+          <option value="new">Yeni avtomobil</option>
+          <option value="reactivated">Geri qazanılmış avtomobil</option>
+          <option value="old">Təkrar avtomobil</option>
         </select>
       </div>
       <div class="filter-field">
@@ -257,7 +257,7 @@
         <tbody>
         <tr th:each="rate : ${screen.rates}">
           <td th:text="${rate.partnerName}">Hyper</td>
-          <td th:text="${rate.statusLabel}">Yeni müştəri</td>
+          <td th:text="${rate.statusLabel}">Yeni avtomobil</td>
           <td th:text="${rate.percent}">6%</td>
           <td th:text="${rate.effectiveFrom}">01.11.2026</td>
           <td th:text="${rate.createdAt}">04.11.2026 09:00</td>

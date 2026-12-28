@@ -33,7 +33,7 @@ public class CommissionExcelWriter {
             Sheet transactions = workbook.createSheet("Tranzaksiyalar");
             String[] columns = {
                     "Tamamlanma tarixi", "Servis partnyoru", "Filial", "BAN", "Qeydiyyat nişanı",
-                    "Müştəri statusu", "Xidmət dəyəri (AZN)", "Komissiya faizi", "Komissiya məbləği (AZN)",
+                    "Avtomobil statusu", "Xidmət dəyəri (AZN)", "Komissiya faizi", "Komissiya məbləği (AZN)",
                     "Qeyd", "Randevu"
             };
             writeHeader(transactions, header, columns);

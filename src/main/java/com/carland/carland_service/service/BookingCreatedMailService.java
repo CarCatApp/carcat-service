@@ -164,17 +164,11 @@ public class BookingCreatedMailService {
     }
 
     static String customerTypeLabel(String status) {
-        if (CommissionStatus.NEW.equals(status)) {
-            return "Yeni müştəri";
-        }
-        if (CommissionStatus.OLD.equals(status)) {
-            return "Təkrar müştəri";
-        }
-        if (CommissionStatus.REACTIVATED.equals(status)) {
-            return "Geri qazanılmış müştəri";
+        if (CommissionStatus.success(status)) {
+            return CommissionStatus.label(status);
         }
         if (CommissionStatus.FAILED.equals(status)) {
-            return "Müştəri tipi məlum deyil";
+            return "Avtomobil statusu məlum deyil";
         }
         return DASH;
     }
@@ -252,7 +246,7 @@ public class BookingCreatedMailService {
         row(html, "Status", statusLabel(arrival.getStatus()));
         row(html, "Rejim", modeLabel(arrival.getBookingMode()));
         row(html, "Müştəri", arrival.getCustomerName());
-        row(html, "Müştəri növü", car.customerType());
+        row(html, "Avtomobil statusu", car.customerType());
         row(html, "Telefon", arrival.getPhone());
         row(html, "Avtomobil", carName(arrival));
         row(html, "Nömrə nişanı", arrival.getPlateNumber());

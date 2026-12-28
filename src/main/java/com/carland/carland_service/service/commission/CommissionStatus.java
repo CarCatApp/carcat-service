@@ -49,10 +49,10 @@ public final class CommissionStatus {
 
     public static String label(String status) {
         if (OLD.equals(status)) {
-            return "Təkrar müştəri";
+            return "Təkrar avtomobil";
         }
         if (REACTIVATED.equals(status)) {
-            return "Geri qazanılmış müştəri";
+            return "Geri qazanılmış avtomobil";
         }
         if (FAILED.equals(status)) {
             return "failed";
@@ -61,7 +61,7 @@ public final class CommissionStatus {
             return "—";
         }
         if (NEW.equals(status)) {
-            return "Yeni müştəri";
+            return "Yeni avtomobil";
         }
         return "failed";
     }

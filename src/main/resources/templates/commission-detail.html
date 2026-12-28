@@ -43,7 +43,7 @@
     <article>
       <span class="label">Komissiya</span>
       <strong th:text="${detail.pending ? 'Məbləğ gözlənilir' : detail.commission}">0,00 AZN</strong>
-      <span th:text="${detail.statusLabel + ' · ' + detail.rate}">Yeni müştəri · 6%</span>
+      <span th:text="${detail.statusLabel + ' · ' + detail.rate}">Yeni avtomobil · 6%</span>
       <span th:unless="${detail.pending}" th:text="${detail.serviceAmount}">0,00 AZN</span>
     </article>
   </section>

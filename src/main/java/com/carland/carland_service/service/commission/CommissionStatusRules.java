@@ -95,10 +95,10 @@ public final class CommissionStatusRules {
             return "Gələcək xidmət tarixi (köhnə qayda)";
         }
         if (ALREADY_NEW.equals(outcome)) {
-            return "Artıq yeni müştəri";
+            return "Artıq yeni avtomobil";
         }
         if (ALREADY_REACTIVATED.equals(outcome)) {
-            return "Artıq geri qazanılmış müştəri";
+            return "Artıq geri qazanılmış avtomobil";
         }
         if (KEEP_OLD.equals(outcome)) {
             return "Təkrar status saxlanıldı";

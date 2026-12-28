@@ -85,7 +85,7 @@ class BookingCreatedMailServiceTest {
         assertTrue(body.contains("120.00 AZN – 150.00 AZN"));
         assertTrue(body.contains("Ali &lt;script&gt;"));
         assertFalse(body.contains("<script>"));
-        assertTrue(body.contains("<b>Müştəri növü:</b> -"));
+        assertTrue(body.contains("<b>Avtomobil statusu:</b> -"));
         assertTrue(body.contains("<b>Buraxılış ili:</b> -"));
         assertTrue(body.contains("<b>Yürüş:</b> -"));
         assertFalse(body.contains("null"));
@@ -128,7 +128,7 @@ class BookingCreatedMailServiceTest {
         ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
         verify(mailService).sendPlainMail(eq("ops@x.com"), eq("Yeni rezervasiya BK9 — Xəqani"), html.capture());
         String body = html.getValue();
-        assertTrue(body.contains("<b>Müştəri növü:</b> Təkrar müştəri"));
+        assertTrue(body.contains("<b>Avtomobil statusu:</b> Təkrar avtomobil"));
         assertTrue(body.contains("<b>Buraxılış ili:</b> 2018"));
         assertTrue(body.contains("<b>Rəng:</b> Qara"));
         assertTrue(body.contains("<b>Ban növü:</b> Sedan"));
