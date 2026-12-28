@@ -143,6 +143,52 @@ class StaffBookingServiceTest {
         assertEquals("2026-11-02T02:16:30Z", out.getItems().get(0).getCreatedAt());
         assertNull(out.getItems().get(0).getCar());
         assertEquals("-", out.getItems().get(0).getCustomerStatus());
+        assertEquals(Boolean.TRUE, out.getItems().get(0).getPartnerUiOpenClosedState());
+    }
+
+    @Test
+    void partnerUiOpenClosedStateFollowsTabAndDay() {
+        LocalDate today = LocalDate.of(2026, 12, 28);
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate tomorrow = today.plusDays(1);
+
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("pending", tomorrow, today));
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("pending", yesterday, today));
+
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("confirmed", yesterday, today));
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("confirmed", today, today));
+        assertFalse(StaffBookingService.partnerUiOpenClosedState("confirmed", tomorrow, today));
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("auto_accepted", today, today));
+        assertFalse(StaffBookingService.partnerUiOpenClosedState("auto_accepted", tomorrow, today));
+
+        assertFalse(StaffBookingService.partnerUiOpenClosedState("processing", yesterday, today));
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("processing", today, today));
+        assertFalse(StaffBookingService.partnerUiOpenClosedState("processing", tomorrow, today));
+
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("completed", tomorrow, today));
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("rejected", yesterday, today));
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("cancelled", tomorrow, today));
+        assertTrue(StaffBookingService.partnerUiOpenClosedState("no_show", yesterday, today));
+    }
+
+    @Test
+    void inboxSetsPartnerUiOpenClosedStateFromBookingDay() {
+        LocalDate today = LocalDate.now(StaffSlotWindows.ZONE);
+        Booking readyToday = bookingOnDay(2L, "confirmed", today);
+        Booking readyTomorrow = bookingOnDay(3L, "confirmed", today.plusDays(1));
+        Booking busyYesterday = bookingOnDay(4L, "processing", today.minusDays(1));
+        Booking busyToday = bookingOnDay(5L, "processing", today);
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingStaffAccess.requireWritableBranch(staff, 7L, "az")).thenReturn(branch);
+        stubInbox(List.of(readyToday, readyTomorrow, busyYesterday, busyToday));
+        when(bookingItemRepository.findByBooking_IdIn(any())).thenReturn(List.of());
+
+        BookingInboxResponse out = service.inbox(9L, false, "board", 7L, 1, 20, "Asia/Baku", "az");
+
+        assertEquals(Boolean.TRUE, stateOf(out, 2L));
+        assertEquals(Boolean.FALSE, stateOf(out, 3L));
+        assertEquals(Boolean.FALSE, stateOf(out, 4L));
+        assertEquals(Boolean.TRUE, stateOf(out, 5L));
     }
 
     @Test
@@ -792,5 +838,31 @@ class StaffBookingServiceTest {
     private void stubInbox(List<Booking> rows) {
         when(bookingRepository.findByBranch_IdAndStatusInOrderByCreatedAtDesc(eq(7L), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(rows));
+    }
+
+    private Booking bookingOnDay(long id, String status, LocalDate day) {
+        Calendar calendar = Calendar.builder().day(day).branch(branch).build();
+        Range range = Range.builder()
+                .rangeId(id)
+                .start(day.atTime(9, 0).atZone(StaffSlotWindows.ZONE).toOffsetDateTime())
+                .end(day.atTime(9, 30).atZone(StaffSlotWindows.ZONE).toOffsetDateTime())
+                .calendar(calendar)
+                .build();
+        return Booking.builder()
+                .id(id)
+                .ref("CC-" + id)
+                .status(status)
+                .branch(branch)
+                .range(range)
+                .currency("AZN")
+                .build();
+    }
+
+    private static Boolean stateOf(BookingInboxResponse out, long bookingId) {
+        return out.getItems().stream()
+                .filter(row -> bookingId == row.getBookingId())
+                .findFirst()
+                .orElseThrow()
+                .getPartnerUiOpenClosedState();
     }
 }

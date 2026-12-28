@@ -1167,7 +1167,30 @@ public class StaffBookingService {
                 .completedTime(createdStamp(booking.getCompletedTime()))
                 .rejectedTime(createdStamp(booking.getRejectedTime()))
                 .customerStatus(customerStatus(booking, car, customerStatuses))
+                .partnerUiOpenClosedState(partnerUiOpenClosedState(
+                        booking.getStatus(),
+                        calendar == null ? null : calendar.getDay(),
+                        LocalDate.now(StaffSlotWindows.ZONE)))
                 .build();
+    }
+
+    /**
+     * tr: Mobil partner gün grubu. true açık. Bugün Asia/Baku.
+     *     Təsdiq gözləyən, tamamlanmış, rədd edilmiş: hep açık.
+     *     Xidmətə hazır: bugün ve önceki günler açık.
+     *     İcra edilir: yalnız bugün açık.
+     * en: Partner mobile day group. true is open. Today is Asia/Baku.
+     *     Pending, completed and rejected stay open.
+     *     Ready for service: today and earlier stay open.
+     *     In progress: only today stays open.
+     */
+    static boolean partnerUiOpenClosedState(String status, LocalDate day, LocalDate today) {
+        String key = status == null ? "" : status.trim().toLowerCase(Locale.ROOT);
+        return switch (key) {
+            case "confirmed", "auto_accepted", "accepted" -> day == null || today == null || !day.isAfter(today);
+            case "processing" -> day != null && today != null && day.equals(today);
+            default -> true;
+        };
     }
 
     /**

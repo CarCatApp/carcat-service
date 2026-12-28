@@ -111,6 +111,15 @@ public class BookingView {
     /** sent, seen, rejected, submitted */
     String feedbackVisibility;
 
+    /**
+     * tr: Mobil partner listesinde gün grubunun ilk hali. true açık, false kapalı.
+     *     Müşteri cevabında yok.
+     * en: Initial open/closed state of the day group on the partner mobile list.
+     *     true is open, false is closed. Absent on the customer response.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Boolean partnerUiOpenClosedState;
+
     /** tr: Görüntü formatı. / en: Display format. */
     public String getPlateNumber() {
         return PlateNumbers.format(plateNumber);

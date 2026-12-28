@@ -5,6 +5,7 @@ import com.carland.carland_service.entity.BookingFeedback;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.entity.Partner;
+import com.carland.carland_service.entity.Range;
 import com.carland.carland_service.repository.BookingFeedbackRepository;
 import com.carland.carland_service.repository.BookingRepository;
 import com.carland.carland_service.repository.BranchRepository;
@@ -45,7 +46,7 @@ class BookingFeedbackMailServiceTest {
     @Test
     void submittedScoreGoesToTheBookingList() {
         BookingFeedbackMailService service = service(BookingCreatedMailService.DEFAULT_RECIPIENTS);
-        stubSubmitted();
+        stubSubmitted("yaxşı iş <b>");
 
         service.send(69L);
 
@@ -60,19 +61,37 @@ class BookingFeedbackMailServiceTest {
                 "Nemat.Mirzayev@carcat.app"
         ), to.getAllValues());
         String body = html.getValue();
-        assertTrue(body.contains("<b>Status:</b> Puan verildi"));
+        assertTrue(body.contains("<b>ID:</b> 69"));
+        assertTrue(body.contains("<b>Status:</b> submitted"));
         assertTrue(body.contains("<b>Rating:</b> 5"));
+        assertTrue(body.contains("<b>Note:</b><br/>yaxşı iş &lt;b&gt;"));
         assertTrue(body.contains("<b>Booking:</b> CC-000031"));
+        assertTrue(body.contains("<b>Appointment:</b> 28.12.2026 15:00"));
+        assertTrue(body.contains("<b>Completed:</b> 28.12.2026 16:10"));
+        assertTrue(body.contains("<b>Answered:</b> 28.12.2026 12:05"));
         assertTrue(body.contains("<b>Branch:</b> Babek"));
         assertTrue(body.contains("<b>Partner:</b> Hyper"));
-        assertTrue(body.contains("<b>Customer:</b> Ali Vəli"));
+        assertTrue(body.contains("<b>Name:</b> Ali"));
+        assertTrue(body.contains("<b>Surname:</b> Vəli"));
         assertTrue(body.contains("<b>Phone:</b> 0501112233"));
         assertTrue(body.contains("<b>VIN:</b> VIN1"));
-        assertTrue(body.contains("<b>Answered:</b> 28.12.2026 12:05"));
-        assertTrue(body.contains("yaxşı iş &lt;b&gt;"));
         assertFalse(body.contains("null"));
-        assertFalse(body.toLowerCase().contains("am"));
-        assertFalse(body.toLowerCase().contains("pm"));
+    }
+
+    @Test
+    void ratingWithoutNoteStillMails() {
+        BookingFeedbackMailService service = service("ops@x.com");
+        stubSubmitted(null);
+
+        service.send(69L);
+
+        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
+        verify(mailService).sendPlainMail(eq("ops@x.com"), eq("Rezervasiya feedback CC-000031 — 5"), html.capture());
+        String body = html.getValue();
+        assertTrue(body.contains("<b>Status:</b> submitted"));
+        assertTrue(body.contains("<b>Rating:</b> 5"));
+        assertTrue(body.contains("<b>Note:</b><br/>-"));
+        assertFalse(body.contains("null"));
     }
 
     @Test
@@ -87,21 +106,22 @@ class BookingFeedbackMailServiceTest {
                 .visibilityStatus("rejected")
                 .reactedAt(OffsetDateTime.of(2026, 12, 28, 8, 5, 0, 0, ZoneOffset.UTC))
                 .build()));
-        when(bookingRepository.findById(31L)).thenReturn(Optional.of(Booking.builder()
-                .id(31L).ref("CC-000031").vin("VIN1").build()));
+        when(bookingRepository.findById(31L)).thenReturn(Optional.of(booking()));
         when(branchRepository.findById(7L)).thenReturn(Optional.of(Branch.builder().id(7L).name("Babek").build()));
         when(partnerRepository.findById(1L)).thenReturn(Optional.of(Partner.builder().id(1L).name("Hyper").build()));
         when(customerRepository.findByUserId(54L)).thenReturn(Customer.builder()
-                .userId(54L).name("Ali").surname("Vəli").phoneNumber("0501112233").build());
+                .userId(54L).phoneNumber("0501112233").build());
 
         service.send(69L);
 
         ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
         verify(mailService).sendPlainMail(eq("ops@x.com"), eq("Rezervasiya feedback CC-000031 — X"), html.capture());
         String body = html.getValue();
-        assertTrue(body.contains("<b>Status:</b> X basıldı"));
+        assertTrue(body.contains("<b>Status:</b> rejected"));
         assertTrue(body.contains("<b>Rating:</b> -"));
         assertTrue(body.contains("<b>Note:</b><br/>-"));
+        assertTrue(body.contains("<b>Name:</b> -"));
+        assertTrue(body.contains("<b>Surname:</b> -"));
         assertFalse(body.contains("null"));
     }
 
@@ -123,7 +143,7 @@ class BookingFeedbackMailServiceTest {
     @Test
     void oneBadAddressDoesNotStopTheOthers() {
         BookingFeedbackMailService service = service("a@x.com,b@x.com");
-        stubSubmitted();
+        stubSubmitted("ok");
         doThrow(new RuntimeException("brevo"))
                 .when(mailService).sendPlainMail(eq("a@x.com"), anyString(), anyString());
 
@@ -132,7 +152,7 @@ class BookingFeedbackMailServiceTest {
         verify(mailService).sendPlainMail(eq("b@x.com"), eq("Rezervasiya feedback CC-000031 — 5"), anyString());
     }
 
-    private void stubSubmitted() {
+    private void stubSubmitted(String note) {
         when(feedbackRepository.findById(69L)).thenReturn(Optional.of(BookingFeedback.builder()
                 .id(69L)
                 .bookingId(31L)
@@ -141,15 +161,26 @@ class BookingFeedbackMailServiceTest {
                 .customerUserId(54L)
                 .visibilityStatus("submitted")
                 .rating(5)
-                .note("yaxşı iş <b>")
+                .note(note)
                 .reactedAt(OffsetDateTime.of(2026, 12, 28, 8, 5, 0, 0, ZoneOffset.UTC))
                 .build()));
-        when(bookingRepository.findById(31L)).thenReturn(Optional.of(Booking.builder()
-                .id(31L).ref("CC-000031").vin("VIN1").build()));
+        when(bookingRepository.findById(31L)).thenReturn(Optional.of(booking()));
         when(branchRepository.findById(7L)).thenReturn(Optional.of(Branch.builder().id(7L).name("Babek").build()));
         when(partnerRepository.findById(1L)).thenReturn(Optional.of(Partner.builder().id(1L).name("Hyper").build()));
         when(customerRepository.findByUserId(54L)).thenReturn(Customer.builder()
                 .userId(54L).name("Ali").surname("Vəli").phoneNumber("0501112233").build());
+    }
+
+    private static Booking booking() {
+        return Booking.builder()
+                .id(31L)
+                .ref("CC-000031")
+                .vin("VIN1")
+                .range(Range.builder()
+                        .start(OffsetDateTime.of(2026, 12, 28, 11, 0, 0, 0, ZoneOffset.UTC))
+                        .build())
+                .completedTime(OffsetDateTime.of(2026, 12, 28, 12, 10, 0, 0, ZoneOffset.UTC))
+                .build();
     }
 
     private BookingFeedbackMailService service(String emails) {

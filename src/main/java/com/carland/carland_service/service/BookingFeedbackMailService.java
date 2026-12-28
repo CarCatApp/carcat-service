@@ -5,6 +5,7 @@ import com.carland.carland_service.entity.BookingFeedback;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.entity.Partner;
+import com.carland.carland_service.entity.Range;
 import com.carland.carland_service.enums.BookingFeedbackVisibility;
 import com.carland.carland_service.repository.BookingFeedbackRepository;
 import com.carland.carland_service.repository.BookingRepository;
@@ -15,14 +16,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /**
  * tr: Müştəri booking feedback-ə puan/not göndərəndə və ya X basanda eyni məktub
- *     yeni rezervasiya siyahısına gedir. seen mail açmır. Brevo xətası cavabı geri almır.
+ *     yeni rezervasiya siyahısına gedir. sent və seen mail açmır. Brevo xətası cavabı geri almır.
+ *     Məktub admin Booking feedbacks cədvəlinin başlıqlarını daşıyır.
  * en: When the customer submits a score/note or presses X, the same letter goes to the
- *     new-booking address list. seen sends nothing. A Brevo failure does not undo the answer.
+ *     new-booking address list. sent and seen send nothing. A Brevo failure does not undo the answer.
+ *     The letter carries the admin Booking feedbacks table headings.
  */
 @Service
 @Slf4j
@@ -58,6 +62,7 @@ public class BookingFeedbackMailService {
      * en: Called after commit. The customer response does not wait for Brevo.
      */
     @Async
+    @Transactional(readOnly = true)
     public void send(Long feedbackId) {
         if (feedbackId == null || recipients.isEmpty()) {
             return;
@@ -97,18 +102,22 @@ public class BookingFeedbackMailService {
         Customer customer = row.getCustomerUserId() == null
                 ? null
                 : customerRepository.findByUserId(row.getCustomerUserId());
+        Range range = booking == null ? null : booking.getRange();
         return new Notice(
                 row.getId(),
                 row.getVisibilityStatus(),
                 row.getRating(),
                 row.getNote(),
                 booking == null ? null : booking.getRef(),
-                booking == null ? null : booking.getVin(),
+                BookingFeedbackService.panelClock(range == null ? null : range.getStart()),
+                BookingFeedbackService.panelClock(booking == null ? null : booking.getCompletedTime()),
+                BookingFeedbackService.panelClock(row.getReactedAt()),
                 branch == null ? null : branch.getName(),
                 partner == null ? null : partner.getName(),
-                customerName(customer),
+                customer == null ? null : customer.getName(),
+                customer == null ? null : customer.getSurname(),
                 customer == null ? null : customer.getPhoneNumber(),
-                BookingFeedbackService.panelClock(row.getReactedAt()));
+                booking == null ? null : booking.getVin());
     }
 
     static String subject(Notice notice) {
@@ -123,28 +132,21 @@ public class BookingFeedbackMailService {
         StringBuilder html = new StringBuilder();
         html.append("<p><b>Rezervasiya feedback</b></p><p>");
         row(html, "ID", notice.feedbackId() == null ? null : String.valueOf(notice.feedbackId()));
-        row(html, "Status", statusLabel(notice.status()));
+        row(html, "Status", notice.status());
         row(html, "Rating", notice.rating() == null ? null : String.valueOf(notice.rating()));
+        html.append("<b>Note:</b><br/>").append(note(notice.note())).append("<br/>");
         row(html, "Booking", notice.ref());
+        row(html, "Appointment", notice.appointment());
+        row(html, "Completed", notice.completedAt());
+        row(html, "Answered", notice.answeredAt());
         row(html, "Branch", notice.branchName());
         row(html, "Partner", notice.partnerName());
-        row(html, "Customer", notice.customerName());
+        row(html, "Name", notice.name());
+        row(html, "Surname", notice.surname());
         row(html, "Phone", notice.phone());
         row(html, "VIN", notice.vin());
-        row(html, "Answered", notice.answeredAt());
         html.append("</p>");
-        html.append("<p><b>Note:</b><br/>").append(note(notice.note())).append("</p>");
         return html.toString();
-    }
-
-    static String statusLabel(String status) {
-        if (BookingFeedbackVisibility.is(status, BookingFeedbackVisibility.REJECTED)) {
-            return "X basıldı";
-        }
-        if (BookingFeedbackVisibility.is(status, BookingFeedbackVisibility.SUBMITTED)) {
-            return "Puan verildi";
-        }
-        return status;
     }
 
     private static void row(StringBuilder html, String label, String value) {
@@ -161,27 +163,20 @@ public class BookingFeedbackMailService {
         return BookingCreatedMailService.escape(shown).replace("\r\n", "\n").replace("\n", "<br/>");
     }
 
-    private static String customerName(Customer customer) {
-        if (customer == null) {
-            return null;
-        }
-        String name = customer.getName() == null ? "" : customer.getName().trim();
-        String surname = customer.getSurname() == null ? "" : customer.getSurname().trim();
-        String joined = (name + " " + surname).trim();
-        return joined.isEmpty() ? null : joined;
-    }
-
     record Notice(
             Long feedbackId,
             String status,
             Integer rating,
             String note,
             String ref,
-            String vin,
+            String appointment,
+            String completedAt,
+            String answeredAt,
             String branchName,
             String partnerName,
-            String customerName,
+            String name,
+            String surname,
             String phone,
-            String answeredAt) {
+            String vin) {
     }
 }
