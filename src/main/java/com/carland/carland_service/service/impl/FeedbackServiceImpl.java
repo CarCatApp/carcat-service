@@ -10,13 +10,15 @@ import com.carland.carland_service.enums.MessagesLangValues;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.repository.FeedbackPhotoRepository;
 import com.carland.carland_service.repository.FeedbackRepository;
-import com.carland.carland_service.service.MailService;
+import com.carland.carland_service.service.FeedbackCreatedMailService;
 import com.carland.carland_service.service.FeedbackService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -24,9 +26,11 @@ import java.util.stream.Stream;
 
 /**
  * tr: Geri bildirim akışının implementasyonudur: geri bildirimi veritabanına kaydeder,
- *     görsel eki varsa feedback_photos'a yazar ve MailService üzerinden e-posta olarak iletir.
- * en: Implementation of the feedback flow: persists the feedback, stores an image attachment
- *     in feedback_photos when present, and forwards e-mail via MailService.
+ *     görsel eki varsa feedback_photos'a yazar. Mail commitdən sonra rezervasiya siyahısına gedir.
+ *     Mail xətası kaydı geri almır və müştəri xəta görmür.
+ * en: Implementation of the feedback flow: persists the feedback and stores an image attachment
+ *     in feedback_photos when present. Mail goes to the booking notify list after commit.
+ *     A mail failure does not undo the row, and the customer sees no error.
  */
 @Slf4j
 @Service
@@ -35,16 +39,15 @@ public class FeedbackServiceImpl implements FeedbackService {
 
     private final FeedbackRepository feedbackRepository;
     private final FeedbackPhotoRepository feedbackPhotoRepository;
-    private final MailService mailService;
+    private final FeedbackCreatedMailService feedbackCreatedMailService;
 
     /**
-     * tr: Geri bildirimi kaydeder, ticket id üretir ve maili (varsa ekiyle) gönderir; ticket id ve tahmini
-     *     yanıt süresini döner. Tip feedback/support/bug_report dışında ise MissingFieldException fırlatır.
-     *     Görsel ek Tika ile doğrulanır ve feedback_photos'a yazılır. Mail başarısız olursa kayıt da geri alınır.
-     * en: Persists the feedback, generates a ticket id, and sends the mail (with attachment if any);
-     *     returns the ticket id and estimated response time. Throws MissingFieldException when the type is
+     * tr: Geri bildirimi kaydeder, ticket id üretir. Tip feedback/support/bug_report dışında ise
+     *     MissingFieldException fırlatır. Görsel ek Tika ile doğrulanır ve feedback_photos'a yazılır.
+     *     Mail commitdən sonra bir dəfə gedir.
+     * en: Persists the feedback and generates a ticket id. Throws MissingFieldException when the type is
      *     not one of feedback/support/bug_report. Image attachments are Tika-checked and stored in
-     *     feedback_photos. The operation is transactional; a mail failure rolls back the saved records.
+     *     feedback_photos. Mail is sent once, after commit.
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -66,9 +69,21 @@ public class FeedbackServiceImpl implements FeedbackService {
         }
 
         feedback = feedbackRepository.save(feedback);
-        storeImageIfPresent(file, feedback.getFeedbackId());
+        byte[] photoBytes = readBytes(file);
+        storeImageIfPresent(file, photoBytes, feedback.getFeedbackId());
 
-        mailService.sendFeedbackMail(feedbackRequest, file, feedback.getFeedbackId().toString(), phoneNumber);
+        FeedbackCreatedMailService.Notice notice = new FeedbackCreatedMailService.Notice(
+                feedback.getFeedbackId(),
+                feedback.getType(),
+                feedback.getSubject(),
+                feedback.getDescription(),
+                feedback.getRating(),
+                feedback.getCustomerId(),
+                feedback.getCustomerPhone(),
+                feedback.getCreatedAt(),
+                file == null ? null : file.getOriginalFilename(),
+                photoBytes);
+        mailAfterCommit(notice);
 
         return FeedbackResponse.builder()
                 .ticketId(feedback.getFeedbackId())
@@ -77,8 +92,40 @@ public class FeedbackServiceImpl implements FeedbackService {
                 .build();
     }
 
-    private void storeImageIfPresent(MultipartFile file, Long feedbackId) {
+    private void mailAfterCommit(FeedbackCreatedMailService.Notice notice) {
+        Runnable send = () -> {
+            try {
+                feedbackCreatedMailService.send(notice);
+            } catch (Exception ex) {
+                log.warn("FEEDBACK_CREATED_MAIL_SKIP | id={} error={}",
+                        notice.feedbackId(), ex.getClass().getSimpleName());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    send.run();
+                }
+            });
+        } else {
+            send.run();
+        }
+    }
+
+    private static byte[] readBytes(MultipartFile file) {
         if (file == null || file.isEmpty()) {
+            return null;
+        }
+        try {
+            return file.getBytes();
+        } catch (IOException ex) {
+            throw new RuntimeException("Feedback photo could not be read", ex);
+        }
+    }
+
+    private void storeImageIfPresent(MultipartFile file, byte[] bytes, Long feedbackId) {
+        if (file == null || file.isEmpty() || bytes == null || bytes.length == 0) {
             return;
         }
         String original = file.getOriginalFilename();
@@ -86,29 +133,24 @@ public class FeedbackServiceImpl implements FeedbackService {
             log.warn("feedback photo skipped, path traversal in name, feedbackId={}", feedbackId);
             return;
         }
-        try {
-            byte[] bytes = file.getBytes();
-            String detectedType = new Tika().detect(bytes);
-            if (detectedType == null || !detectedType.startsWith("image/")) {
-                log.info("feedback attachment is not an image ({}), stored only on mail, feedbackId={}",
-                        detectedType, feedbackId);
-                return;
-            }
-            String fileType = detectedType.substring("image/".length());
-            String fileName = (original == null || original.isBlank())
-                    ? ("feedback-" + feedbackId)
-                    : original.trim();
-            if (fileName.length() > 255) {
-                fileName = fileName.substring(0, 255);
-            }
-            feedbackPhotoRepository.save(FeedbackPhoto.builder()
-                    .feedbackId(feedbackId)
-                    .fileName(fileName)
-                    .fileType(fileType)
-                    .imageData(bytes)
-                    .build());
-        } catch (IOException ex) {
-            throw new RuntimeException("Feedback photo could not be read", ex);
+        String detectedType = new Tika().detect(bytes);
+        if (detectedType == null || !detectedType.startsWith("image/")) {
+            log.info("feedback attachment is not an image ({}), stored only on mail, feedbackId={}",
+                    detectedType, feedbackId);
+            return;
         }
+        String fileType = detectedType.substring("image/".length());
+        String fileName = (original == null || original.isBlank())
+                ? ("feedback-" + feedbackId)
+                : original.trim();
+        if (fileName.length() > 255) {
+            fileName = fileName.substring(0, 255);
+        }
+        feedbackPhotoRepository.save(FeedbackPhoto.builder()
+                .feedbackId(feedbackId)
+                .fileName(fileName)
+                .fileType(fileType)
+                .imageData(bytes)
+                .build());
     }
 }
