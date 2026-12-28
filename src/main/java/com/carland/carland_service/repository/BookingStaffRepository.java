@@ -22,6 +22,25 @@ public interface BookingStaffRepository extends JpaRepository<BookingStaff, Long
 
     List<BookingStaff> findByBranchId(Long branchId);
 
+    /**
+     * tr: Bu şubenin rezervasyonunu görmesi gereken aktif staff: şube admin, partner admin, head admin.
+     * en: Active staff who should see this branch booking: branch admin, partner admin, head admin.
+     */
+    @Query("""
+            SELECT s FROM BookingStaff s
+            JOIN FETCH s.partner
+            LEFT JOIN FETCH s.branch
+            WHERE s.status = 'ACTIVE'
+              AND (
+                s.branch.id = :branchId
+                OR s.role = 'HEAD_ADMIN'
+                OR (s.role = 'PARTNER_ADMIN' AND s.branch IS NULL AND s.partner.id = :partnerId)
+              )
+            """)
+    List<BookingStaff> findArrivalRecipients(
+            @Param("branchId") Long branchId,
+            @Param("partnerId") Long partnerId);
+
     Optional<BookingStaff> findByPartnerIdAndUserIdAndBranchIsNull(Long partnerId, Long userId);
 
     boolean existsByPartnerIdAndBranchIsNull(Long partnerId);

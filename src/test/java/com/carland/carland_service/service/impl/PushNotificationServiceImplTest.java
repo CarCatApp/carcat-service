@@ -70,6 +70,23 @@ class PushNotificationServiceImplTest {
     }
 
     @Test
+    void partnerMessageHasChannelAndDefaultSound() {
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("bookingId", "782");
+        data.put("branchId", "12");
+        Message message = PushNotificationServiceImpl.buildPartnerMessage(
+                "Yeni rezervasiya", "Bosch: CC-397480", "staff-tok", data);
+
+        assertTrue(contains(message, "Yeni rezervasiya"), describe(message));
+        assertTrue(contains(message, "Bosch: CC-397480"), describe(message));
+        assertTrue(contains(message, "bookingId"), describe(message));
+        assertTrue(contains(message, "782"), describe(message));
+        assertTrue(contains(message, PushNotificationServiceImpl.PARTNER_ANDROID_CHANNEL), describe(message));
+        assertTrue(contains(message, PushNotificationServiceImpl.PARTNER_IOS_SOUND), describe(message));
+        assertFalse(contains(message, PushNotificationServiceImpl.IOS_SOUND), describe(message));
+    }
+
+    @Test
     void blankGroupKeyDoesNotGroup() {
         Message message = PushNotificationServiceImpl.buildMessage(
                 "Başlıq", "Mətn", "token-1", Map.of("bookingId", "4"), "  ");

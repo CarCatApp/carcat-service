@@ -1,6 +1,8 @@
 package com.carland.carland_service.service.impl;
 
+import com.carland.carland_service.config.FirebaseConfig;
 import com.carland.carland_service.service.PushNotificationService;
+import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.ApnsConfig;
@@ -33,6 +35,11 @@ public class PushNotificationServiceImpl implements PushNotificationService {
      */
     static final String IOS_SOUND = "carcat_notification_sound.wav";
 
+    /** tr: Partner Android kanalı. Müşteri {@code carcat_notification_sound.wav} burada yok. */
+    static final String PARTNER_ANDROID_CHANNEL = "default_notifications_v1";
+
+    static final String PARTNER_IOS_SOUND = "default";
+
     /**
      * tr: Verilen başlık ve içerikle, belirtilen cihaz token'ına FCM push bildirimi gönderir. Gönderim FirebaseMessagingException ile başarısız olursa hata loglanır ve RuntimeException fırlatılır.
      * en: Sends an FCM push notification with the given title and body to the specified device token. If sending fails with a FirebaseMessagingException, the error is logged and a RuntimeException is thrown.
@@ -57,6 +64,24 @@ public class PushNotificationServiceImpl implements PushNotificationService {
         } catch (FirebaseMessagingException e) {
             log.error("Firebase push göndərilmədi. token={}", deviceToken, e);
             throw new RuntimeException("Push notification göndərilmədi");
+        }
+    }
+
+    @Override
+    public String sendPartner(String title, String body, String deviceToken, Map<String, String> data) {
+        if (!FirebaseConfig.partnerReady()) {
+            log.error("Staff push skipped, partner Firebase is not initialized");
+            throw new RuntimeException("Partner push notification göndərilmədi");
+        }
+        Message message = buildPartnerMessage(title, body, deviceToken, data);
+        try {
+            String response = FirebaseMessaging.getInstance(FirebaseApp.getInstance(FirebaseConfig.PARTNER_APP))
+                    .send(message);
+            log.info("Staff push göndərildi. tokenSuffix={}, response={}", suffix(deviceToken), response);
+            return response;
+        } catch (FirebaseMessagingException e) {
+            log.error("Staff Firebase push göndərilmədi. tokenSuffix={}", suffix(deviceToken), e);
+            throw new RuntimeException("Partner push notification göndərilmədi");
         }
     }
 
@@ -120,6 +145,19 @@ public class PushNotificationServiceImpl implements PushNotificationService {
         return builder.build();
     }
 
+    static Message buildPartnerMessage(
+            String title, String body, String deviceToken, Map<String, String> data) {
+        Message.Builder builder = Message.builder()
+                .setToken(deviceToken)
+                .setNotification(display(title, body))
+                .setAndroidConfig(partnerAndroid())
+                .setApnsConfig(partnerIos());
+        if (data != null && !data.isEmpty()) {
+            builder.putAllData(data);
+        }
+        return builder.build();
+    }
+
     static MulticastMessage buildMulticast(String title, String body, List<String> deviceTokens) {
         return buildMulticast(title, body, deviceTokens, Map.of());
     }
@@ -162,6 +200,22 @@ public class PushNotificationServiceImpl implements PushNotificationService {
     private static AndroidConfig androidTag(String tag) {
         return AndroidConfig.builder()
                 .setNotification(AndroidNotification.builder().setTag(tag).build())
+                .build();
+    }
+
+    private static AndroidConfig partnerAndroid() {
+        return AndroidConfig.builder()
+                .setPriority(AndroidConfig.Priority.HIGH)
+                .setNotification(AndroidNotification.builder()
+                        .setChannelId(PARTNER_ANDROID_CHANNEL)
+                        .setSound(PARTNER_IOS_SOUND)
+                        .build())
+                .build();
+    }
+
+    private static ApnsConfig partnerIos() {
+        return ApnsConfig.builder()
+                .setAps(Aps.builder().setSound(PARTNER_IOS_SOUND).build())
                 .build();
     }
 

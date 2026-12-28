@@ -14,23 +14,26 @@ import static org.mockito.Mockito.verify;
 class StaffBookingLiveServiceTest {
 
     @Mock BookingCreatedMailService mail;
+    @Mock StaffBookingPushService staffPush;
 
     @Test
     void createNotifiesOpsEvenWhenNoPanelIsOpen() {
-        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail);
+        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail, staffPush);
         StaffBookingArrival arrival = StaffBookingArrival.builder().bookingId(4L).branchId(7L).ref("BK4").build();
 
         live.publishAfterCommit(arrival);
 
         verify(mail).send(arrival);
+        verify(staffPush).sendNewBooking(arrival);
     }
 
     @Test
     void missingBookingDoesNotMail() {
-        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail);
+        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail, staffPush);
 
         live.publishAfterCommit(StaffBookingArrival.builder().branchId(7L).build());
 
         verify(mail, never()).send(org.mockito.ArgumentMatchers.any());
+        verify(staffPush, never()).sendNewBooking(org.mockito.ArgumentMatchers.any());
     }
 }

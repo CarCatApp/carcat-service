@@ -30,6 +30,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -63,6 +65,7 @@ public class BookingFeedbackService {
     private final BranchRepository branchRepository;
     private final PartnerRepository partnerRepository;
     private final CustomerRepository customerRepository;
+    private final BookingFeedbackMailService bookingFeedbackMailService;
 
     /**
      * tr: Tamamlanma ile aynı tranzaksiyada. Satır varsa onu döner, reacted bayrağını geri almaz.
@@ -122,7 +125,8 @@ public class BookingFeedbackService {
         if (BookingFeedbackVisibility.is(status, BookingFeedbackVisibility.SUBMITTED)) {
             throw new ConflictException("feedback already submitted");
         }
-        if (!BookingFeedbackVisibility.is(status, BookingFeedbackVisibility.REJECTED)) {
+        boolean firstClose = !BookingFeedbackVisibility.is(status, BookingFeedbackVisibility.REJECTED);
+        if (firstClose) {
             owned.feedback().setVisibilityStatus(BookingFeedbackVisibility.REJECTED.apiValue());
             owned.feedback().setRating(null);
             owned.feedback().setNote(null);
@@ -132,6 +136,9 @@ public class BookingFeedbackService {
             feedbackRepository.saveAndFlush(owned.feedback());
         }
         markReacted(owned.booking());
+        if (firstClose) {
+            mailAfterCommit(owned.feedback().getId());
+        }
         return view(owned.booking(), owned.feedback());
     }
 
@@ -160,6 +167,7 @@ public class BookingFeedbackService {
         feedbackRepository.saveAndFlush(owned.feedback());
         markReacted(owned.booking());
         refreshAverages(owned.feedback());
+        mailAfterCommit(owned.feedback().getId());
         return view(owned.booking(), owned.feedback());
     }
 
@@ -336,6 +344,29 @@ public class BookingFeedbackService {
         }
         double avg = scores.stream().mapToInt(Integer::intValue).average().orElse(0d);
         return Math.round(avg * 10d) / 10d;
+    }
+
+    private void mailAfterCommit(Long feedbackId) {
+        if (feedbackId == null) {
+            return;
+        }
+        Runnable send = () -> {
+            try {
+                bookingFeedbackMailService.send(feedbackId);
+            } catch (Exception ignored) {
+                // Mail cavabı geri almır. Səbəb mail servisində loglanır.
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    send.run();
+                }
+            });
+        } else {
+            send.run();
+        }
     }
 
     private void markReacted(Booking booking) {

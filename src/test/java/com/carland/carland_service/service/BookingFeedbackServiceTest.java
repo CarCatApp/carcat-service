@@ -41,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,6 +54,7 @@ class BookingFeedbackServiceTest {
     @Mock BranchRepository branchRepository;
     @Mock PartnerRepository partnerRepository;
     @Mock CustomerRepository customerRepository;
+    @Mock BookingFeedbackMailService bookingFeedbackMailService;
     @InjectMocks BookingFeedbackService service;
 
     Partner partner;
@@ -120,6 +122,7 @@ class BookingFeedbackServiceTest {
         assertEquals(false, out.getFeedbackReacted());
         assertEquals(69L, out.getBookingFeedbackId());
         assertNull(out.getRating());
+        verify(bookingFeedbackMailService, never()).send(any());
     }
 
     @Test
@@ -155,6 +158,21 @@ class BookingFeedbackServiceTest {
         assertEquals(true, out.getFeedbackReacted());
         assertEquals(true, booking.getFeedbackReacted());
         assertNull(feedback.getRating());
+        verify(bookingFeedbackMailService).send(69L);
+    }
+
+    @Test
+    void rejectAgainDoesNotMailTwice() {
+        feedback.setVisibilityStatus("rejected");
+        booking.setFeedbackReacted(true);
+        when(bookingRepository.findById(31L)).thenReturn(Optional.of(booking));
+        when(feedbackRepository.findByBookingId(31L)).thenReturn(Optional.of(feedback));
+
+        BookingFeedbackResponse out = service.reject(54L, "31");
+
+        assertEquals("rejected", out.getVisibilityStatus());
+        verify(bookingFeedbackMailService, never()).send(any());
+        verify(feedbackRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -196,6 +214,7 @@ class BookingFeedbackServiceTest {
         assertEquals(2L, branch.getRatingCount());
         assertEquals(4.7, partner.getRating());
         assertEquals(3L, partner.getRatingCount());
+        verify(bookingFeedbackMailService).send(69L);
     }
 
     @Test
@@ -217,6 +236,31 @@ class BookingFeedbackServiceTest {
                 .build());
 
         assertEquals("ok", out.getNote());
+        verify(bookingFeedbackMailService).send(69L);
+    }
+
+    @Test
+    void mailFailureDoesNotUndoSubmit() {
+        feedback.setVisibilityStatus("seen");
+        when(bookingRepository.findById(31L)).thenReturn(Optional.of(booking));
+        when(feedbackRepository.findByBookingId(31L)).thenReturn(Optional.of(feedback));
+        when(feedbackRepository.saveAndFlush(feedback)).thenReturn(feedback);
+        when(branchRepository.findById(7L)).thenReturn(Optional.of(branch));
+        when(feedbackRepository.findByBranchIdAndVisibilityStatus(7L, "submitted"))
+                .thenReturn(List.of(BookingFeedback.builder().rating(4).build()));
+        when(feedbackRepository.findByPartnerIdAndVisibilityStatus(1L, "submitted"))
+                .thenReturn(List.of(BookingFeedback.builder().rating(4).build()));
+        when(branchRepository.save(branch)).thenReturn(branch);
+        when(partnerRepository.save(partner)).thenReturn(partner);
+        doThrow(new RuntimeException("brevo")).when(bookingFeedbackMailService).send(69L);
+
+        BookingFeedbackResponse out = service.submit(54L, "31", BookingFeedbackSubmitRequest.builder()
+                .rating(4)
+                .note("yaxşı")
+                .build());
+
+        assertEquals("submitted", out.getVisibilityStatus());
+        assertEquals(4, out.getRating());
     }
 
     @Test

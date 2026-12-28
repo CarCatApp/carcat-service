@@ -27,6 +27,14 @@ public interface PushNotificationService {
     void send(String title, String body, String deviceToken, Map<String, String> data, String groupKey);
 
     /**
+     * tr: Staff cihazına {@code carcat-partner} ile push. Müşteri Firebase uygulamasını kullanmaz.
+     *     Dönen değer FCM message id; hata olursa RuntimeException.
+     * en: Staff-device push through {@code carcat-partner}. Does not use the customer Firebase app.
+     *     Returns the FCM message id; failures raise RuntimeException.
+     */
+    String sendPartner(String title, String body, String deviceToken, Map<String, String> data);
+
+    /**
      * tr: FCM sendEachForMulticast; en fazla 500 token. Dönen liste token sırasıyla başarı/başarısız.
      * en: FCM sendEachForMulticast; max 500 tokens. Returned list is success/fail aligned to token order.
      */

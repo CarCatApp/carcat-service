@@ -18,10 +18,17 @@ extraVolumes:
   - name: firebase
     secret:
       secretName: carland-firebase
+  - name: firebase-partner
+    secret:
+      secretName: carland-firebase-partner
 extraVolumeMounts:
   - name: firebase
     mountPath: /app/firebase.json
     subPath: firebase.json
+    readOnly: true
+  - name: firebase-partner
+    mountPath: /app/firebase-partner.json
+    subPath: firebase-partner.json
     readOnly: true
 
 # Non-secret config (Spring env binding). Secrets override via envFrom, but

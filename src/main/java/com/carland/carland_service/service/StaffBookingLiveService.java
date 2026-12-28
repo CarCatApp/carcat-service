@@ -19,8 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * tr: Şube başına açık ekran bağlantıları. Cron yok. Rezervasyon commit olunca o şubeye bir satır gider və əməliyyat poçtuna mail düşür.
- * en: Open screen connections per branch. No cron. One line goes to that branch after the booking commits, and the ops mailbox is mailed.
+ * tr: Şube başına açık ekran bağlantıları. Cron yok. Rezervasyon commit olunca o şubeye bir satır gider, əməliyyat poçtuna mail düşür və staff cihazına FCM gedir.
+ * en: Open screen connections per branch. No cron. One line goes to that branch after the booking commits, the ops mailbox is mailed, and staff devices get FCM.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +32,7 @@ public class StaffBookingLiveService {
 
     private final ObjectMapper objectMapper;
     private final BookingCreatedMailService bookingCreatedMailService;
+    private final StaffBookingPushService staffBookingPushService;
     private final ConcurrentHashMap<Long, CopyOnWriteArrayList<SseEmitter>> open = new ConcurrentHashMap<>();
     /** Head admin: tüm şubelerin chat/arrival olayları tek hatta. */
     private final CopyOnWriteArrayList<SseEmitter> headOpen = new CopyOnWriteArrayList<>();
@@ -73,6 +74,7 @@ public class StaffBookingLiveService {
         }
         afterCommit(() -> {
             bookingCreatedMailService.send(arrival);
+            staffBookingPushService.sendNewBooking(arrival);
             deliver(arrival);
             deliverRefresh(arrival.getBranchId(), null);
         });
