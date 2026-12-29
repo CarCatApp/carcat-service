@@ -144,7 +144,16 @@ public class BookingFeedbackService {
 
     @Transactional
     public BookingFeedbackResponse submit(Long userId, String bookingKey, BookingFeedbackSubmitRequest request) {
-        Owned owned = owned(userId, bookingKey);
+        return applySubmit(owned(userId, bookingKey), request);
+    }
+
+    @Transactional
+    public BookingFeedbackResponse submitByCarIds(Collection<Long> carIds, String bookingKey,
+                                                  BookingFeedbackSubmitRequest request) {
+        return applySubmit(ownedByCarIds(carIds, bookingKey), request);
+    }
+
+    private BookingFeedbackResponse applySubmit(Owned owned, BookingFeedbackSubmitRequest request) {
         String status = owned.feedback().getVisibilityStatus();
         if (BookingFeedbackVisibility.is(status, BookingFeedbackVisibility.REJECTED)) {
             throw new ConflictException("feedback already rejected");
@@ -383,6 +392,16 @@ public class BookingFeedbackService {
         Booking booking = loadBooking(bookingKey);
         if (booking.getCustomerUserId() == null || !booking.getCustomerUserId().equals(userId)) {
             throw new ForbiddenException("booking is not yours");
+        }
+        BookingFeedback feedback = feedbackRepository.findByBookingId(booking.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("booking feedback not found"));
+        return new Owned(booking, feedback);
+    }
+
+    private Owned ownedByCarIds(Collection<Long> carIds, String bookingKey) {
+        Booking booking = loadBooking(bookingKey);
+        if (booking.getCarId() == null || carIds == null || !carIds.contains(booking.getCarId())) {
+            throw new ResourceNotFoundException("booking not found");
         }
         BookingFeedback feedback = feedbackRepository.findByBookingId(booking.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("booking feedback not found"));

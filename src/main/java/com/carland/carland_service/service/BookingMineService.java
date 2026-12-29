@@ -57,6 +57,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -137,23 +138,23 @@ public class BookingMineService {
         Page<Long> ids = PURPOSE_ALL.equals(wanted)
                 ? allIds(customerUserId, carId, statuses, pageable)
                 : latestIds(customerUserId, carId, statuses, pageable);
-        List<Booking> rows = loadInIdOrder(ids.getContent());
-        Map<Long, List<String>> keys = keysByBooking(rows);
-        Set<Long> withPhoto = partnerIdsWithPhoto(rows);
-        Map<Long, Integer> unread = unreadByBooking(rows);
-        Map<Long, BookingFeedback> feedbacks = feedbackByBooking(rows);
-        List<BookingView> items = new ArrayList<>();
-        for (Booking booking : rows) {
-            items.add(toView(booking, keys.getOrDefault(booking.getId(), List.of()), timezone, withPhoto,
-                    acceptLanguage, unread.getOrDefault(booking.getId(), 0), feedbacks.get(booking.getId())));
+        return toMineResponse(ids, countsOf(customerUserId, carId), safePage, size, timezone, acceptLanguage);
+    }
+
+    @Transactional(readOnly = true)
+    public BookingMineResponse listByCarIds(Collection<Long> carIds, String statusCsv,
+                                            Integer page, Integer pageSize, String acceptLanguage) {
+        int safePage = page == null || page < 0 ? 0 : page;
+        int size = pageSize == null || pageSize < 1 ? 20 : Math.min(pageSize, 50);
+        if (carIds == null || carIds.isEmpty()) {
+            return emptyMine(safePage, size);
         }
-        return BookingMineResponse.builder()
-                .counts(countsOf(customerUserId, carId))
-                .page(safePage)
-                .pageSize(size)
-                .total(ids.getTotalElements())
-                .items(items)
-                .build();
+        Pageable pageable = PageRequest.of(safePage, size);
+        List<String> statuses = parseStatuses(statusCsv);
+        Page<Long> ids = statuses.isEmpty()
+                ? bookingRepository.findAllIdsByCarIdIn(carIds, pageable)
+                : bookingRepository.findAllIdsByCarIdInAndStatusIn(carIds, statuses, pageable);
+        return toMineResponse(ids, countsOfCarIds(carIds), safePage, size, DEFAULT_TZ, acceptLanguage);
     }
 
     @Transactional(readOnly = true)
@@ -172,6 +173,22 @@ public class BookingMineService {
         }
         String timezone = timezoneHeader == null || timezoneHeader.isBlank() ? DEFAULT_TZ : timezoneHeader.trim();
         Booking booking = loadOwned(customerUserId, bookingKey.trim());
+        return toDetail(booking, timezone, acceptLanguage);
+    }
+
+    @Transactional(readOnly = true)
+    public BookingDetailResponse detailByCarIds(Collection<Long> carIds, String bookingKey, String acceptLanguage) {
+        if (bookingKey == null || bookingKey.isBlank()) {
+            throw MissingFieldException.required("bookingId");
+        }
+        Booking booking = loadByKey(bookingKey.trim());
+        if (booking.getCarId() == null || carIds == null || !carIds.contains(booking.getCarId())) {
+            throw new ResourceNotFoundException("booking not found");
+        }
+        return toDetail(booking, DEFAULT_TZ, acceptLanguage);
+    }
+
+    private BookingDetailResponse toDetail(Booking booking, String timezone, String acceptLanguage) {
         List<BookingItem> rows = booking.getId() == null
                 ? List.of()
                 : bookingItemRepository.findByBooking_IdOrderByIdAsc(booking.getId());
@@ -378,24 +395,57 @@ public class BookingMineService {
     }
 
     private Booking loadOwned(Long customerUserId, String bookingKey) {
-        Booking booking;
-        if (bookingKey.regionMatches(true, 0, "CC-", 0, 3)) {
-            booking = bookingRepository.findByRef(bookingKey.toUpperCase())
-                    .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
-        } else {
-            Long id;
-            try {
-                id = Long.valueOf(bookingKey);
-            } catch (NumberFormatException ex) {
-                throw new ResourceNotFoundException("booking not found");
-            }
-            booking = bookingRepository.findById(id)
-                    .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
-        }
+        Booking booking = loadByKey(bookingKey);
         if (booking.getCustomerUserId() == null || !booking.getCustomerUserId().equals(customerUserId)) {
             throw new ForbiddenException("booking is not yours");
         }
         return booking;
+    }
+
+    private Booking loadByKey(String bookingKey) {
+        if (bookingKey.regionMatches(true, 0, "CC-", 0, 3)) {
+            return bookingRepository.findByRef(bookingKey.toUpperCase())
+                    .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
+        }
+        Long id;
+        try {
+            id = Long.valueOf(bookingKey);
+        } catch (NumberFormatException ex) {
+            throw new ResourceNotFoundException("booking not found");
+        }
+        return bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("booking not found"));
+    }
+
+    private BookingMineResponse toMineResponse(Page<Long> ids, Map<String, Long> counts,
+                                               int page, int size, String timezone, String acceptLanguage) {
+        List<Booking> rows = loadInIdOrder(ids.getContent());
+        Map<Long, List<String>> keys = keysByBooking(rows);
+        Set<Long> withPhoto = partnerIdsWithPhoto(rows);
+        Map<Long, Integer> unread = unreadByBooking(rows);
+        Map<Long, BookingFeedback> feedbacks = feedbackByBooking(rows);
+        List<BookingView> items = new ArrayList<>();
+        for (Booking booking : rows) {
+            items.add(toView(booking, keys.getOrDefault(booking.getId(), List.of()), timezone, withPhoto,
+                    acceptLanguage, unread.getOrDefault(booking.getId(), 0), feedbacks.get(booking.getId())));
+        }
+        return BookingMineResponse.builder()
+                .counts(counts)
+                .page(page)
+                .pageSize(size)
+                .total(ids.getTotalElements())
+                .items(items)
+                .build();
+    }
+
+    private BookingMineResponse emptyMine(int page, int size) {
+        return BookingMineResponse.builder()
+                .counts(emptyCounts())
+                .page(page)
+                .pageSize(size)
+                .total(0)
+                .items(List.of())
+                .build();
     }
 
     private BookingCarView carOf(Booking booking) {
@@ -535,13 +585,28 @@ public class BookingMineService {
     }
 
     private Map<String, Long> countsOf(Long userId, Long carId) {
+        List<Object[]> rows = carId == null
+                ? bookingRepository.countGroupByStatus(userId)
+                : bookingRepository.countGroupByStatusAndCarId(userId, carId);
+        return fillCounts(rows);
+    }
+
+    private Map<String, Long> countsOfCarIds(Collection<Long> carIds) {
+        return fillCounts(bookingRepository.countGroupByStatusAndCarIdIn(carIds));
+    }
+
+    private Map<String, Long> emptyCounts() {
+        return fillCounts(List.of());
+    }
+
+    private Map<String, Long> fillCounts(List<Object[]> rows) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (BookingStatus status : BookingStatus.values()) {
             counts.put(status.apiValue(), 0L);
         }
-        List<Object[]> rows = carId == null
-                ? bookingRepository.countGroupByStatus(userId)
-                : bookingRepository.countGroupByStatusAndCarId(userId, carId);
+        if (rows == null) {
+            return counts;
+        }
         for (Object[] row : rows) {
             if (row == null || row.length < 2 || row[0] == null) {
                 continue;

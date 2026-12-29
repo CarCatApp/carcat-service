@@ -594,6 +594,40 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     @Query("select b.status, count(b) from Booking b where b.customerUserId = :userId and b.carId = :carId group by b.status")
     List<Object[]> countGroupByStatusAndCarId(@Param("userId") Long userId, @Param("carId") Long carId);
 
+    @Query(
+            value = """
+                    select b.id from Booking b
+                    where b.carId in :carIds
+                    order by b.createdAt desc, b.id desc
+                    """,
+            countQuery = """
+                    select count(b) from Booking b
+                    where b.carId in :carIds
+                    """
+    )
+    Page<Long> findAllIdsByCarIdIn(@Param("carIds") Collection<Long> carIds, Pageable pageable);
+
+    @Query(
+            value = """
+                    select b.id from Booking b
+                    where b.carId in :carIds
+                      and b.status in :statuses
+                    order by b.createdAt desc, b.id desc
+                    """,
+            countQuery = """
+                    select count(b) from Booking b
+                    where b.carId in :carIds
+                      and b.status in :statuses
+                    """
+    )
+    Page<Long> findAllIdsByCarIdInAndStatusIn(
+            @Param("carIds") Collection<Long> carIds,
+            @Param("statuses") Collection<String> statuses,
+            Pageable pageable);
+
+    @Query("select b.status, count(b) from Booking b where b.carId in :carIds group by b.status")
+    List<Object[]> countGroupByStatusAndCarIdIn(@Param("carIds") Collection<Long> carIds);
+
     boolean existsByRange_RangeIdIn(Collection<Long> rangeIds);
 
     /**
