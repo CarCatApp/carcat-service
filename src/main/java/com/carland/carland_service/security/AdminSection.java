@@ -13,6 +13,7 @@ public enum AdminSection {
     USERS("users", "Users", "/admin/users", false, "/admin/users"),
     CLIENT_EVENTS("client-events", "Xətalar", "/admin/client-events", false, "/admin/client-events"),
     FEEDBACKS("feedbacks", "Feedbacks", "/admin/feedbacks", false, "/admin/feedbacks"),
+    CASCO("casco", "Kasko", "/admin/casco-requests", false, "/admin/casco-requests"),
     BOOKING_FEEDBACK("booking-feedback", "Booking feedback", "/admin/booking-feedback", false, "/admin/booking-feedback"),
     IDDA("idda", "IDDA", "/admin/idda", false, "/admin/idda"),
     IDDA_BALANCE("idda-balance", "iddaBalanceInfo", "/admin/idda-balance", false, "/admin/idda-balance"),

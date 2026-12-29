@@ -27,6 +27,7 @@ class AdminSectionGateTest {
         assertEquals(AdminSection.OPS_SLOTS, AdminSection.match("/admin/ops/slots/data"));
         assertEquals(AdminSection.PERMISSIONS, AdminSection.match("/admin/permissions"));
         assertEquals(AdminSection.APP_ICONS, AdminSection.match("/admin/app-icons"));
+        assertEquals(AdminSection.CASCO, AdminSection.match("/admin/casco-requests"));
         assertNull(AdminSection.match("/admin/unknown"));
     }
 

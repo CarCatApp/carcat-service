@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/admin/carcat-logo.png">
+  <title>Kasko — Carland Admin</title>
+  <link rel="stylesheet" href="/admin/admin.css?v=drawer1">
+  <style>
+    col.c-id      { width: 70px; }
+    col.c-time    { width: 160px; }
+    col.c-status  { width: 120px; }
+    col.c-user    { width: 110px; }
+    col.c-name    { width: 160px; }
+    col.c-phone   { width: 140px; }
+    col.c-car     { width: 80px; }
+    col.c-plate   { width: 120px; }
+    col.c-vin     { width: 180px; }
+    col.c-brand   { width: 140px; }
+    .data-table { min-width: 1280px; }
+    .vin-input { font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: 0.04em; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><img src="/admin/carcat-logo.png" alt=""></span>
+    <span>Carland Admin</span>
+    <nav th:replace="~{fragments/admin-nav :: nav(active='casco')}"></nav>
+  </div>
+  <div class="topbar-actions">
+    <a class="btn btn-logout" href="/admin/logout">Logout</a>
+  </div>
+</header>
+
+<main class="container wide" id="main">
+  <div class="page-head">
+    <div>
+      <h1>Kasko sorğuları</h1>
+      <p class="muted">Müştərinin seçdiyi avtomobil üzrə kasko yenilənməsi. Status mail nəticəsidir.</p>
+    </div>
+    <span class="total">Toplam <strong th:text="${rows.totalElements}">0</strong> kayıt</span>
+  </div>
+
+  <form class="filter-bar" method="get" action="/admin/casco-requests">
+    <div class="filter-field">
+      <label for="phone">Phone</label>
+      <input type="text" id="phone" name="phone" autocomplete="off"
+             placeholder="050" th:value="${filterPhone}">
+    </div>
+    <div class="filter-field">
+      <label for="vin">VIN</label>
+      <input class="vin-input" type="text" id="vin" name="vin" maxlength="17" spellcheck="false" autocomplete="off"
+             placeholder="WBAJA9C5…" th:value="${filterVin}">
+    </div>
+    <div class="filter-field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="" th:selected="${filterStatus == null}">Hamısı</option>
+        <option value="SENT" th:selected="${filterStatus == 'SENT'}">SENT</option>
+        <option value="MAIL_FAILED" th:selected="${filterStatus == 'MAIL_FAILED'}">MAIL_FAILED</option>
+        <option value="PENDING" th:selected="${filterStatus == 'PENDING'}">PENDING</option>
+      </select>
+    </div>
+    <button class="btn btn-filter" type="submit">Filtrele</button>
+    <a class="btn btn-clear"
+       th:if="${filterPhone != null || filterVin != null || filterStatus != null}"
+       href="/admin/casco-requests">Temizle</a>
+  </form>
+
+  <div class="card">
+    <div class="table-wrap">
+      <table class="data-table" id="cascoTable">
+        <colgroup>
+          <col class="c-id">
+          <col class="c-time">
+          <col class="c-status">
+          <col class="c-user">
+          <col class="c-name">
+          <col class="c-phone">
+          <col class="c-car">
+          <col class="c-plate">
+          <col class="c-vin">
+          <col class="c-brand">
+        </colgroup>
+        <thead>
+        <tr>
+          <th>ID</th>
+          <th>Tarix</th>
+          <th>Status</th>
+          <th>Customer ID</th>
+          <th>Müştəri</th>
+          <th>Telefon</th>
+          <th>Car ID</th>
+          <th>Nişan</th>
+          <th>VIN</th>
+          <th>Avtomobil</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${rows}">
+          <td th:text="${row.id}"></td>
+          <td class="muted"
+              th:text="${row.createdAt != null ? #temporals.format(row.createdAt.plusHours(4), 'dd MMM yyyy, HH:mm') : '—'}"></td>
+          <td>
+            <span class="badge"
+                  th:classappend="${row.status == 'SENT'} ? 'badge-success' : (${row.status == 'MAIL_FAILED'} ? 'badge-danger' : '')"
+                  th:text="${row.status}">SENT</span>
+          </td>
+          <td>
+            <a th:if="${row.customerUserId != null}"
+               th:href="@{/admin/cars(userId=${row.customerUserId})}"
+               th:text="${row.customerUserId}"></a>
+            <span class="muted" th:if="${row.customerUserId == null}">—</span>
+          </td>
+          <td th:text="${#strings.trim((row.customerName != null ? row.customerName : '') + ' ' + (row.customerSurname != null ? row.customerSurname : ''))}"></td>
+          <td th:text="${row.customerPhone ?: '—'}"></td>
+          <td th:text="${row.carId}"></td>
+          <td th:text="${T(com.carland.carland_service.util.PlateNumbers).format(row.plateNumber) ?: '—'}"></td>
+          <td class="vin" th:text="${row.vin ?: '—'}" th:title="${row.vin}"></td>
+          <td th:text="${#strings.trim((row.brand != null ? row.brand : '') + ' ' + (row.model != null ? row.model : ''))}"></td>
+        </tr>
+        <tr th:if="${rows.totalElements == 0}">
+          <td colspan="10" class="muted">Kayıt yok</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination" th:if="${totalPages > 1}">
+      <nav>
+        <a class="page-arrow"
+           th:classappend="${currentPage <= 1} ? 'disabled'"
+           th:href="@{/admin/casco-requests(page=${currentPage - 1}, phone=${filterPhone}, vin=${filterVin}, status=${filterStatus})}">
+          &#8592; Prev
+        </a>
+        <a class="page-link" th:if="${windowStart > 1}"
+           th:href="@{/admin/casco-requests(page=1, phone=${filterPhone}, vin=${filterVin}, status=${filterStatus})}">1</a>
+        <span class="ellipsis" th:if="${windowStart > 2}">&#8230;</span>
+        <a th:each="p : ${#numbers.sequence(windowStart, windowEnd)}"
+           class="page-link"
+           th:classappend="${p == currentPage} ? 'active'"
+           th:href="@{/admin/casco-requests(page=${p}, phone=${filterPhone}, vin=${filterVin}, status=${filterStatus})}"
+           th:text="${p}">1</a>
+        <span class="ellipsis" th:if="${windowEnd < totalPages - 1}">&#8230;</span>
+        <a class="page-link" th:if="${windowEnd < totalPages}"
+           th:href="@{/admin/casco-requests(page=${totalPages}, phone=${filterPhone}, vin=${filterVin}, status=${filterStatus})}"
+           th:text="${totalPages}"></a>
+        <a class="page-arrow"
+           th:classappend="${currentPage >= totalPages} ? 'disabled'"
+           th:href="@{/admin/casco-requests(page=${currentPage + 1}, phone=${filterPhone}, vin=${filterVin}, status=${filterStatus})}">
+          Next &#8594;
+        </a>
+      </nav>
+    </div>
+  </div>
+</main>
+
+<script src="/admin/admin.js?v=premium2"></script>
+<script>
+  CarlandAdmin.initColumnToggle(
+    document.getElementById("cascoTable"),
+    "carland-admin-cols-casco",
+    ["ID", "Tarix", "Status", "Customer ID", "Müştəri", "Telefon", "Car ID", "Nişan", "VIN", "Avtomobil"],
+    []
+  );
+</script>
+</body>
+</html>
