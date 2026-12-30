@@ -90,6 +90,7 @@ public class AdminBannerController {
                                                          @RequestParam(required = false) Long promoId,
                                                          @RequestParam(required = false) String expireDate,
                                                          @RequestParam(required = false) Integer sortOrder,
+                                                         @RequestParam(value = "%", required = false) String percent,
                                                          @RequestParam(required = false) MultipartFile file,
                                                          HttpServletRequest request) {
         if (!adminAccessService.isPanelAdmin(request)) {
@@ -111,6 +112,7 @@ public class AdminBannerController {
         body.setPromoId(promoId);
         body.setExpireDate(AdminBannerService.parseExpireDate(expireDate));
         body.setSortOrder(sortOrder);
+        body.setPercent(AdminBannerService.parsePercent(percent));
         return ResponseEntity.ok(adminBannerService.create(body, file));
     }
 

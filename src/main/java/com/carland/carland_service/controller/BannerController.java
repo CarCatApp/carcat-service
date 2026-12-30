@@ -65,7 +65,8 @@ public class BannerController {
                     + "type=promo is returned only when X-User-Id belongs to a customer whose hasPromo is true. "
                     + "Query carId is the car visible in the carousel, with X-User-Id. "
                     + "An old Hyper car omits banners whose branchId is not Hyper. "
-                    + "Without carId the full list stays. Banners with an empty branchId stay.")
+                    + "Without carId the full list stays. Banners with an empty branchId stay. "
+                    + "% is optional. Mobile shows it when it is not null.")
     @GetMapping(produces = JSON_UTF8)
     public ResponseEntity<List<BannerItem>> list(
             @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,
@@ -96,6 +97,7 @@ public class BannerController {
     @Operation(summary = "One visible banner",
             description = "Public. Same fields as the list item, including promoId. "
                     + "title, description and context follow Accept-Language when the banner stores three languages. "
+                    + "% is optional. Mobile shows it when it is not null. "
                     + "404 when the banner is missing, not active, or not showing. "
                     + "A type=promo banner is 404 unless X-User-Id has hasPromo true.")
     @GetMapping(value = "/{id}", produces = JSON_UTF8)

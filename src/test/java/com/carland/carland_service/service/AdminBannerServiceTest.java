@@ -77,6 +77,7 @@ class AdminBannerServiceTest {
         assertEquals("hyper babek prospekti", row.getTitle());
         assertEquals("aci", row.getDescription());
         assertEquals(99L, row.getBranchId());
+        assertNull(row.getPercent());
         assertFalse(row.getShowing());
         assertEquals(Banner.ACTIVE, row.getStatus());
         verifyNoInteractions(branchRepository);
@@ -262,6 +263,7 @@ class AdminBannerServiceTest {
         assertEquals("Babek", row.getTitle());
         assertEquals(3L, row.getBranchId());
         assertEquals(Banner.ACTIVE, row.getStatus());
+        assertNull(row.getPercent());
     }
 
     @Test
@@ -645,6 +647,89 @@ class AdminBannerServiceTest {
         body.setDescription("qisa metn");
 
         assertThrows(MissingFieldException.class, () -> service.create(body, null));
+    }
+
+    @Test
+    void createStoresAnOptionalPercent() {
+        when(bannerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AdminBannerSaveRequest body = body("Babek", "aciqliq", 4L);
+        body.setPercent(20);
+
+        AdminBannerRow row = service.create(body);
+
+        assertEquals(20, row.getPercent());
+    }
+
+    @Test
+    void createRejectsAPercentOutsideZeroToHundred() {
+        AdminBannerSaveRequest body = body("Babek", "aciqliq", 4L);
+        body.setPercent(101);
+
+        assertThrows(InvalidStatusException.class, () -> service.create(body));
+        verify(bannerRepository, never()).save(any());
+    }
+
+    @Test
+    void mobileListReturnsPercentWhenItIsFilled() {
+        Banner banner = Banner.builder()
+                .id(4L)
+                .title("hyper babek prospekti")
+                .description("Yağ dəyişimi")
+                .branchId(12L)
+                .percent(20)
+                .showing(true)
+                .status(Banner.ACTIVE)
+                .build();
+        when(bannerRepository.findVisible(Banner.ACTIVE)).thenReturn(List.of(banner));
+
+        BannerItem item = service.visible("az").get(0);
+
+        assertEquals(20, item.getPercent());
+    }
+
+    @Test
+    void editCanSetAndClearPercent() {
+        Banner existing = stored(true);
+        existing.setPercent(10);
+        when(bannerRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(bannerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AdminBannerSaveRequest set = body("Babek", "yeni metn", 3L);
+        set.setPercent(25);
+
+        AdminBannerRow edited = service.update(1L, set);
+
+        assertEquals(25, edited.getPercent());
+        assertTrue(edited.getShowing());
+
+        AdminBannerSaveRequest clear = body("Babek", "yeni metn", 3L);
+        AdminBannerRow cleared = service.update(1L, clear);
+
+        assertNull(cleared.getPercent());
+        assertTrue(cleared.getShowing());
+    }
+
+    @Test
+    void showingToggleLeavesPercent() {
+        Banner existing = stored(true);
+        existing.setPercent(30);
+        when(bannerRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(bannerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AdminBannerSaveRequest body = new AdminBannerSaveRequest();
+        body.setShowing(false);
+
+        AdminBannerRow row = service.update(1L, body);
+
+        assertFalse(row.getShowing());
+        assertEquals(30, row.getPercent());
+    }
+
+    @Test
+    void parsePercentAcceptsBlankAndRejectsJunk() {
+        assertNull(AdminBannerService.parsePercent("  "));
+        assertEquals(0, AdminBannerService.parsePercent("0"));
+        assertEquals(100, AdminBannerService.parsePercent("100"));
+        assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("20%"));
+        assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("101"));
     }
 
     private static AdminBannerSaveRequest body(String title, String description, Long branchId) {

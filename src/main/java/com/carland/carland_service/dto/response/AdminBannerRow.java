@@ -1,5 +1,6 @@
 package com.carland.carland_service.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
 
@@ -25,6 +26,8 @@ public class AdminBannerRow {
     Long branchId;
     String url;
     Integer sortOrder;
+    @JsonProperty("%")
+    Integer percent;
     Boolean showing;
     String status;
 }

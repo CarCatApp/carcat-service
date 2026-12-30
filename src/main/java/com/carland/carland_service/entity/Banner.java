@@ -22,6 +22,7 @@ import lombok.experimental.FieldDefaults;
  *     title, description ve context az metnidir. titleEn, descriptionEn, contextEn ve ru karşılıkları
  *     doluysa banner üç dildir; mobil Accept-Language ile birini seçer. Hepsi boşsa eski tek dil:
  *     lang az, en veya ru, boş lang az sayılır. expireDate Bakü günüdür; boşsa süresiz.
+ *     percent isteğe bağlıdır; doluysa mobil gösterir.
  *     Silme satırı silmez, status=deactive olur. Liste yalnız active okur.
  *     active geri dönüşü admin ekranında yok; DB'de elle SQL.
  * en: Admin banner. branchId is stored on its own and can be typed by hand.
@@ -30,6 +31,7 @@ import lombok.experimental.FieldDefaults;
  *     holds three languages and mobile picks one with Accept-Language. When those columns are empty the
  *     row is a legacy single language: lang is az, en, or ru, and a blank lang counts as az.
  *     expireDate is a Baku date; blank never expires.
+ *     percent is optional; mobile shows it when it is filled.
  *     Delete sets status=deactive. The list reads active only.
  *     Turning a row active again is a manual SQL update.
  */
@@ -109,6 +111,13 @@ public class Banner {
     /** tr: Slayt sırası. Küçük sayı önde. Boş olanlar sonda. / en: Slide order. Smaller numbers come first. Nulls go last. */
     @Column(name = "sort_order")
     Integer sortOrder;
+
+    /**
+     * tr: İsteğe bağlı yüzde. Boşsa mobil göstermez. 0–100.
+     * en: Optional percent. Mobile hides a null value. 0–100.
+     */
+    @Column(name = "percent")
+    Integer percent;
 
     /**
      * tr: Yalnız en/ru kolonları boş olan eski satır. Üç dil doluysa title kolonu az'dır ve lang az kalır.

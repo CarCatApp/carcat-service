@@ -1,9 +1,12 @@
 package com.carland.carland_service.controller;
 
+import com.carland.carland_service.dto.request.AdminBannerSaveRequest;
 import com.carland.carland_service.security.AdminAccessService;
+import com.carland.carland_service.security.BusinessAccessClaims;
 import com.carland.carland_service.service.AdminBannerService;
 import com.carland.carland_service.service.FeatureFlagService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -11,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -39,6 +43,9 @@ class AdminBannerControllerTest {
     @MockitoBean
     private FeatureFlagService featureFlagService;
 
+    @MockitoBean
+    private BusinessAccessClaims businessAccessClaims;
+
     @Test
     void guestIsSentToLogin() throws Exception {
         when(adminAccessService.isPanelAdmin(any())).thenReturn(false);
@@ -64,7 +71,10 @@ class AdminBannerControllerTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"titleEn\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"titleRu\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"descriptionEn\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"expireDate\"")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"expireDate\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"percent\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"editPercent\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">%</label>")));
     }
 
     @Test
@@ -89,5 +99,19 @@ class AdminBannerControllerTest {
                 .andExpect(status().isOk());
 
         verify(adminBannerService).update(eq(5L), any());
+    }
+
+    @Test
+    void jsonPercentFieldReachesTheEdit() throws Exception {
+        when(adminAccessService.isPanelAdmin(any())).thenReturn(true);
+
+        mockMvc.perform(put("/admin/banners/5")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"A\",\"description\":\"abc\",\"%\":20}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<AdminBannerSaveRequest> body = ArgumentCaptor.forClass(AdminBannerSaveRequest.class);
+        verify(adminBannerService).update(eq(5L), body.capture());
+        assertEquals(20, body.getValue().getPercent());
     }
 }

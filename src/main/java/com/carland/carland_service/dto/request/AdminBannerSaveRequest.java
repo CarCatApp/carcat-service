@@ -1,5 +1,6 @@
 package com.carland.carland_service.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -22,6 +23,9 @@ public class AdminBannerSaveRequest {
     Long branchId;
     String url;
     Integer sortOrder;
+    /** tr: JSON adı %. Boşsa null. / en: JSON name is %. Blank stays null. */
+    @JsonProperty("%")
+    Integer percent;
     Boolean showing;
     String status;
 }

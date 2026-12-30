@@ -37,6 +37,7 @@ import java.util.Set;
  *     Yeni kayıt title, description ve context'i az, en, ru olarak aynı id'de tutar.
  *     Mobil Accept-Language ile o dilin metnini alır. en/ru kolonları boş eski satır tek dildir; lang az, en, ru, boş lang az.
  *     Liste dönmeden expireDate'i Bakü gününden önce olan showing kapanır, sonra liste döner.
+ *     percent isteğe bağlıdır. Boşsa null kalır; mobil null değilse gösterir. 0–100.
  *     Fotoğraf photo:banner:{bannerId}. Yazan replaceBannerPhoto, commit sonrası evict.
  * en: Admin banner. No Redis. More than one row may have showing=true.
  *     Order is sortOrder ascending, then larger id first.
@@ -46,6 +47,7 @@ import java.util.Set;
  *     Mobile receives that language from Accept-Language. A legacy row with empty en/ru columns is one language:
  *     lang is az, en or ru, and a blank lang is az.
  *     Before a list returns, showing is turned off when expireDate is before today's Baku date.
+ *     percent is optional. Blank stays null; mobile shows a filled value. 0–100.
  *     Photo key photo:banner:{bannerId}. replaceBannerPhoto evicts it after commit.
  */
 @Service
@@ -168,6 +170,7 @@ public class AdminBannerService {
                 .branchId(readBranchId(type, body))
                 .url(readUrl(type, body == null ? null : body.getUrl()))
                 .sortOrder(readSortOrder(body == null ? null : body.getSortOrder()))
+                .percent(readPercent(body == null ? null : body.getPercent()))
                 .showing(false)
                 .status(Banner.ACTIVE)
                 .build();
@@ -206,7 +209,7 @@ public class AdminBannerService {
                 || body.getTitleEn() != null || body.getDescriptionEn() != null || body.getContextEn() != null
                 || body.getTitleRu() != null || body.getDescriptionRu() != null || body.getContextRu() != null
                 || body.getPromoId() != null || body.getBranchId() != null || body.getSortOrder() != null
-                || body.getUrl() != null || body.getExpireDate() != null;
+                || body.getUrl() != null || body.getExpireDate() != null || body.getPercent() != null;
         if (text) {
             String type = storedType(banner);
             Long previousPromoId = banner.getPromoId();
@@ -224,6 +227,7 @@ public class AdminBannerService {
             banner.setContextRu(ru.context());
             banner.setLang(Banner.AZ);
             banner.setExpireDate(body.getExpireDate());
+            banner.setPercent(readPercent(body.getPercent()));
             if (body.getSortOrder() != null) {
                 banner.setSortOrder(body.getSortOrder());
             }
@@ -275,6 +279,7 @@ public class AdminBannerService {
                 .branchId(banner.getBranchId())
                 .url(banner.getUrl())
                 .sortOrder(banner.getSortOrder())
+                .percent(banner.getPercent())
                 .showing(Boolean.TRUE.equals(banner.getShowing()))
                 .status(banner.getStatus())
                 .build();
@@ -299,6 +304,7 @@ public class AdminBannerService {
                 .branchId(banner.getBranchId())
                 .url(banner.getUrl())
                 .sortOrder(banner.getSortOrder())
+                .percent(banner.getPercent())
                 .showing(Boolean.TRUE.equals(banner.getShowing()))
                 .status(banner.getStatus())
                 .build();
@@ -330,6 +336,31 @@ public class AdminBannerService {
         } catch (DateTimeException ex) {
             throw new InvalidStatusException("expireDate must be yyyy-MM-dd");
         }
+    }
+
+    /**
+     * tr: Multipart %. Boşsa null. Tam sayı 0–100.
+     * en: Multipart %. Blank is null. A whole number from 0 to 100.
+     */
+    public static Integer parsePercent(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return readPercent(Integer.valueOf(raw.trim()));
+        } catch (NumberFormatException ex) {
+            throw new InvalidStatusException("% must be a whole number from 0 to 100");
+        }
+    }
+
+    static Integer readPercent(Integer percent) {
+        if (percent == null) {
+            return null;
+        }
+        if (percent < 0 || percent > 100) {
+            throw new InvalidStatusException("% must be a whole number from 0 to 100");
+        }
+        return percent;
     }
 
     static String storedType(Banner banner) {

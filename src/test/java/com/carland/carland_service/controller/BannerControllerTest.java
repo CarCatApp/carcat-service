@@ -4,6 +4,7 @@ import com.carland.carland_service.dto.response.BannerItem;
 import com.carland.carland_service.entity.Banner;
 import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.repository.CustomerRepository;
+import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.security.CustomFilter;
 import com.carland.carland_service.security.JWTConfiguration;
 import com.carland.carland_service.service.AdminBannerService;
@@ -48,6 +49,9 @@ class BannerControllerTest {
     @MockitoBean
     private CustomerRepository customerRepository;
 
+    @MockitoBean
+    private AdminAccessService adminAccessService;
+
     @Test
     void emptyWithoutTokenIs200Array() throws Exception {
         when(adminBannerService.visible("az")).thenReturn(List.of());
@@ -66,6 +70,7 @@ class BannerControllerTest {
                 .title("hyper babek prospekti")
                 .description("Yağ dəyişimi")
                 .branchId(12L)
+                .percent(20)
                 .showing(true)
                 .status("active")
                 .build()));
@@ -77,6 +82,7 @@ class BannerControllerTest {
                 .andExpect(jsonPath("$[0].title").value("hyper babek prospekti"))
                 .andExpect(jsonPath("$[0].description").value("Yağ dəyişimi"))
                 .andExpect(jsonPath("$[0].branchId").value(12))
+                .andExpect(jsonPath("$[0]['%']").value(20))
                 .andExpect(jsonPath("$[0].showing").value(true))
                 .andExpect(jsonPath("$[0].status").value("active"));
     }
@@ -114,6 +120,7 @@ class BannerControllerTest {
                 .promoId(3L)
                 .title("Yay")
                 .description("endirim")
+                .percent(15)
                 .showing(true)
                 .status("active")
                 .build());
@@ -123,7 +130,8 @@ class BannerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(4))
                 .andExpect(jsonPath("$.promoId").value(3))
-                .andExpect(jsonPath("$.type").value("promo"));
+                .andExpect(jsonPath("$.type").value("promo"))
+                .andExpect(jsonPath("$['%']").value(15));
     }
 
     @Test
@@ -154,6 +162,21 @@ class BannerControllerTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$[0].type").value("service"));
+    }
+
+    @Test
+    void blankPercentStaysNull() throws Exception {
+        when(adminBannerService.visible("az")).thenReturn(List.of(BannerItem.builder()
+                .id(4L)
+                .title("hyper babek prospekti")
+                .description("Yağ dəyişimi")
+                .showing(true)
+                .status("active")
+                .build()));
+
+        mockMvc.perform(get("/api/v1/banners"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]['%']").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.carland.carland_service.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -9,7 +10,9 @@ import java.time.LocalDate;
 
 /**
  * tr: Mobil banner öğesi. title, description, context ve lang Accept-Language ile seçilen dildir. id üç dilde aynıdır.
+ *     % doluysa mobil gösterir; null ise gizler.
  * en: Mobile banner item. title, description, context and lang are the Accept-Language copy. id is the same for all three.
+ *     Mobile shows % when it is filled and hides a null value.
  */
 @Data
 @Builder
@@ -27,6 +30,8 @@ public class BannerItem {
     private Long branchId;
     private String url;
     private Integer sortOrder;
+    @JsonProperty("%")
+    private Integer percent;
     private boolean showing;
     private String status;
 }
