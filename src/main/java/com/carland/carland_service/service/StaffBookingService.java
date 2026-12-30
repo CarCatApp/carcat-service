@@ -146,9 +146,11 @@ public class StaffBookingService {
     }
 
     /**
-     * tr: Şube ve partner admin eski tahta: tek istek, en fazla 200 satır, sayaçlar bu kümeden.
+     * tr: Şube admin tek şube. Partner admin branchId yoksa partnerin bütün şubeleri, varsa o şube.
+     *     Eski tahta: tek istek, en fazla 200 satır, sayaçlar bu kümeden.
      *     Head admin ayrı: aktif şubeler, sayfa 20, randevu gününe göre, sayaç gerçek toplam.
-     * en: Branch and partner admin keep the old board: one request, at most 200 rows.
+     * en: Branch admin is one branch. Partner admin with no branchId is every branch of the partner.
+     *     Old board: one request, at most 200 rows.
      *     Head admin is separate: active branches, pages of 20, appointment day, real totals.
      */
     @Transactional(readOnly = true)

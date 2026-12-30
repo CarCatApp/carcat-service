@@ -1,6 +1,7 @@
 package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.StaffBookingArrival;
+import com.carland.carland_service.repository.BranchRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,10 +16,11 @@ class StaffBookingLiveServiceTest {
 
     @Mock BookingCreatedMailService mail;
     @Mock StaffBookingPushService staffPush;
+    @Mock BranchRepository branchRepository;
 
     @Test
     void createNotifiesOpsEvenWhenNoPanelIsOpen() {
-        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail, staffPush);
+        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail, staffPush, branchRepository);
         StaffBookingArrival arrival = StaffBookingArrival.builder().bookingId(4L).branchId(7L).ref("BK4").build();
 
         live.publishAfterCommit(arrival);
@@ -29,7 +31,7 @@ class StaffBookingLiveServiceTest {
 
     @Test
     void missingBookingDoesNotMail() {
-        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail, staffPush);
+        StaffBookingLiveService live = new StaffBookingLiveService(new ObjectMapper(), mail, staffPush, branchRepository);
 
         live.publishAfterCommit(StaffBookingArrival.builder().branchId(7L).build());
 

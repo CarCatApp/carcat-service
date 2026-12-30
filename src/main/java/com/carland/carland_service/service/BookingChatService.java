@@ -180,9 +180,28 @@ public class BookingChatService {
             Long userId, boolean mustChangePassword, Long branchId, String acceptLanguage) {
         BookingStaff staff = bookingStaffAccess.requireStaff(userId, mustChangePassword, acceptLanguage);
         boolean head = BookingStaffRole.HEAD_ADMIN.name().equals(staff.getRole());
+        boolean partnerAdmin = BookingStaffRole.PARTNER_ADMIN.name().equals(staff.getRole());
         List<StaffChatBranchOption> branches = List.of();
         if (head) {
             branches = branchRepository.findActiveWithActivePartner().stream()
+                    .map(branch -> StaffChatBranchOption.builder()
+                            .id(branch.getId())
+                            .name(branch.getName())
+                            .build())
+                    .toList();
+            if (branchId == null) {
+                return StaffChatInboxResponse.builder()
+                        .threads(List.of())
+                        .directThreads(List.of())
+                        .branches(branches)
+                        .build();
+            }
+        } else if (partnerAdmin) {
+            if (staff.getPartner() == null || staff.getPartner().getId() == null) {
+                throw new ForbiddenException("branch required");
+            }
+            branches = branchRepository.findByPartnerIdOrderByIdAsc(staff.getPartner().getId()).stream()
+                    .filter(branch -> !Boolean.FALSE.equals(branch.getActive()))
                     .map(branch -> StaffChatBranchOption.builder()
                             .id(branch.getId())
                             .name(branch.getName())

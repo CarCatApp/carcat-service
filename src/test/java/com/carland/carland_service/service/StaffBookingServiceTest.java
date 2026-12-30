@@ -290,6 +290,22 @@ class StaffBookingServiceTest {
     }
 
     @Test
+    void partnerAdminInboxWithoutBranchUsesPartner() {
+        when(bookingStaffAccess.requireActive(9L, "az")).thenReturn(staff);
+        when(bookingRepository.findByBranch_Partner_IdAndStatusInOrderByCreatedAtDesc(eq(1L), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(booking)));
+        when(bookingItemRepository.findByBooking_IdIn(List.of(1L))).thenReturn(List.of());
+
+        BookingInboxResponse out = service.inbox(9L, false, "board", null, 1, 200, "Asia/Baku", "az");
+
+        assertEquals(1, out.getItems().size());
+        assertEquals(7L, out.getItems().get(0).getBranchId());
+        assertEquals("Xeqani", out.getItems().get(0).getBranchName());
+        verify(bookingStaffAccess, never()).requireWritableBranch(any(), any(), any());
+        verify(bookingRepository, never()).findByBranch_IdAndStatusInOrderByCreatedAtDesc(any(), any(), any());
+    }
+
+    @Test
     void inboxCarIsTheStoredRow() {
         booking.setCarId(15L);
         Car car = Car.builder()

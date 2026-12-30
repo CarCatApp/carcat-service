@@ -2,6 +2,7 @@ package com.carland.carland_service.service;
 
 import com.carland.carland_service.dto.booking.StaffBookingArrival;
 import com.carland.carland_service.dto.booking.StaffChatBookingContext;
+import com.carland.carland_service.repository.BranchRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,9 +34,12 @@ public class StaffBookingLiveService {
     private final ObjectMapper objectMapper;
     private final BookingCreatedMailService bookingCreatedMailService;
     private final StaffBookingPushService staffBookingPushService;
+    private final BranchRepository branchRepository;
     private final ConcurrentHashMap<Long, CopyOnWriteArrayList<SseEmitter>> open = new ConcurrentHashMap<>();
     /** Head admin: tüm şubelerin chat/arrival olayları tek hatta. */
     private final CopyOnWriteArrayList<SseEmitter> headOpen = new CopyOnWriteArrayList<>();
+    /** Partner admin: yalnız o partnerin şubeleri. */
+    private final ConcurrentHashMap<Long, CopyOnWriteArrayList<SseEmitter>> partnerOpen = new ConcurrentHashMap<>();
 
     public SseEmitter listen(Long branchId) {
         SseEmitter emitter = new SseEmitter(0L);
@@ -64,6 +68,22 @@ public class StaffBookingLiveService {
             push(emitter);
         } catch (Exception ex) {
             headOpen.remove(emitter);
+        }
+        return emitter;
+    }
+
+    /** tr: Partner admin için o partnerin bütün şube olayları. en: All of one partner's branch events. */
+    public SseEmitter listenPartner(Long partnerId) {
+        SseEmitter emitter = new SseEmitter(0L);
+        partnerOpen.computeIfAbsent(partnerId, id -> new CopyOnWriteArrayList<>()).add(emitter);
+        emitter.onCompletion(() -> removePartner(partnerId, emitter));
+        emitter.onTimeout(() -> removePartner(partnerId, emitter));
+        emitter.onError(error -> removePartner(partnerId, emitter));
+        try {
+            emitter.send(SseEmitter.event().comment("open"));
+            push(emitter);
+        } catch (Exception ex) {
+            removePartner(partnerId, emitter);
         }
         return emitter;
     }
@@ -178,6 +198,16 @@ public class StaffBookingLiveService {
                 headOpen.remove(emitter);
             }
         }
+        partnerOpen.forEach((partnerId, emitters) -> {
+            for (SseEmitter emitter : emitters) {
+                try {
+                    emitter.send(SseEmitter.event().comment("ping"));
+                    push(emitter);
+                } catch (Exception ex) {
+                    removePartner(partnerId, emitter);
+                }
+            }
+        });
     }
 
     private void deliver(StaffBookingArrival arrival) {
@@ -207,6 +237,7 @@ public class StaffBookingLiveService {
                 headOpen.remove(emitter);
             }
         }
+        deliverPartner(arrival.getBranchId(), "arrival", json);
     }
 
     private void deliverRefresh(Long branchId, Long bookingId) {
@@ -244,6 +275,35 @@ public class StaffBookingLiveService {
                 headOpen.remove(emitter);
             }
         }
+        deliverPartner(branchId, name, json);
+    }
+
+    private void deliverPartner(Long branchId, String name, String json) {
+        Long partnerId = partnerIdOf(branchId);
+        if (partnerId == null) {
+            return;
+        }
+        List<SseEmitter> emitters = partnerOpen.get(partnerId);
+        if (emitters == null) {
+            return;
+        }
+        for (SseEmitter emitter : emitters) {
+            try {
+                emitter.send(SseEmitter.event().name(name).data(json));
+                push(emitter);
+            } catch (Exception ex) {
+                removePartner(partnerId, emitter);
+            }
+        }
+    }
+
+    private Long partnerIdOf(Long branchId) {
+        if (branchId == null) {
+            return null;
+        }
+        return branchRepository.findByIdWithPartner(branchId)
+                .map(branch -> branch.getPartner() == null ? null : branch.getPartner().getId())
+                .orElse(null);
     }
 
     private static void push(SseEmitter emitter) throws IOException {
@@ -258,6 +318,17 @@ public class StaffBookingLiveService {
         emitters.remove(emitter);
         if (emitters.isEmpty()) {
             open.remove(branchId, emitters);
+        }
+    }
+
+    private void removePartner(Long partnerId, SseEmitter emitter) {
+        CopyOnWriteArrayList<SseEmitter> emitters = partnerOpen.get(partnerId);
+        if (emitters == null) {
+            return;
+        }
+        emitters.remove(emitter);
+        if (emitters.isEmpty()) {
+            partnerOpen.remove(partnerId, emitters);
         }
     }
 }

@@ -102,6 +102,27 @@ public class BookingStaffApiController {
         return staffBookingLiveService.listenHead();
     }
 
+    @GetMapping(value = "/api/v1/booking/staff/live/partner", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter livePartner(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage
+    ) {
+        BookingStaff staff = bookingStaffAccess.requireStaff(
+                bookingStaffRequestAuth.userId(request),
+                bookingStaffRequestAuth.mustChangePassword(request),
+                acceptLanguage);
+        if (!BookingStaffRole.PARTNER_ADMIN.name().equals(staff.getRole())
+                || staff.getPartner() == null
+                || staff.getPartner().getId() == null) {
+            throw new ForbiddenException("Partner admin only");
+        }
+        response.setHeader("Cache-Control", "no-cache, no-store, no-transform");
+        response.setHeader("X-Accel-Buffering", "no");
+        response.setHeader("Content-Encoding", "identity");
+        return staffBookingLiveService.listenPartner(staff.getPartner().getId());
+    }
+
     @GetMapping("/api/v1/booking/staff/bookings")
     public BookingInboxResponse inbox(
             HttpServletRequest request,

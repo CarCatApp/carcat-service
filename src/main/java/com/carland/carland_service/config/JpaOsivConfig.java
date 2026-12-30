@@ -25,6 +25,7 @@ public class JpaOsivConfig {
         }
         return uri.endsWith("/live")
                 || uri.endsWith("/live/head")
+                || uri.endsWith("/live/partner")
                 || uri.contains("/messages/live");
     }
 

@@ -12,6 +12,7 @@ class JpaOsivConfigTest {
     void skipsStaffAndChatLivePaths() {
         assertTrue(JpaOsivConfig.isSseLiveRequest(req("/api/v1/booking/staff/live")));
         assertTrue(JpaOsivConfig.isSseLiveRequest(req("/api/v1/booking/staff/live/head")));
+        assertTrue(JpaOsivConfig.isSseLiveRequest(req("/api/v1/booking/staff/live/partner")));
         assertTrue(JpaOsivConfig.isSseLiveRequest(req("/server-carland/api/v1/booking/staff/live")));
         assertTrue(JpaOsivConfig.isSseLiveRequest(req("/api/v1/booking/bookings/x/messages/live")));
         assertTrue(JpaOsivConfig.isSseLiveRequest(req("/api/v1/booking/staff/bookings/9/messages/live")));
