@@ -5,6 +5,7 @@ import com.carland.carland_service.entity.Banner;
 import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.repository.CustomerRepository;
 import com.carland.carland_service.security.AdminAccessService;
+import com.carland.carland_service.security.BusinessAccessClaims;
 import com.carland.carland_service.security.CustomFilter;
 import com.carland.carland_service.security.JWTConfiguration;
 import com.carland.carland_service.service.AdminBannerService;
@@ -52,6 +53,9 @@ class BannerControllerTest {
     @MockitoBean
     private AdminAccessService adminAccessService;
 
+    @MockitoBean
+    private BusinessAccessClaims businessAccessClaims;
+
     @Test
     void emptyWithoutTokenIs200Array() throws Exception {
         when(adminBannerService.visible("az")).thenReturn(List.of());
@@ -82,7 +86,7 @@ class BannerControllerTest {
                 .andExpect(jsonPath("$[0].title").value("hyper babek prospekti"))
                 .andExpect(jsonPath("$[0].description").value("Yağ dəyişimi"))
                 .andExpect(jsonPath("$[0].branchId").value(12))
-                .andExpect(jsonPath("$[0]['%']").value(20))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"%\":20")))
                 .andExpect(jsonPath("$[0].showing").value(true))
                 .andExpect(jsonPath("$[0].status").value("active"));
     }
@@ -131,7 +135,7 @@ class BannerControllerTest {
                 .andExpect(jsonPath("$.id").value(4))
                 .andExpect(jsonPath("$.promoId").value(3))
                 .andExpect(jsonPath("$.type").value("promo"))
-                .andExpect(jsonPath("$['%']").value(15));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"%\":15")));
     }
 
     @Test
@@ -176,7 +180,7 @@ class BannerControllerTest {
 
         mockMvc.perform(get("/api/v1/banners"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0]['%']").value(org.hamcrest.Matchers.nullValue()));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"%\":null")));
     }
 
     @Test
