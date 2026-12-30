@@ -5,6 +5,7 @@ import com.carland.carland_service.dto.response.AdminBannerBranchOption;
 import com.carland.carland_service.dto.response.AdminBannerRow;
 import com.carland.carland_service.dto.response.BannerItem;
 import com.carland.carland_service.entity.Banner;
+import com.carland.carland_service.entity.BannerListSettings;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.Promo;
 import com.carland.carland_service.enums.PartnerId;
@@ -12,6 +13,7 @@ import com.carland.carland_service.exceptions.AlreadyExistsException;
 import com.carland.carland_service.exceptions.InvalidStatusException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
 import com.carland.carland_service.exceptions.MissingFieldException;
+import com.carland.carland_service.repository.BannerListSettingsRepository;
 import com.carland.carland_service.repository.BannerRepository;
 import com.carland.carland_service.repository.BranchRepository;
 import com.carland.carland_service.repository.PromoRepository;
@@ -47,12 +49,14 @@ class AdminBannerServiceTest {
     @Mock BranchRepository branchRepository;
     @Mock PhotoService photoService;
     @Mock PromoRepository promoRepository;
+    @Mock BannerListSettingsRepository bannerListSettingsRepository;
 
     AdminBannerService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminBannerService(bannerRepository, branchRepository, photoService, promoRepository);
+        service = new AdminBannerService(bannerRepository, branchRepository, photoService, promoRepository,
+                bannerListSettingsRepository);
     }
 
     @Test
@@ -751,6 +755,106 @@ class AdminBannerServiceTest {
         assertEquals("15% off", AdminBannerService.formatPercent(15, "en"));
         assertEquals("скидка 15%", AdminBannerService.formatPercent(15, "ru"));
         assertEquals("24% off", AdminBannerService.formatPercent(24, "en-US"));
+    }
+
+    @Test
+    void visibleWithModeKeepsOnlyAFilledPercent() {
+        Banner withPercent = Banner.builder().id(1L).title("Faiz").description("endirim").lang(Banner.AZ)
+                .percent(0).showing(true).status(Banner.ACTIVE).build();
+        Banner blank = Banner.builder().id(2L).title("Sade").description("metn").lang(Banner.AZ)
+                .showing(true).status(Banner.ACTIVE).build();
+        when(bannerListSettingsRepository.findById(BannerListSettings.ROW_ID)).thenReturn(Optional.of(
+                BannerListSettings.builder().id(1L).percentMode(BannerListSettings.WITH).build()));
+        when(bannerRepository.findVisible(Banner.ACTIVE)).thenReturn(List.of(withPercent, blank));
+
+        List<BannerItem> rows = service.visible("az");
+
+        assertEquals(List.of(1L), rows.stream().map(BannerItem::getId).toList());
+        assertEquals("0% endirim", rows.get(0).getPercent());
+    }
+
+    @Test
+    void visibleWithoutModeKeepsOnlyABlankPercent() {
+        Banner withPercent = Banner.builder().id(1L).title("Faiz").description("endirim").lang(Banner.AZ)
+                .percent(15).showing(true).status(Banner.ACTIVE).build();
+        Banner blank = Banner.builder().id(2L).title("Sade").description("metn").lang(Banner.AZ)
+                .showing(true).status(Banner.ACTIVE).build();
+        when(bannerListSettingsRepository.findById(BannerListSettings.ROW_ID)).thenReturn(Optional.of(
+                BannerListSettings.builder().id(1L).percentMode(BannerListSettings.WITHOUT).build()));
+        when(bannerRepository.findVisible(Banner.ACTIVE)).thenReturn(List.of(withPercent, blank));
+
+        List<BannerItem> rows = service.visible("az");
+
+        assertEquals(List.of(2L), rows.stream().map(BannerItem::getId).toList());
+        assertNull(rows.get(0).getPercent());
+    }
+
+    @Test
+    void oldHyperListAlsoHonorsThePercentMode() {
+        Banner hyperPlain = Banner.builder().id(2L).title("Hyper").description("Yağ dəyişimi").branchId(10L)
+                .showing(true).status(Banner.ACTIVE).build();
+        Banner hyperPercent = Banner.builder().id(4L).title("Hyper faiz").description("Yağ dəyişimi").branchId(10L)
+                .percent(15).showing(true).status(Banner.ACTIVE).build();
+        when(bannerListSettingsRepository.findById(BannerListSettings.ROW_ID)).thenReturn(Optional.of(
+                BannerListSettings.builder().id(1L).percentMode(BannerListSettings.WITH).build()));
+        when(bannerRepository.findVisible(Banner.ACTIVE)).thenReturn(List.of(hyperPlain, hyperPercent));
+        when(branchRepository.findByPartnerIdOrderByIdAsc(PartnerId.HYPER.getId()))
+                .thenReturn(List.of(Branch.builder().id(10L).build()));
+
+        List<BannerItem> rows = service.visibleForOldHyper("az");
+
+        assertEquals(List.of(4L), rows.stream().map(BannerItem::getId).toList());
+    }
+
+    @Test
+    void missingPercentModeReturnsEveryBanner() {
+        Banner withPercent = Banner.builder().id(1L).title("Faiz").description("endirim").lang(Banner.AZ)
+                .percent(15).showing(true).status(Banner.ACTIVE).build();
+        Banner blank = Banner.builder().id(2L).title("Sade").description("metn").lang(Banner.AZ)
+                .showing(true).status(Banner.ACTIVE).build();
+        when(bannerRepository.findVisible(Banner.ACTIVE)).thenReturn(List.of(withPercent, blank));
+
+        List<BannerItem> rows = service.visible("az");
+
+        assertEquals(List.of(1L, 2L), rows.stream().map(BannerItem::getId).toList());
+        assertEquals(BannerListSettings.ALL, service.percentMode().getMode());
+    }
+
+    @Test
+    void savePercentModeWritesTheSingleRow() {
+        when(bannerListSettingsRepository.findById(BannerListSettings.ROW_ID)).thenReturn(Optional.empty());
+        when(bannerListSettingsRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertEquals(BannerListSettings.WITH, service.savePercentMode("WITH").getMode());
+
+        ArgumentCaptor<BannerListSettings> saved = ArgumentCaptor.forClass(BannerListSettings.class);
+        verify(bannerListSettingsRepository).save(saved.capture());
+        assertEquals(BannerListSettings.ROW_ID, saved.getValue().getId());
+        assertEquals(BannerListSettings.WITH, saved.getValue().getPercentMode());
+    }
+
+    @Test
+    void unknownPercentModeIsRejected() {
+        assertThrows(MissingFieldException.class, () -> service.savePercentMode(" "));
+        assertThrows(InvalidStatusException.class, () -> service.savePercentMode("half"));
+        verify(bannerListSettingsRepository, never()).save(any());
+    }
+
+    @Test
+    void oneBannerIgnoresThePercentMode() {
+        Banner banner = Banner.builder()
+                .id(4L)
+                .title("Yay")
+                .description("endirim")
+                .showing(true)
+                .status(Banner.ACTIVE)
+                .build();
+        when(bannerRepository.findById(4L)).thenReturn(Optional.of(banner));
+
+        BannerItem item = service.visibleById(4L, "az");
+
+        assertEquals(4L, item.getId());
+        verify(bannerListSettingsRepository, never()).findById(any());
     }
 
     @Test

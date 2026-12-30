@@ -107,4 +107,24 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
             )
             """)
     long countAudienceByPhones(@Param("phones") Collection<String> phones);
+
+    /**
+     * tr: userId'si olmayan FCM satırları. Kayıtsız kitle.
+     * en: FCM rows with no userId. Unregistered audience.
+     */
+    @Query("""
+            SELECT dt FROM DeviceToken dt
+            WHERE dt.userId IS NULL
+              AND dt.deviceToken IS NOT NULL
+              AND dt.deviceToken <> ''
+            """)
+    List<DeviceToken> findGuestAudience();
+
+    @Query("""
+            SELECT COUNT(dt) FROM DeviceToken dt
+            WHERE dt.userId IS NULL
+              AND dt.deviceToken IS NOT NULL
+              AND dt.deviceToken <> ''
+            """)
+    long countGuestAudience();
 }

@@ -33,6 +33,7 @@ import java.util.List;
  *     hasPromo true değilse type=promo düşer.
  *     Carousel'da görünen arabanın carId'si query'de gelir. O araba köhnə Hyper ise
  *     başqa servisin branchId'si düşer.
+ *     Admin faiz durumu: all hepsi, with yalnız % dolu, without yalnız % boş.
  * en: Mobile banner list. No authentication. Empty result is {@code 200 []}.
  *     showing=true and status=active rows. A banner that stores three languages is returned once;
  *     title, description and context are the Accept-Language copy. A blank or unknown language is az.
@@ -40,6 +41,7 @@ import java.util.List;
  *     An expireDate before today's Baku date turns showing off, then the list returns.
  *     A type=promo banner is omitted unless the customer hasPromo is true.
  *     The carousel sends the visible car as carId. An old Hyper car drops a branchId that is not Hyper.
+ *     Admin percent mode: all, with (filled % only), without (blank % only).
  */
 @Tag(name = "banners", description = "Public banner list. No JWT. Empty list is 200 [].")
 @SecurityRequirements
@@ -67,7 +69,8 @@ public class BannerController {
                     + "An old Hyper car omits banners whose branchId is not Hyper. "
                     + "Without carId the full list stays. Banners with an empty branchId stay. "
                     + "% is optional. A filled value is a label for Accept-Language: "
-                    + "az \"15% endirim\", en \"15% off\", ru \"скидка 15%\". Mobile hides a null value.")
+                    + "az \"15% endirim\", en \"15% off\", ru \"скидка 15%\". Mobile hides a null value. "
+                    + "Admin percent mode all returns every banner, with keeps a filled %, without keeps a blank %.")
     @GetMapping(produces = JSON_UTF8)
     public ResponseEntity<List<BannerItem>> list(
             @RequestHeader(value = "X-User-Id", required = false) String userIdHeader,

@@ -1,16 +1,16 @@
 package com.carland.carland_service.service.impl;
 
+import com.carland.carland_service.digitalhistory.DigitalHistoryLang;
 import com.carland.carland_service.dto.request.BulkPushRequest;
 import com.carland.carland_service.dto.request.DeviceTokenRequest;
+import com.carland.carland_service.dto.request.GuestDeviceTokenRequest;
 import com.carland.carland_service.dto.response.BulkPushResponse;
 import com.carland.carland_service.dto.response.DeviceResponse;
-import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.entity.DeviceToken;
 import com.carland.carland_service.entity.Notification;
 import com.carland.carland_service.enums.MessagesLangValues;
 import com.carland.carland_service.exceptions.InvalidStatusException;
 import com.carland.carland_service.exceptions.MissingFieldException;
-import com.carland.carland_service.repository.CustomerRepository;
 import com.carland.carland_service.repository.DeviceTokenRepository;
 import com.carland.carland_service.repository.NotificationRepository;
 import com.carland.carland_service.service.DeviceTokenService;
@@ -21,14 +21,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * tr: Cihaz push token yönetiminin implementasyonudur: token kaydetme/güncelleme (kullanıcı başına tek
- *     token kuralıyla, çakışan token'ı temizleyerek) ve müşterilere toplu push bildirimi gönderme.
+ *     token kuralıyla, çakışan token'ı temizleyerek), login öncesi kayıtsız token ve toplu push.
+ *     Logout userId bağını silmez. Guest kayıt mevcut userId'yi korur.
  * en: Implementation of device push token management: saving/updating tokens (one token per user,
- *     cleaning up conflicting tokens) and sending bulk push notifications to customers.
+ *     cleaning up conflicting tokens), pre-login guest tokens, and bulk push.
+ *     Logout does not clear userId. Guest registration keeps an existing userId.
  */
 @Service
 @RequiredArgsConstructor
@@ -41,46 +43,138 @@ public class DeviceTokenServiceImpl implements DeviceTokenService {
 
     /**
      * tr: Cihaz token'ını kaydeder veya günceller: aynı token başka kullanıcıya kayıtlıysa eski kaydı siler;
-     *     kullanıcının mevcut token'ı aynıysa değişiklik yapmaz, farklıysa günceller, yoksa yeni kayıt oluşturur.
-     *     Sonucu mesajlı DeviceResponse olarak döner.
+     *     token kayıtsız satırdaysa o satırı bu userId'ye bağlar; kullanıcının mevcut token'ı aynıysa
+     *     değişiklik yapmaz, farklıysa günceller, yoksa yeni kayıt oluşturur.
      * en: Saves or updates the device token: deletes the old record when the same token belongs to another user;
-     *     leaves it unchanged when the user's current token matches, updates it when different, or creates a new
-     *     record otherwise. Returns the outcome as a DeviceResponse with a message.
+     *     binds an unregistered row to this userId; leaves it unchanged when the user's current token matches,
+     *     updates it when different, or creates a new record otherwise.
      */
     @Transactional
     @Override
     public DeviceResponse saveOrUpdateToken(DeviceTokenRequest requestToken) {
-        DeviceToken tokenConflict = deviceTokenRepository.findByDeviceToken(requestToken.getDeviceToken());
-        if (tokenConflict != null && !tokenConflict.getUserId().equals(requestToken.getUserId())) {
-            deviceTokenRepository.delete(tokenConflict);
+        if (requestToken == null) {
+            throw MissingFieldException.required("body");
         }
+        if (requestToken.getUserId() == null) {
+            throw MissingFieldException.required("userId");
+        }
+        String token = requiredToken(requestToken.getDeviceToken());
+        String platform = requiredPlatform(requestToken.getPlatform());
+        String language = optionalLanguage(requestToken.getLanguage());
 
+        DeviceToken tokenConflict = deviceTokenRepository.findByDeviceToken(token);
         DeviceToken existing = deviceTokenRepository.findByUserId(requestToken.getUserId());
 
-        if (existing != null) {
-            if (existing.getDeviceToken().equals(requestToken.getDeviceToken())) {
-                return DeviceResponse.builder()
-                        .message("Device token already up to date.")
-                        .build();
-            } else {
-                existing.setDeviceToken(requestToken.getDeviceToken());
-                existing.setPlatform(requestToken.getPlatform());
-                deviceTokenRepository.save(existing);
-                return DeviceResponse.builder()
-                        .message("Device token updated successfully.")
-                        .build();
+        if (tokenConflict != null && tokenConflict.getUserId() == null) {
+            if (existing != null && !existing.getId().equals(tokenConflict.getId())) {
+                deviceTokenRepository.delete(existing);
+                deviceTokenRepository.flush();
             }
-        } else {
-            DeviceToken newToken = DeviceToken.builder()
-                    .userId(requestToken.getUserId())
-                    .deviceToken(requestToken.getDeviceToken())
-                    .platform(requestToken.getPlatform())
-                    .build();
-            deviceTokenRepository.save(newToken);
+            tokenConflict.setUserId(requestToken.getUserId());
+            tokenConflict.setPlatform(platform);
+            applyLanguage(tokenConflict, language);
+            deviceTokenRepository.save(tokenConflict);
             return DeviceResponse.builder()
                     .message("Device token saved successfully.")
                     .build();
         }
+
+        if (tokenConflict != null && !Objects.equals(tokenConflict.getUserId(), requestToken.getUserId())) {
+            deviceTokenRepository.delete(tokenConflict);
+            deviceTokenRepository.flush();
+        }
+
+        existing = deviceTokenRepository.findByUserId(requestToken.getUserId());
+
+        if (existing != null) {
+            boolean sameToken = existing.getDeviceToken().equals(token);
+            boolean samePlatform = platform.equals(existing.getPlatform());
+            boolean languageSame = language == null || language.equals(existing.getLanguage());
+            if (sameToken && samePlatform && languageSame) {
+                return DeviceResponse.builder()
+                        .message("Device token already up to date.")
+                        .build();
+            }
+            existing.setDeviceToken(token);
+            existing.setPlatform(platform);
+            applyLanguage(existing, language);
+            deviceTokenRepository.save(existing);
+            return DeviceResponse.builder()
+                    .message("Device token updated successfully.")
+                    .build();
+        }
+
+        DeviceToken newToken = DeviceToken.builder()
+                .userId(requestToken.getUserId())
+                .deviceToken(token)
+                .platform(platform)
+                .language(language)
+                .build();
+        deviceTokenRepository.save(newToken);
+        return DeviceResponse.builder()
+                .message("Device token saved successfully.")
+                .build();
+    }
+
+    /**
+     * tr: Login olmadan token kaydeder. Satırda userId varsa dokunulmaz; logout sonrası cihaz kayıtlı kalır.
+     *     previousDeviceToken varsa aynı satır yeni token'a taşınır.
+     * en: Saves a token without login. An existing userId is left in place so a logged-out device stays registered.
+     *     When previousDeviceToken is set, the same row moves to the new token.
+     */
+    @Transactional
+    @Override
+    public DeviceResponse saveGuestToken(GuestDeviceTokenRequest request, String acceptLanguage) {
+        if (request == null) {
+            throw MissingFieldException.required("body");
+        }
+        String token = requiredToken(request.getDeviceToken());
+        String platform = requiredPlatform(request.getPlatform());
+        String language = DigitalHistoryLang.normalize(
+                firstNonBlank(request.getLanguage(), acceptLanguage));
+        String previous = blankToNull(request.getPreviousDeviceToken());
+
+        DeviceToken existingNew = deviceTokenRepository.findByDeviceToken(token);
+        DeviceToken previousRow = previous == null || previous.equals(token)
+                ? null
+                : deviceTokenRepository.findByDeviceToken(previous);
+
+        if (existingNew != null) {
+            if (previousRow != null && !previousRow.getId().equals(existingNew.getId())) {
+                mergePreviousIntoCurrent(previousRow, existingNew);
+            }
+            existingNew.setPlatform(platform);
+            existingNew.setLanguage(language);
+            deviceTokenRepository.save(existingNew);
+            return DeviceResponse.builder()
+                    .message(existingNew.getUserId() == null
+                            ? "Guest device token updated successfully."
+                            : "Device token already bound to a user.")
+                    .build();
+        }
+
+        if (previousRow != null) {
+            previousRow.setDeviceToken(token);
+            previousRow.setPlatform(platform);
+            previousRow.setLanguage(language);
+            deviceTokenRepository.save(previousRow);
+            return DeviceResponse.builder()
+                    .message(previousRow.getUserId() == null
+                            ? "Guest device token updated successfully."
+                            : "Device token already bound to a user.")
+                    .build();
+        }
+
+        DeviceToken guest = DeviceToken.builder()
+                .userId(null)
+                .deviceToken(token)
+                .platform(platform)
+                .language(language)
+                .build();
+        deviceTokenRepository.save(guest);
+        return DeviceResponse.builder()
+                .message("Guest device token saved successfully.")
+                .build();
     }
 
     /**
@@ -148,7 +242,62 @@ public class DeviceTokenServiceImpl implements DeviceTokenService {
                 .build();
     }
 
+    private void mergePreviousIntoCurrent(DeviceToken previousRow, DeviceToken currentRow) {
+        Long previousUserId = previousRow.getUserId();
+        deviceTokenRepository.delete(previousRow);
+        deviceTokenRepository.flush();
+        if (currentRow.getUserId() == null && previousUserId != null) {
+            DeviceToken other = deviceTokenRepository.findByUserId(previousUserId);
+            if (other != null && !other.getId().equals(currentRow.getId())) {
+                deviceTokenRepository.delete(other);
+                deviceTokenRepository.flush();
+            }
+            currentRow.setUserId(previousUserId);
+        }
+    }
+
+    private static String requiredToken(String deviceToken) {
+        String token = blankToNull(deviceToken);
+        if (token == null) {
+            throw MissingFieldException.required("deviceToken");
+        }
+        return token;
+    }
+
+    private static String requiredPlatform(String platform) {
+        String value = blankToNull(platform);
+        if (value == null) {
+            throw MissingFieldException.required("platform");
+        }
+        return value;
+    }
+
+    private static String optionalLanguage(String language) {
+        if (language == null || language.isBlank()) {
+            return null;
+        }
+        return DigitalHistoryLang.normalize(language);
+    }
+
+    private static void applyLanguage(DeviceToken row, String language) {
+        if (language != null) {
+            row.setLanguage(language);
+        }
+    }
+
+    private static String firstNonBlank(String first, String second) {
+        if (first != null && !first.isBlank()) {
+            return first;
+        }
+        return second;
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
 
 }
-
-

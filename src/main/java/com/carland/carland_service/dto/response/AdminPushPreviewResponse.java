@@ -13,6 +13,7 @@ import java.util.List;
 @Builder
 public class AdminPushPreviewResponse {
     int audienceCount;
+    String accountType;
     String gender;
     String brand;
     Long engineTypeId;

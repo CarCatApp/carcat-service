@@ -49,6 +49,59 @@
     input[type="file"],
     input[type="date"],
     select { color: #111; }
+    .percent-dial {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      min-width: 220px; color: #111;
+    }
+    .percent-dial-kicker {
+      margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: #5f5f68;
+    }
+    .percent-dial-face { position: relative; width: 208px; height: 208px; }
+    .percent-dial-ring {
+      position: absolute; inset: 28px; border-radius: 50%;
+      border: 2px solid #d4d4d8; background: #f3f3f5;
+      box-shadow: inset 0 1px 0 #fff, 0 1px 0 rgba(0,0,0,0.04);
+    }
+    .percent-dial-tick {
+      position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+      border-radius: 50%; background: #c4c4cc; left: 50%; top: 50%;
+    }
+    .percent-dial-tick.is-on { background: #111; }
+    .percent-dial-label {
+      position: absolute; font-size: 12px; font-weight: 700; color: #5f5f68;
+      white-space: nowrap;
+    }
+    .percent-dial-label.is-on { color: #111; }
+    .percent-dial-label[data-mode="all"] { top: 2px; left: 50%; transform: translateX(-50%); }
+    .percent-dial-label[data-mode="with"] { right: 0; bottom: 34px; }
+    .percent-dial-label[data-mode="without"] { left: 0; bottom: 34px; }
+    .percent-knob {
+      position: absolute; left: 50%; top: 54%; width: 92px; height: 92px;
+      margin: -46px 0 0 -46px; padding: 0; border: 0; border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, #5a5a5a 0%, #1a1a1a 46%, #0a0a0a 100%);
+      box-shadow:
+        0 12px 20px rgba(0, 0, 0, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        inset 0 -10px 16px rgba(0, 0, 0, 0.5);
+      transform: rotate(0deg);
+      transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .percent-knob:hover { filter: brightness(1.06); }
+    .percent-knob:active { filter: brightness(1.12); }
+    .percent-knob:disabled { cursor: wait; }
+    .percent-knob:focus-visible { outline: 2px solid #111; outline-offset: 4px; }
+    .percent-knob-mark {
+      position: absolute; top: 11px; left: 50%; width: 4px; height: 22px;
+      margin-left: -2px; border-radius: 999px; background: #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+    }
+    .percent-dial-state {
+      margin: 0; min-height: 20px; font-size: 13px; font-weight: 700; color: #111;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .percent-knob { transition: none; }
+    }
     @media (max-width: 900px) {
       .banner-grid, .lang-grid { grid-template-columns: 1fr; }
     }
@@ -70,7 +123,24 @@
   <div class="page-head">
     <div>
       <h1>banner</h1>
-      <p class="muted">Bir banner bir id-dir. az, en və ru eyni formada yazılır; mobil siyahı Accept-Language ilə həmin dilin title, description və context-ini qaytarır. Şəkil üç dil üçün ortaqdır. Köhnə tək dilli sətir yalnız öz dilində görünür. service şube ilə kalır. adds, info və promo foto + url götürür. promo-da hər dildə context olur. expireDate Bakı günüdür; gün keçəndə siyahı showing-i bağlayır. % istəyə bağlıdır; yalnız 15, 24 kimi rakam yazılır. Boş qalsa mobil göstərməz. Mobil Accept-Language ilə az “15% endirim”, en “15% off”, ru “скидка 15%” alır.</p>
+      <p class="muted">Bir banner bir id-dir. az, en və ru eyni formada yazılır; mobil siyahı Accept-Language ilə həmin dilin title, description və context-ini qaytarır. Şəkil üç dil üçün ortaqdır. Köhnə tək dilli sətir yalnız öz dilində görünür. service şube ilə kalır. adds, info və promo foto + url götürür. promo-da hər dildə context olur. expireDate Bakı günüdür; gün keçəndə siyahı showing-i bağlayır. % istəyə bağlıdır; yalnız 15, 24 kimi rakam yazılır. Boş qalsa mobil göstərməz. Mobil Accept-Language ilə az “15% endirim”, en “15% off”, ru “скидка 15%” alır. Sağdakı düymə mobil siyahını seçir: hamısı, yalnız faiz, faizsiz. Hər klik saat əqrəbi istiqamətində növbəti vəziyyətə keçir.</p>
+    </div>
+    <div class="percent-dial" id="percentDial">
+      <p class="percent-dial-kicker">Mobil siyahı</p>
+      <div class="percent-dial-face">
+        <div class="percent-dial-ring" aria-hidden="true">
+          <i class="percent-dial-tick" data-mode="all"></i>
+          <i class="percent-dial-tick" data-mode="with"></i>
+          <i class="percent-dial-tick" data-mode="without"></i>
+        </div>
+        <span class="percent-dial-label" data-mode="all">hamısı</span>
+        <span class="percent-dial-label" data-mode="with">faiz</span>
+        <span class="percent-dial-label" data-mode="without">faizsiz</span>
+        <button class="percent-knob" id="percentKnob" type="button" aria-label="Mobil banner siyahısı: hamısı">
+          <span class="percent-knob-mark" aria-hidden="true"></span>
+        </button>
+      </div>
+      <p class="percent-dial-state" id="percentDialState" aria-live="polite">hamısı</p>
     </div>
   </div>
   <div class="error-box" id="errBox" hidden></div>
@@ -286,7 +356,18 @@
   const branchPicks = document.getElementById("branchPicks");
   const bannerRows = document.getElementById("bannerRows");
   const editor = document.getElementById("editor");
+  const percentKnob = document.getElementById("percentKnob");
+  const percentDialState = document.getElementById("percentDialState");
+  const PERCENT_MODES = ["all", "with", "without"];
+  const PERCENT_LABELS = {
+    all: "hamısı",
+    with: "yalnız faiz",
+    without: "faizsiz"
+  };
   let rows = [];
+  let percentMode = "all";
+  let percentAngle = 0;
+  let percentBusy = false;
 
   function showErr(msg) {
     if (!msg) {
@@ -558,6 +639,69 @@
     return true;
   }
 
+  function percentIndex(mode) {
+    const index = PERCENT_MODES.indexOf(mode);
+    return index < 0 ? 0 : index;
+  }
+
+  function paintTicks() {
+    document.querySelectorAll(".percent-dial-tick").forEach((tick) => {
+      const index = percentIndex(tick.getAttribute("data-mode"));
+      const rad = (index * 120 - 90) * Math.PI / 180;
+      const radius = 62;
+      tick.style.left = "calc(50% + " + Math.round(Math.cos(rad) * radius) + "px)";
+      tick.style.top = "calc(50% + " + Math.round(Math.sin(rad) * radius) + "px)";
+    });
+  }
+
+  function paintPercentDial(mode, turn) {
+    const next = PERCENT_MODES[percentIndex(mode)];
+    if (turn) {
+      percentAngle += 120;
+    } else {
+      percentAngle = percentIndex(next) * 120;
+    }
+    percentMode = next;
+    percentKnob.style.transform = "rotate(" + percentAngle + "deg)";
+    percentKnob.setAttribute("aria-label", "Mobil banner siyahısı: " + PERCENT_LABELS[next]);
+    percentDialState.textContent = PERCENT_LABELS[next];
+    document.querySelectorAll(".percent-dial-label, .percent-dial-tick").forEach((el) => {
+      el.classList.toggle("is-on", el.getAttribute("data-mode") === next);
+    });
+  }
+
+  async function loadPercentMode() {
+    const data = await api("/admin/banners/percent-mode");
+    paintPercentDial(data && data.mode ? data.mode : "all", false);
+  }
+
+  async function turnPercentDial() {
+    if (percentBusy) return;
+    const previous = percentMode;
+    const previousAngle = percentAngle;
+    const next = PERCENT_MODES[(percentIndex(previous) + 1) % PERCENT_MODES.length];
+    percentBusy = true;
+    percentKnob.disabled = true;
+    paintPercentDial(next, true);
+    const saved = await api("/admin/banners/percent-mode", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: next })
+    });
+    percentBusy = false;
+    percentKnob.disabled = false;
+    if (!saved) {
+      percentAngle = previousAngle;
+      paintPercentDial(previous, false);
+      percentKnob.style.transform = "rotate(" + previousAngle + "deg)";
+      percentAngle = previousAngle;
+      return;
+    }
+    if (saved.mode && saved.mode !== next) {
+      paintPercentDial(saved.mode, false);
+    }
+  }
+
   async function setShowing(row, input) {
     const next = input.checked;
     input.disabled = true;
@@ -767,6 +911,10 @@
   keepDigits(document.getElementById("percent"));
   keepDigits(document.getElementById("editPercent"));
   applyType("service");
+  paintTicks();
+  paintPercentDial("all", false);
+  percentKnob.addEventListener("click", turnPercentDial);
+  loadPercentMode();
   loadBranches();
   loadPromos();
   loadBanners();

@@ -149,6 +149,13 @@
     <h2>Audience</h2>
     <form id="audienceForm" class="filter-bar bare">
       <div class="filter-field">
+        <label for="filterAccount">Audience</label>
+        <select id="filterAccount" name="accountType">
+          <option value="USER">İstifadəçi</option>
+          <option value="GUEST">İstifadəçi olmayan</option>
+        </select>
+      </div>
+      <div class="filter-field">
         <label for="filterGender">Gender</label>
         <select id="filterGender" name="gender">
           <option value="">All</option>
@@ -435,17 +442,38 @@
     return true;
   }
 
+  function selectedAccountType() {
+    const el = document.getElementById("filterAccount");
+    return el && el.value === "GUEST" ? "GUEST" : "USER";
+  }
+
+  function syncGuestFilters() {
+    const guest = selectedAccountType() === "GUEST";
+    ["filterGender", "filterBrand", "filterEngine", "phoneDraft"].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = guest;
+    });
+    const excelBtn = document.getElementById("excelExportBtn");
+    const excelFile = document.getElementById("excelFile");
+    if (excelBtn) excelBtn.disabled = guest;
+    if (excelFile) excelFile.disabled = guest;
+  }
+
   function audiencePayload() {
+    const accountType = selectedAccountType();
+    if (accountType === "GUEST") {
+      return { accountType: "GUEST" };
+    }
     if (excelRows.length) {
-      return { excelRows: excelRows.slice() };
+      return { accountType: "USER", excelRows: excelRows.slice() };
     }
     if (linkedPhones.length) {
-      return { phoneNumbers: linkedPhones.slice() };
+      return { accountType: "USER", phoneNumbers: linkedPhones.slice() };
     }
     const gender = document.getElementById("filterGender").value;
     const brand = document.getElementById("filterBrand").value;
     const engine = document.getElementById("filterEngine").value;
-    const body = {};
+    const body = { accountType: "USER" };
     if (gender) body.gender = gender;
     if (brand) body.brand = brand;
     if (engine) body.engineTypeId = Number(engine);
@@ -709,14 +737,18 @@
     const el = document.getElementById("previewResult");
     el.hidden = false;
     if (data.audienceCount === 0) {
-      el.textContent = excelRows.length
+      el.textContent = data.accountType === "GUEST"
+        ? "No istifadəçi olmayan devices with a token."
+        : excelRows.length
         ? "No users with a device token match these Excel phones."
         : linkedPhones.length
         ? "No users with a device token match these phone numbers."
         : "No users with a device token match these filters.";
       return;
     }
-    const bits = [data.audienceCount + " users with a device token"];
+    const bits = [data.accountType === "GUEST"
+      ? data.audienceCount + " istifadəçi olmayan devices"
+      : data.audienceCount + " users with a device token"];
     if (data.emptyNameCount) bits.push(data.emptyNameCount + " empty names");
     if (excelRows.length || linkedPhones.length) {
       bits.push((data.missingPhoneCount || 0) + " phones not found");
@@ -756,7 +788,9 @@
     if (!preview) return;
     lastPreview = preview;
     if (preview.audienceCount === 0) {
-      showError(excelRows.length
+      showError(preview.accountType === "GUEST"
+        ? "No istifadəçi olmayan devices with a token."
+        : excelRows.length
         ? "No users with a device token match these Excel phones."
         : linkedPhones.length
         ? "No users with a device token match these phone numbers."
@@ -764,7 +798,9 @@
       return;
     }
     renderPreview(preview);
-    const audienceLabel = excelRows.length
+    const audienceLabel = preview.accountType === "GUEST"
+      ? preview.audienceCount + " istifadəçi olmayan"
+      : excelRows.length
       ? preview.audienceCount + " users (Excel)"
       : linkedPhones.length
       ? preview.audienceCount + " users (phone list)"
@@ -791,11 +827,13 @@
     loadCampaigns();
   });
 
-  ["filterGender", "filterBrand", "filterEngine"].forEach(function (id) {
+  ["filterAccount", "filterGender", "filterBrand", "filterEngine"].forEach(function (id) {
     document.getElementById(id).addEventListener("change", function () {
       lastPreview = null;
+      syncGuestFilters();
     });
   });
+  syncGuestFilters();
 
   const payloadSelect = document.getElementById("payloadId");
   payloadSelect.addEventListener("change", function () {
@@ -1069,17 +1107,7 @@
   }
 
   function exportPayload() {
-    if (linkedPhones.length) {
-      return { phoneNumbers: linkedPhones.slice() };
-    }
-    const gender = document.getElementById("filterGender").value;
-    const brand = document.getElementById("filterBrand").value;
-    const engine = document.getElementById("filterEngine").value;
-    const body = {};
-    if (gender) body.gender = gender;
-    if (brand) body.brand = brand;
-    if (engine) body.engineTypeId = Number(engine);
-    return body;
+    return audiencePayload();
   }
 
   document.getElementById("excelExportBtn").addEventListener("click", async function () {

@@ -129,7 +129,7 @@ public class AdminPushCampaignService {
         String bodyTpl = copy == null ? null : firstNonBlank(copy.getBodyAz(), copy.getBody());
         for (AudienceRow row : rows) {
             Map<String, String> columns = columnsOf(row);
-            if (isBlank(columns.get("ad"))) {
+            if (row.customer() != null && isBlank(columns.get("ad"))) {
                 emptyNames++;
             }
             if (samples.size() < PREVIEW_SAMPLES && !isBlank(titleTpl)
@@ -148,6 +148,7 @@ public class AdminPushCampaignService {
         boolean excel = !audience.excelRows().isEmpty();
         return AdminPushPreviewResponse.builder()
                 .audienceCount(audience.count())
+                .accountType(audience.accountType())
                 .gender(!excel && audience.phones().isEmpty() ? audience.gender() : null)
                 .brand(!excel && audience.phones().isEmpty() ? audience.brandRaw() : null)
                 .engineTypeId(!excel && audience.phones().isEmpty() ? audience.engineTypeId() : null)
@@ -203,7 +204,7 @@ public class AdminPushCampaignService {
         LocalizedCopy copy = resolveCopy(request);
         ResolvedAudience audience = resolveAudience(request);
         if (audience.count() == 0) {
-            throw new InvalidStatusException("No users with a device token match these filters");
+            throw new InvalidStatusException("No devices match these filters");
         }
         requireFilledFits(copy, loadAudience(audience));
         LocalDateTime scheduledAt = parseSchedule(request);
@@ -215,11 +216,12 @@ public class AdminPushCampaignService {
                 .bodyEn(copy.bodyEn())
                 .titleRu(copy.titleRu())
                 .bodyRu(copy.bodyRu())
-                .filterGender(audience.phones().isEmpty() ? audience.gender() : null)
-                .filterBrand(audience.phones().isEmpty() ? audience.brandRaw() : null)
-                .filterEngineTypeId(audience.phones().isEmpty() ? audience.engineTypeId() : null)
-                .filterEngineTypeName(audience.phones().isEmpty() ? audience.engineTypeName() : null)
-                .filterPhones(audience.phones().isEmpty() ? null : String.join("\n", audience.phones()))
+                .filterAccountType(audience.accountType())
+                .filterGender(audience.phones().isEmpty() && !guestAudience(audience.accountType()) ? audience.gender() : null)
+                .filterBrand(audience.phones().isEmpty() && !guestAudience(audience.accountType()) ? audience.brandRaw() : null)
+                .filterEngineTypeId(audience.phones().isEmpty() && !guestAudience(audience.accountType()) ? audience.engineTypeId() : null)
+                .filterEngineTypeName(audience.phones().isEmpty() && !guestAudience(audience.accountType()) ? audience.engineTypeName() : null)
+                .filterPhones(audience.phones().isEmpty() || guestAudience(audience.accountType()) ? null : String.join("\n", audience.phones()))
                 .excelRows(audience.excelRows().isEmpty() ? null : writeExcel(audience.excelRows()))
                 .status(later ? PushCampaign.SCHEDULED : PushCampaign.QUEUED)
                 .audienceCount(audience.count())
@@ -298,6 +300,9 @@ public class AdminPushCampaignService {
     }
 
     List<AudienceRow> loadAudience(PushCampaign campaign) {
+        if (guestAudience(campaign.getFilterAccountType())) {
+            return rowsOf(deviceTokenRepository.findGuestAudience(), null, null);
+        }
         List<Map<String, String>> excelRows = readExcel(campaign.getExcelRows());
         if (!excelRows.isEmpty()) {
             return excelAudience(excelRows);
@@ -328,6 +333,9 @@ public class AdminPushCampaignService {
     }
 
     private List<AudienceRow> loadAudience(ResolvedAudience audience) {
+        if (guestAudience(audience.accountType())) {
+            return rowsOf(deviceTokenRepository.findGuestAudience(), null, null);
+        }
         if (!audience.excelRows().isEmpty()) {
             return excelAudience(audience.excelRows());
         }
@@ -362,8 +370,10 @@ public class AdminPushCampaignService {
 
     private AudienceRow rowOf(DeviceToken token, Customer customer, Map<Long, List<Car>> cars,
                               String brandRaw, Long engineTypeId) {
-        String lang = customer == null ? "az" : DigitalHistoryLang.normalize(customer.getNotificationLanguage());
-        Car car = pickCar(cars.get(token.getUserId()), brandRaw, engineTypeId);
+        String lang = customer != null
+                ? DigitalHistoryLang.normalize(customer.getNotificationLanguage())
+                : DigitalHistoryLang.normalize(token.getLanguage());
+        Car car = token.getUserId() == null ? null : pickCar(cars.get(token.getUserId()), brandRaw, engineTypeId);
         return new AudienceRow(token, lang, customer, car, columnsFrom(customer, car));
     }
 
@@ -433,6 +443,12 @@ public class AdminPushCampaignService {
     }
 
     private ResolvedAudience resolveAudience(AdminPushAudienceRequest request) {
+        String accountType = accountTypeOf(request == null ? null : request.getAccountType());
+        if (guestAudience(accountType)) {
+            int count = (int) deviceTokenRepository.countGuestAudience();
+            return new ResolvedAudience(
+                    count, accountType, null, null, null, null, List.of(), List.of(), List.of(), 0, 0);
+        }
         List<Map<String, String>> excelRows = excelRowsOf(request);
         if (!excelRows.isEmpty()) {
             List<String> phones = excelRows.stream()
@@ -441,12 +457,12 @@ public class AdminPushCampaignService {
                     .toList();
             int count = (int) deviceTokenRepository.countAudienceByPhones(phoneLookupKeys(phones));
             return new ResolvedAudience(
-                    count, null, null, null, null, phones, excelRows, excelColumnsOf(excelRows), 0, 0);
+                    count, accountType, null, null, null, null, phones, excelRows, excelColumnsOf(excelRows), 0, 0);
         }
         List<String> phones = normalizePhones(request == null ? null : request.getPhoneNumbers());
         if (!phones.isEmpty()) {
             int count = (int) deviceTokenRepository.countAudienceByPhones(phoneLookupKeys(phones));
-            return new ResolvedAudience(count, null, null, null, null, phones, List.of(), List.of(), 0, 0);
+            return new ResolvedAudience(count, accountType, null, null, null, null, phones, List.of(), List.of(), 0, 0);
         }
         String gender = request == null ? null : GenderNormalizer.filterOrNull(request.getGender());
         String brandRaw = request == null ? null : blankToNull(request.getBrand());
@@ -463,7 +479,22 @@ public class AdminPushCampaignService {
             }
         }
         int count = (int) deviceTokenRepository.countAudience(gender, brand, engineTypeId, engineTypeName);
-        return new ResolvedAudience(count, gender, brandRaw, engineTypeId, engineTypeName, List.of(), List.of(), List.of(), 0, 0);
+        return new ResolvedAudience(count, accountType, gender, brandRaw, engineTypeId, engineTypeName, List.of(), List.of(), List.of(), 0, 0);
+    }
+
+    static String accountTypeOf(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "USER";
+        }
+        String value = raw.trim().toUpperCase(Locale.ROOT);
+        if ("GUEST".equals(value) || "UNREGISTERED".equals(value)) {
+            return "GUEST";
+        }
+        return "USER";
+    }
+
+    static boolean guestAudience(String accountType) {
+        return "GUEST".equals(accountTypeOf(accountType));
     }
 
     private LocalizedCopy resolveCopy(AdminPushSendRequest request) {
@@ -574,6 +605,7 @@ public class AdminPushCampaignService {
                 .audienceCount(c.getAudienceCount() == null ? 0 : c.getAudienceCount())
                 .successCount(c.getSuccessCount() == null ? 0 : c.getSuccessCount())
                 .failedCount(c.getFailedCount() == null ? 0 : c.getFailedCount())
+                .accountType(accountTypeOf(c.getFilterAccountType()))
                 .gender(c.getFilterGender())
                 .brand(c.getFilterBrand())
                 .engineTypeId(c.getFilterEngineTypeId())
@@ -751,6 +783,7 @@ public class AdminPushCampaignService {
 
     private record ResolvedAudience(
             int count,
+            String accountType,
             String gender,
             String brandRaw,
             Long engineTypeId,

@@ -94,6 +94,7 @@ public class CustomFilter extends OncePerRequestFilter {
                         || isPublicPromoFlag(path)
                         || isAppStatus(path)
                         || isMostSelectedName(path)
+                        || isGuestDeviceToken(path)
                         || DigitalHistoryPaths.isPdf(path)
                         || DigitalHistoryPaths.isVerify(path);
 
@@ -182,6 +183,15 @@ public class CustomFilter extends OncePerRequestFilter {
             return true;
         }
         return path.matches(".*/api/v1/banners/\\d+");
+    }
+
+    /**
+     * tr: Login öncesi FCM token. Bearer yoksa da 401 yazılmaz. Mevcut userId bağı silinmez.
+     * en: Pre-login FCM token. A missing Bearer must not become 401. An existing userId binding is kept.
+     */
+    private static boolean isGuestDeviceToken(String path) {
+        return "/api/v1/device-tokens/guest".equals(path)
+                || (path != null && path.endsWith("/api/v1/device-tokens/guest"));
     }
 
     /**

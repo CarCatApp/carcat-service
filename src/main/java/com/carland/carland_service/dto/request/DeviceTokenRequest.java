@@ -17,4 +17,6 @@ public class DeviceTokenRequest {
     private Long userId;
     private String deviceToken;
     private String platform;
+    /** Optional az / en / ru. Blank leaves the stored language unchanged. */
+    private String language;
 }

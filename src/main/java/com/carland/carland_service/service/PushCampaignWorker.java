@@ -99,7 +99,10 @@ public class PushCampaignWorker {
                 }
                 if (ok) {
                     success++;
-                    inbox.add(inboxRow(campaign, row, title, body));
+                    Notification inboxRow = inboxRow(campaign, row, title, body);
+                    if (inboxRow != null) {
+                        inbox.add(inboxRow);
+                    }
                 } else {
                     failed++;
                 }
@@ -145,7 +148,10 @@ public class PushCampaignWorker {
                     boolean ok = i < results.size() && Boolean.TRUE.equals(results.get(i));
                     if (ok) {
                         success++;
-                        inbox.add(inboxRow(campaign, slice.get(i), title, body));
+                        Notification inboxRow = inboxRow(campaign, slice.get(i), title, body);
+                        if (inboxRow != null) {
+                            inbox.add(inboxRow);
+                        }
                     } else {
                         failed++;
                     }
@@ -168,6 +174,9 @@ public class PushCampaignWorker {
 
     private static Notification inboxRow(PushCampaign campaign, AdminPushCampaignService.AudienceRow row,
                                          String title, String body) {
+        if (row.deviceToken() == null || row.deviceToken().getUserId() == null) {
+            return null;
+        }
         OffsetDateTime createdAt = Notification.nowLocal();
         return Notification.builder()
                 .created(createdAt.toLocalDate())

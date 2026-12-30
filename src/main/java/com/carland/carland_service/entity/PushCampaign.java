@@ -49,6 +49,10 @@ public class PushCampaign {
     @Column(name = "body_ru", length = 300)
     String bodyRu;
 
+    /** USER or GUEST. Null = USER. */
+    @Column(name = "filter_account_type", length = 16)
+    String filterAccountType;
+
     @Column(name = "filter_gender", length = 16)
     String filterGender;
 

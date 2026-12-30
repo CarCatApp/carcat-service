@@ -2,16 +2,19 @@ package com.carland.carland_service.controller;
 
 import com.carland.carland_service.dto.request.BulkPushRequest;
 import com.carland.carland_service.dto.request.DeviceTokenRequest;
+import com.carland.carland_service.dto.request.GuestDeviceTokenRequest;
 import com.carland.carland_service.dto.response.BulkPushResponse;
 import com.carland.carland_service.dto.response.DeviceResponse;
-import com.carland.carland_service.entity.Customer;
 import com.carland.carland_service.service.DeviceTokenService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * tr: Cihaz push token REST controller'ı; FCM cihaz token'ı kaydetme/güncelleme ve toplu push bildirimi gönderme uçlarını sunar.
+ *     /guest login istemez. Kong bu path-i JWT-siz buraxmalıdır.
  * en: REST controller for device push tokens; exposes endpoints to save/update FCM device tokens and to send bulk push notifications.
+ *     /guest needs no login. Kong must allow this path without a JWT.
  */
 @RestController
 @RequestMapping("/api/v1/device-tokens")
@@ -28,6 +31,17 @@ public class DeviceTokenController {
     public DeviceResponse saveOrUpdateToken(@RequestBody DeviceTokenRequest request) {
         return deviceTokenService.saveOrUpdateToken(request);
 
+    }
+
+    /**
+     * tr: Login öncesi FCM token. userId yazılmaz. Satırda userId varsa silinmez.
+     * en: Pre-login FCM token. Does not write userId. An existing userId is not cleared.
+     */
+    @SecurityRequirements
+    @PostMapping("/guest")
+    public DeviceResponse saveGuestToken(@RequestBody GuestDeviceTokenRequest request,
+                                         @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        return deviceTokenService.saveGuestToken(request, acceptLanguage);
     }
 
     /**

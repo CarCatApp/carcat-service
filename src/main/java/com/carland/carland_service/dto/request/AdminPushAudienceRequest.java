@@ -11,6 +11,11 @@ import java.util.Map;
  */
 @Data
 public class AdminPushAudienceRequest {
+    /**
+     * USER = userId dolu cihaz. GUEST = userId boş cihaz.
+     * Boş = USER (eski davranış).
+     */
+    String accountType;
     String gender;
     String brand;
     Long engineTypeId;

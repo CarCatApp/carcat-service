@@ -3,6 +3,7 @@ package com.carland.carland_service.controller;
 import com.carland.carland_service.dto.request.AdminBannerSaveRequest;
 import com.carland.carland_service.dto.response.AdminBannerBranchOption;
 import com.carland.carland_service.dto.response.AdminBannerRow;
+import com.carland.carland_service.dto.response.BannerPercentMode;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.service.AdminBannerService;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -61,6 +62,25 @@ public class AdminBannerController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(adminBannerService.active());
+    }
+
+    @GetMapping("/admin/banners/percent-mode")
+    @ResponseBody
+    public ResponseEntity<BannerPercentMode> percentMode(HttpServletRequest request) {
+        if (!adminAccessService.isPanelAdmin(request)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(adminBannerService.percentMode());
+    }
+
+    @PutMapping(value = "/admin/banners/percent-mode", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    public ResponseEntity<BannerPercentMode> savePercentMode(@RequestBody BannerPercentMode body,
+                                                             HttpServletRequest request) {
+        if (!adminAccessService.isPanelAdmin(request)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(adminBannerService.savePercentMode(body == null ? null : body.getMode()));
     }
 
     @PostMapping(value = "/admin/banners", consumes = MediaType.APPLICATION_JSON_VALUE)

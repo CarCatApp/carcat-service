@@ -4,7 +4,9 @@ import com.carland.carland_service.dto.request.AdminBannerSaveRequest;
 import com.carland.carland_service.dto.response.AdminBannerBranchOption;
 import com.carland.carland_service.dto.response.AdminBannerRow;
 import com.carland.carland_service.dto.response.BannerItem;
+import com.carland.carland_service.dto.response.BannerPercentMode;
 import com.carland.carland_service.entity.Banner;
+import com.carland.carland_service.entity.BannerListSettings;
 import com.carland.carland_service.entity.Branch;
 import com.carland.carland_service.entity.Promo;
 import com.carland.carland_service.enums.PartnerId;
@@ -12,6 +14,7 @@ import com.carland.carland_service.exceptions.AlreadyExistsException;
 import com.carland.carland_service.exceptions.InvalidStatusException;
 import com.carland.carland_service.exceptions.MissingFieldException;
 import com.carland.carland_service.exceptions.ResourceNotFoundException;
+import com.carland.carland_service.repository.BannerListSettingsRepository;
 import com.carland.carland_service.repository.BannerRepository;
 import com.carland.carland_service.repository.PromoRepository;
 import com.carland.carland_service.repository.BranchRepository;
@@ -39,6 +42,8 @@ import java.util.Set;
  *     Liste dönmeden expireDate'i Bakü gününden önce olan showing kapanır, sonra liste döner.
  *     percent isteğe bağlıdır. Panel yalnız rakam yazar, örn. 15. Boşsa null kalır.
  *     Mobil Accept-Language ile biçimli metin alır: az "15% endirim", en "15% off", ru "скидка 15%".
+ *     Mobil liste banner_list_settings.percent_mode okur: all hepsi, with yalnız % dolu, without yalnız % boş.
+ *     Satır yoksa all. Tek banner bu süzgeci uygulamaz. Admin tablo bütün satırları gösterir.
  *     Fotoğraf photo:banner:{bannerId}. Yazan replaceBannerPhoto, commit sonrası evict.
  * en: Admin banner. No Redis. More than one row may have showing=true.
  *     Order is sortOrder ascending, then larger id first.
@@ -50,6 +55,8 @@ import java.util.Set;
  *     Before a list returns, showing is turned off when expireDate is before today's Baku date.
  *     percent is optional. The panel stores digits only, e.g. 15. Blank stays null.
  *     Mobile receives an Accept-Language label: az "15% endirim", en "15% off", ru "скидка 15%".
+ *     The mobile list reads banner_list_settings.percent_mode: all, with (filled %), or without (blank %).
+ *     A missing row is all. One banner by id skips this filter. The admin table still shows every row.
  *     Photo key photo:banner:{bannerId}. replaceBannerPhoto evicts it after commit.
  */
 @Service
@@ -67,6 +74,7 @@ public class AdminBannerService {
     private final BranchRepository branchRepository;
     private final PhotoService photoService;
     private final PromoRepository promoRepository;
+    private final BannerListSettingsRepository bannerListSettingsRepository;
 
     /**
      * tr: Tek banner. status=active ve showing=true. Yoksa veya kapalıysa 404.
@@ -89,8 +97,10 @@ public class AdminBannerService {
     public List<BannerItem> visible(String lang) {
         closeExpired();
         String wanted = AppAnnouncementHeaders.language(lang);
+        String mode = currentPercentMode();
         return bannerRepository.findVisible(Banner.ACTIVE).stream()
                 .filter(banner -> serves(banner, wanted))
+                .filter(banner -> keepsPercent(banner, mode))
                 .map(banner -> toItem(banner, wanted))
                 .toList();
     }
@@ -112,11 +122,39 @@ public class AdminBannerService {
         }
         closeExpired();
         String wanted = AppAnnouncementHeaders.language(lang);
+        String mode = currentPercentMode();
         return bannerRepository.findVisible(Banner.ACTIVE).stream()
                 .filter(banner -> banner.getBranchId() == null || hyperBranchIds.contains(banner.getBranchId()))
                 .filter(banner -> serves(banner, wanted))
+                .filter(banner -> keepsPercent(banner, mode))
                 .map(banner -> toItem(banner, wanted))
                 .toList();
+    }
+
+    /**
+     * tr: Kayıtlı faiz durumu. Satır yoksa veya değer bozuksa all.
+     * en: Stored percent mode. A missing or unknown value is all.
+     */
+    @Transactional(readOnly = true)
+    public BannerPercentMode percentMode() {
+        return BannerPercentMode.builder().mode(currentPercentMode()).build();
+    }
+
+    /**
+     * tr: Knob bir sonraki duruma geçer. all, with, without.
+     * en: The knob stores the next mode. all, with, without.
+     */
+    @Transactional
+    public BannerPercentMode savePercentMode(String raw) {
+        String mode = readPercentMode(raw);
+        BannerListSettings row = bannerListSettingsRepository.findById(BannerListSettings.ROW_ID)
+                .orElseGet(() -> BannerListSettings.builder()
+                        .id(BannerListSettings.ROW_ID)
+                        .percentMode(BannerListSettings.ALL)
+                        .build());
+        row.setPercentMode(mode);
+        bannerListSettingsRepository.save(row);
+        return BannerPercentMode.builder().mode(mode).build();
     }
 
     @Transactional
@@ -643,5 +681,42 @@ public class AdminBannerService {
 
     private static Integer readSortOrder(Integer sortOrder) {
         return sortOrder == null ? 0 : sortOrder;
+    }
+
+    private String currentPercentMode() {
+        return bannerListSettingsRepository.findById(BannerListSettings.ROW_ID)
+                .map(BannerListSettings::getPercentMode)
+                .map(AdminBannerService::storedPercentMode)
+                .orElse(BannerListSettings.ALL);
+    }
+
+    static String storedPercentMode(String raw) {
+        if (BannerListSettings.WITH.equals(raw) || BannerListSettings.WITHOUT.equals(raw)
+                || BannerListSettings.ALL.equals(raw)) {
+            return raw;
+        }
+        return BannerListSettings.ALL;
+    }
+
+    static String readPercentMode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw MissingFieldException.required("mode");
+        }
+        String mode = raw.trim().toLowerCase(Locale.ROOT);
+        if (!BannerListSettings.ALL.equals(mode) && !BannerListSettings.WITH.equals(mode)
+                && !BannerListSettings.WITHOUT.equals(mode)) {
+            throw new InvalidStatusException("mode must be all, with or without");
+        }
+        return mode;
+    }
+
+    static boolean keepsPercent(Banner banner, String mode) {
+        if (BannerListSettings.WITH.equals(mode)) {
+            return banner.getPercent() != null;
+        }
+        if (BannerListSettings.WITHOUT.equals(mode)) {
+            return banner.getPercent() == null;
+        }
+        return true;
     }
 }

@@ -24,6 +24,7 @@ public class AdminPushCampaignView {
     int audienceCount;
     int successCount;
     int failedCount;
+    String accountType;
     String gender;
     String brand;
     Long engineTypeId;

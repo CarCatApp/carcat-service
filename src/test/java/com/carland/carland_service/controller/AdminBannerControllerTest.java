@@ -1,6 +1,7 @@
 package com.carland.carland_service.controller;
 
 import com.carland.carland_service.dto.request.AdminBannerSaveRequest;
+import com.carland.carland_service.dto.response.BannerPercentMode;
 import com.carland.carland_service.security.AdminAccessService;
 import com.carland.carland_service.security.BusinessAccessClaims;
 import com.carland.carland_service.service.AdminBannerService;
@@ -74,7 +75,44 @@ class AdminBannerControllerTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"expireDate\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"percent\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"editPercent\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(">%</label>")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">%</label>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"percentKnob\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">hamısı<")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">faizsiz<")));
+    }
+
+    @Test
+    void percentModeGetAndPutReachTheService() throws Exception {
+        when(adminAccessService.isPanelAdmin(any())).thenReturn(true);
+        when(adminBannerService.percentMode()).thenReturn(BannerPercentMode.builder().mode("all").build());
+        when(adminBannerService.savePercentMode("with")).thenReturn(BannerPercentMode.builder().mode("with").build());
+
+        mockMvc.perform(get("/admin/banners/percent-mode"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"mode\":\"all\"}"));
+
+        mockMvc.perform(put("/admin/banners/percent-mode")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mode\":\"with\"}"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"mode\":\"with\"}"));
+
+        verify(adminBannerService).savePercentMode("with");
+    }
+
+    @Test
+    void percentModeRequiresPanelToken() throws Exception {
+        when(adminAccessService.isPanelAdmin(any())).thenReturn(false);
+
+        mockMvc.perform(get("/admin/banners/percent-mode"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/admin/banners/percent-mode")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mode\":\"with\"}"))
+                .andExpect(status().isUnauthorized());
+
+        verify(adminBannerService, never()).percentMode();
+        verify(adminBannerService, never()).savePercentMode(any());
     }
 
     @Test

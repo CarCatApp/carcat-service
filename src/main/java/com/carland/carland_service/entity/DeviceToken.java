@@ -5,8 +5,10 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 /**
- * tr: "device_tokens" tablosunu modelleyen entity; kullanıcının push bildirim cihaz token'ını ve platform bilgisini saklar.
- * en: Entity modeling the "device_tokens" table; stores a user's push notification device token and platform info.
+ * tr: "device_tokens" tablosunu modelleyen entity; FCM cihaz token'ını saklar.
+ *     userId doluysa cihaz kayıtlıdır (logout olsa da). userId boşsa kayıtsız kurulumdur.
+ * en: Entity modeling the "device_tokens" table; stores the FCM device token.
+ *     A filled userId means a registered device (even after logout). A null userId is an unregistered install.
  */
 @Entity
 @Table(name = "device_tokens")
@@ -21,7 +23,7 @@ public class DeviceToken {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     Long id;
 
-    @Column(name = "user_id", nullable = false, unique = true)
+    @Column(name = "user_id", unique = true)
     Long userId;
 
     @Column(name = "device_token", nullable = false, unique = true)
@@ -30,5 +32,8 @@ public class DeviceToken {
     @Column(name = "platform", nullable = false, length = 20)
     String platform;
 
+    /** App language for this device: az, en, or ru. Used when there is no customer row. */
+    @Column(name = "language", length = 8)
+    String language;
 
 }
