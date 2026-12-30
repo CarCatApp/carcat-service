@@ -70,7 +70,7 @@
   <div class="page-head">
     <div>
       <h1>banner</h1>
-      <p class="muted">Bir banner bir id-dir. az, en və ru eyni formada yazılır; mobil siyahı Accept-Language ilə həmin dilin title, description və context-ini qaytarır. Şəkil üç dil üçün ortaqdır. Köhnə tək dilli sətir yalnız öz dilində görünür. service şube ilə kalır. adds, info və promo foto + url götürür. promo-da hər dildə context olur. expireDate Bakı günüdür; gün keçəndə siyahı showing-i bağlayır. % istəyə bağlıdır; boş qalsa mobil göstərməz.</p>
+      <p class="muted">Bir banner bir id-dir. az, en və ru eyni formada yazılır; mobil siyahı Accept-Language ilə həmin dilin title, description və context-ini qaytarır. Şəkil üç dil üçün ortaqdır. Köhnə tək dilli sətir yalnız öz dilində görünür. service şube ilə kalır. adds, info və promo foto + url götürür. promo-da hər dildə context olur. expireDate Bakı günüdür; gün keçəndə siyahı showing-i bağlayır. % istəyə bağlıdır; yalnız 15, 24 kimi rakam yazılır. Boş qalsa mobil göstərməz. Mobil Accept-Language ilə az “15% endirim”, en “15% off”, ru “скидка 15%” alır.</p>
     </div>
   </div>
   <div class="error-box" id="errBox" hidden></div>
@@ -98,7 +98,7 @@
       </div>
       <div class="field">
         <label for="percent">%</label>
-        <input id="percent" inputmode="numeric" autocomplete="off" placeholder="boş qala bilər">
+        <input id="percent" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="15">
       </div>
       <div class="lang-grid full">
         <article class="lang-card">
@@ -259,7 +259,7 @@
       </div>
       <div class="field">
         <label for="editPercent">%</label>
-        <input id="editPercent" inputmode="numeric" autocomplete="off" placeholder="boş qala bilər">
+        <input id="editPercent" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="15">
       </div>
       <div class="field" id="editBranchField">
         <label for="editBranchId">branchId</label>
@@ -324,14 +324,21 @@
   }
 
   function readPercent(el) {
-    const raw = el.value.trim();
+    const raw = el.value;
     if (!raw) return { percent: null };
-    if (!/^\d+$/.test(raw)) return { error: "% must be a whole number from 0 to 100" };
+    if (!/^(0|[1-9]\d{0,2})$/.test(raw)) return { error: "% must be a whole number from 0 to 100" };
     const percent = Number(raw);
     if (!Number.isSafeInteger(percent) || percent < 0 || percent > 100) {
       return { error: "% must be a whole number from 0 to 100" };
     }
-    return { percent };
+    return { percent: raw };
+  }
+
+  function keepDigits(el) {
+    el.addEventListener("input", () => {
+      const next = el.value.replace(/\D/g, "").slice(0, 3);
+      if (el.value !== next) el.value = next;
+    });
   }
 
   function percentOf(row) {
@@ -651,7 +658,7 @@
     data.append("type", type);
     data.append("sortOrder", String(fields.sortOrder));
     if (fields.expireDate) data.append("expireDate", fields.expireDate);
-    if (fields.percent != null) data.append("%", String(fields.percent));
+    if (fields.percent != null) data.append("%", fields.percent);
     if (!isMedia(type)) data.append("branchId", String(fields.branchId));
     if (isMedia(type) && fields.url) data.append("url", fields.url);
     if (isPromo(type)) {
@@ -757,6 +764,8 @@
     fillPromoSelect(document.getElementById("promoId"), "");
   }
 
+  keepDigits(document.getElementById("percent"));
+  keepDigits(document.getElementById("editPercent"));
   applyType("service");
   loadBranches();
   loadPromos();

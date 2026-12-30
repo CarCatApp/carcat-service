@@ -112,7 +112,7 @@ public class AdminBannerController {
         body.setPromoId(promoId);
         body.setExpireDate(AdminBannerService.parseExpireDate(expireDate));
         body.setSortOrder(sortOrder);
-        body.setPercent(AdminBannerService.parsePercent(percent));
+        body.setPercent(percent);
         return ResponseEntity.ok(adminBannerService.create(body, file));
     }
 

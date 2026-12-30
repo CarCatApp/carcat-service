@@ -23,9 +23,9 @@ public class AdminBannerSaveRequest {
     Long branchId;
     String url;
     Integer sortOrder;
-    /** tr: JSON adı %. Boşsa null. / en: JSON name is %. Blank stays null. */
+    /** tr: JSON adı %. Yalnız rakam, örn. "15". Boşsa null. / en: JSON name is %. Digits only, e.g. "15". Blank stays null. */
     @JsonProperty("%")
-    Integer percent;
+    String percent;
     Boolean showing;
     String status;
 }

@@ -653,17 +653,17 @@ class AdminBannerServiceTest {
     void createStoresAnOptionalPercent() {
         when(bannerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         AdminBannerSaveRequest body = body("Babek", "aciqliq", 4L);
-        body.setPercent(20);
+        body.setPercent("20");
 
         AdminBannerRow row = service.create(body);
 
-        assertEquals(20, row.getPercent());
+        assertEquals("20", row.getPercent());
     }
 
     @Test
     void createRejectsAPercentOutsideZeroToHundred() {
         AdminBannerSaveRequest body = body("Babek", "aciqliq", 4L);
-        body.setPercent(101);
+        body.setPercent("101");
 
         assertThrows(InvalidStatusException.class, () -> service.create(body));
         verify(bannerRepository, never()).save(any());
@@ -675,6 +675,10 @@ class AdminBannerServiceTest {
                 .id(4L)
                 .title("hyper babek prospekti")
                 .description("Yağ dəyişimi")
+                .titleEn("hyper babek avenue")
+                .descriptionEn("Oil change")
+                .titleRu("гипер бабек")
+                .descriptionRu("Замена масла")
                 .branchId(12L)
                 .percent(20)
                 .showing(true)
@@ -684,7 +688,9 @@ class AdminBannerServiceTest {
 
         BannerItem item = service.visible("az").get(0);
 
-        assertEquals(20, item.getPercent());
+        assertEquals("20% endirim", item.getPercent());
+        assertEquals("20% off", service.visible("en").get(0).getPercent());
+        assertEquals("скидка 20%", service.visible("ru").get(0).getPercent());
     }
 
     @Test
@@ -694,11 +700,11 @@ class AdminBannerServiceTest {
         when(bannerRepository.findById(1L)).thenReturn(Optional.of(existing));
         when(bannerRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         AdminBannerSaveRequest set = body("Babek", "yeni metn", 3L);
-        set.setPercent(25);
+        set.setPercent("25");
 
         AdminBannerRow edited = service.update(1L, set);
 
-        assertEquals(25, edited.getPercent());
+        assertEquals("25", edited.getPercent());
         assertTrue(edited.getShowing());
 
         AdminBannerSaveRequest clear = body("Babek", "yeni metn", 3L);
@@ -720,16 +726,43 @@ class AdminBannerServiceTest {
         AdminBannerRow row = service.update(1L, body);
 
         assertFalse(row.getShowing());
-        assertEquals(30, row.getPercent());
+        assertEquals("30", row.getPercent());
     }
 
     @Test
     void parsePercentAcceptsBlankAndRejectsJunk() {
-        assertNull(AdminBannerService.parsePercent("  "));
+        assertNull(AdminBannerService.parsePercent(null));
+        assertNull(AdminBannerService.parsePercent(""));
         assertEquals(0, AdminBannerService.parsePercent("0"));
         assertEquals(100, AdminBannerService.parsePercent("100"));
+        assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("  "));
+        assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent(" 15"));
+        assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("15 "));
         assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("20%"));
+        assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("off"));
+        assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("015"));
         assertThrows(InvalidStatusException.class, () -> AdminBannerService.parsePercent("101"));
+    }
+
+    @Test
+    void formatPercentFollowsAcceptLanguage() {
+        assertNull(AdminBannerService.formatPercent(null, "en"));
+        assertEquals("15% endirim", AdminBannerService.formatPercent(15, "az"));
+        assertEquals("15% off", AdminBannerService.formatPercent(15, "en"));
+        assertEquals("скидка 15%", AdminBannerService.formatPercent(15, "ru"));
+        assertEquals("24% off", AdminBannerService.formatPercent(24, "en-US"));
+    }
+
+    @Test
+    void createRejectsAPercentWithSpaceOrText() {
+        AdminBannerSaveRequest spaced = body("Babek", "aciqliq", 4L);
+        spaced.setPercent("15 ");
+        assertThrows(InvalidStatusException.class, () -> service.create(spaced));
+
+        AdminBannerSaveRequest text = body("Babek", "aciqliq", 4L);
+        text.setPercent("15% off");
+        assertThrows(InvalidStatusException.class, () -> service.create(text));
+        verify(bannerRepository, never()).save(any());
     }
 
     private static AdminBannerSaveRequest body(String title, String description, Long branchId) {

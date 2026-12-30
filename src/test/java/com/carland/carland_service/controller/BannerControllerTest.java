@@ -74,7 +74,7 @@ class BannerControllerTest {
                 .title("hyper babek prospekti")
                 .description("Yağ dəyişimi")
                 .branchId(12L)
-                .percent(20)
+                .percent("20% endirim")
                 .showing(true)
                 .status("active")
                 .build()));
@@ -86,7 +86,7 @@ class BannerControllerTest {
                 .andExpect(jsonPath("$[0].title").value("hyper babek prospekti"))
                 .andExpect(jsonPath("$[0].description").value("Yağ dəyişimi"))
                 .andExpect(jsonPath("$[0].branchId").value(12))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"%\":20")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"%\":\"20% endirim\"")))
                 .andExpect(jsonPath("$[0].showing").value(true))
                 .andExpect(jsonPath("$[0].status").value("active"));
     }
@@ -124,7 +124,7 @@ class BannerControllerTest {
                 .promoId(3L)
                 .title("Yay")
                 .description("endirim")
-                .percent(15)
+                .percent("15% endirim")
                 .showing(true)
                 .status("active")
                 .build());
@@ -135,7 +135,7 @@ class BannerControllerTest {
                 .andExpect(jsonPath("$.id").value(4))
                 .andExpect(jsonPath("$.promoId").value(3))
                 .andExpect(jsonPath("$.type").value("promo"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"%\":15")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"%\":\"15% endirim\"")));
     }
 
     @Test

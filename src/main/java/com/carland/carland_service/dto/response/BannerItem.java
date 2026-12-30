@@ -10,9 +10,9 @@ import java.time.LocalDate;
 
 /**
  * tr: Mobil banner öğesi. title, description, context ve lang Accept-Language ile seçilen dildir. id üç dilde aynıdır.
- *     % doluysa mobil gösterir; null ise gizler.
+ *     % doluysa Accept-Language metnidir: az "15% endirim", en "15% off", ru "скидка 15%". null ise mobil gizler.
  * en: Mobile banner item. title, description, context and lang are the Accept-Language copy. id is the same for all three.
- *     Mobile shows % when it is filled and hides a null value.
+ *     A filled % is the Accept-Language label: az "15% endirim", en "15% off", ru "скидка 15%". Mobile hides a null value.
  */
 @Data
 @Builder
@@ -31,7 +31,7 @@ public class BannerItem {
     private String url;
     private Integer sortOrder;
     @JsonProperty("%")
-    private Integer percent;
+    private String percent;
     private boolean showing;
     private String status;
 }

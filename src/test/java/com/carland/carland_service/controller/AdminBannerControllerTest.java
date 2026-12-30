@@ -107,11 +107,11 @@ class AdminBannerControllerTest {
 
         mockMvc.perform(put("/admin/banners/5")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"A\",\"description\":\"abc\",\"%\":20}"))
+                        .content("{\"title\":\"A\",\"description\":\"abc\",\"%\":\"20\"}"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<AdminBannerSaveRequest> body = ArgumentCaptor.forClass(AdminBannerSaveRequest.class);
         verify(adminBannerService).update(eq(5L), body.capture());
-        assertEquals(20, body.getValue().getPercent());
+        assertEquals("20", body.getValue().getPercent());
     }
 }

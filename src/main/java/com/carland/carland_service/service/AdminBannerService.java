@@ -37,7 +37,8 @@ import java.util.Set;
  *     Yeni kayıt title, description ve context'i az, en, ru olarak aynı id'de tutar.
  *     Mobil Accept-Language ile o dilin metnini alır. en/ru kolonları boş eski satır tek dildir; lang az, en, ru, boş lang az.
  *     Liste dönmeden expireDate'i Bakü gününden önce olan showing kapanır, sonra liste döner.
- *     percent isteğe bağlıdır. Boşsa null kalır; mobil null değilse gösterir. 0–100.
+ *     percent isteğe bağlıdır. Panel yalnız rakam yazar, örn. 15. Boşsa null kalır.
+ *     Mobil Accept-Language ile biçimli metin alır: az "15% endirim", en "15% off", ru "скидка 15%".
  *     Fotoğraf photo:banner:{bannerId}. Yazan replaceBannerPhoto, commit sonrası evict.
  * en: Admin banner. No Redis. More than one row may have showing=true.
  *     Order is sortOrder ascending, then larger id first.
@@ -47,7 +48,8 @@ import java.util.Set;
  *     Mobile receives that language from Accept-Language. A legacy row with empty en/ru columns is one language:
  *     lang is az, en or ru, and a blank lang is az.
  *     Before a list returns, showing is turned off when expireDate is before today's Baku date.
- *     percent is optional. Blank stays null; mobile shows a filled value. 0–100.
+ *     percent is optional. The panel stores digits only, e.g. 15. Blank stays null.
+ *     Mobile receives an Accept-Language label: az "15% endirim", en "15% off", ru "скидка 15%".
  *     Photo key photo:banner:{bannerId}. replaceBannerPhoto evicts it after commit.
  */
 @Service
@@ -279,7 +281,7 @@ public class AdminBannerService {
                 .branchId(banner.getBranchId())
                 .url(banner.getUrl())
                 .sortOrder(banner.getSortOrder())
-                .percent(banner.getPercent())
+                .percent(formatPercent(banner.getPercent(), wanted))
                 .showing(Boolean.TRUE.equals(banner.getShowing()))
                 .status(banner.getStatus())
                 .build();
@@ -304,7 +306,7 @@ public class AdminBannerService {
                 .branchId(banner.getBranchId())
                 .url(banner.getUrl())
                 .sortOrder(banner.getSortOrder())
-                .percent(banner.getPercent())
+                .percent(digits(banner.getPercent()))
                 .showing(Boolean.TRUE.equals(banner.getShowing()))
                 .status(banner.getStatus())
                 .build();
@@ -339,28 +341,45 @@ public class AdminBannerService {
     }
 
     /**
-     * tr: Multipart %. Boşsa null. Tam sayı 0–100.
-     * en: Multipart %. Blank is null. A whole number from 0 to 100.
+     * tr: %. null veya boşsa null. Yalnız rakam, 0–100. Boşluk ve yazı reddedilir.
+     * en: %. null or empty is null. Digits only, 0–100. Spaces and letters are rejected.
      */
     public static Integer parsePercent(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return readPercent(Integer.valueOf(raw.trim()));
-        } catch (NumberFormatException ex) {
-            throw new InvalidStatusException("% must be a whole number from 0 to 100");
-        }
+        return readPercent(raw);
     }
 
-    static Integer readPercent(Integer percent) {
-        if (percent == null) {
+    static Integer readPercent(String raw) {
+        if (raw == null || raw.isEmpty()) {
             return null;
         }
-        if (percent < 0 || percent > 100) {
+        if (!raw.matches("0|[1-9]\\d{0,2}")) {
+            throw new InvalidStatusException("% must be a whole number from 0 to 100");
+        }
+        int percent = Integer.parseInt(raw);
+        if (percent > 100) {
             throw new InvalidStatusException("% must be a whole number from 0 to 100");
         }
         return percent;
+    }
+
+    static String digits(Integer percent) {
+        return percent == null ? null : String.valueOf(percent);
+    }
+
+    /**
+     * tr: Mobil % metni. Accept-Language az, en, ru. Boş yüzde null kalır.
+     * en: Mobile % label. Accept-Language az, en, ru. A blank percent stays null.
+     */
+    static String formatPercent(Integer percent, String lang) {
+        if (percent == null) {
+            return null;
+        }
+        String wanted = AppAnnouncementHeaders.language(lang);
+        return switch (wanted) {
+            case Banner.EN -> percent + "% off";
+            case Banner.RU -> "скидка " + percent + "%";
+            default -> percent + "% endirim";
+        };
     }
 
     static String storedType(Banner banner) {

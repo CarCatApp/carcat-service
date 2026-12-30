@@ -27,7 +27,7 @@ public class AdminBannerRow {
     String url;
     Integer sortOrder;
     @JsonProperty("%")
-    Integer percent;
+    String percent;
     Boolean showing;
     String status;
 }
